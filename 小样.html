@@ -29,6 +29,8 @@ const CATCH_LABELS = { now: '', combo: '推荐', tap: '候选', aim: '阿尔宙�
   #modes button em { font-style: normal; font-size: 11px; margin-left: 4px; padding: 0 4px; border-radius: 4px; background: #e5484d; color: #fff; }
   #modes button i { display: block; font-style: normal; font-size: 11px; opacity: .7; line-height: 1.2; }
   #modes button.on em { background: #222; color: #ffd54f; }
+  #modes button b { display: block; font-weight: normal; font-size: 11px; color: #ffd54f; line-height: 1.2; }      /* 可参考的那一点 */
+  #modes button.on b { color: #7a4f00; }
   #modes button.prac { background: #2f7de0; border-color: #2f7de0; color: #fff; font-weight: bold; }
   canvas { display: block; background: #6f9d62; border-radius: 10px; touch-action: none; cursor: crosshair;
     width: min(420px, calc(100vw - 8px)); aspect-ratio: 420 / 740; }
@@ -1026,6 +1028,32 @@ const CATCH_KEYS = ['now', 'combo', 'tap', 'aim', 'swipe', 'menu'];
 const CATCH_PT = ['combo', 'tap'];      // 顶上三排:给 PT 的 / 竞品 7 类 / 特殊抓法(12-14 用户"都列到开局小样里")
 const CATCH_CLS = ['menu', 'aim', 'swipe', 'talk', 'tame', 'scan', 'grenade', 'drone', 'tata'];      // 竞品 7 类,顺序同网页;"其他独一份"三种做法各一个
 const CATCH_SP = ['mhw', 'luigi', 'ape', 'acnh', 'pinball', 'quest', 'walker', 'sleep', 'slime', 'disc', 'pinata'];      // 特殊又优秀的 11 款
+// 12-14 用户"建议参考的或者建议参考的元素放在前面,不建议的滞后":按 12-10 会上六条初判(六条本身待用户认),另派一个 AI 独立分档对过,
+// 分歧 3 个(塔塔、猿人、史莱姆)按元素归可参考、史莱姆不算整套。[按钮小字, 点了显示的原因]
+const CATCH_REF = {
+  swipe: ['整套可参考', '整套可参考:划屏扔进缩圈有技巧、一划就扔,宝可梦玩家认得;只有摇球约 5 秒要压短。上面给 PT 的连抓就是照它做的'],
+  aim: ['扔前给成功率', '可参考:准星旁扔前就给成功率,宝可梦、帕鲁玩家都认得。整套不行:帕鲁扔出后约 7 秒才出结果,连抓太慢'],
+  scan: ['每次攒一截进度', '可参考:同一种每打赢一次涨约 20%,进度一直看得见、没有白打。整套不行:每次要打完一整场战斗(只有攻略文字,没视频)'],
+  drone: ['靶心分高、数字累加', '可参考:打中靶心分更高,顶上数字每中一下就涨。整套不行:一轮约 20 秒'],
+  pinball: ['撞够 3 下才收', '可参考:限时内撞够 3 下才收服,每一下靠手上准头。整套不行:要先把球打进嘴里才开始抓'],
+  grenade: ['头顶一直挂概率', '可参考:目标头顶一直挂着捕获概率,不用举起来才看。整套不行:要先开枪压制、再近身扔'],
+  tata: ['穿门翻倍计数', '可参考:穿过 ×5、×20 的门数字翻倍,凑数过程有动效。整套不行:一发靠运气,不像抓宠'],
+  ape: ['一划挥网罩住', '可参考:靠近后划一下挥网就罩住,出结果快。整套不行:先要追着它跑'],
+  slime: ['一吸就进、不失败', '可参考:对准一吸就进,原作没有失败。整套不行:只按住、没技巧,和 PT 现在引导里的按住照射一样'],
+  menu: ['', '不建议参考:要进回合战斗,球摇 1.5~9 秒才出结果,也没有手上技巧'],
+  talk: ['', '不建议参考:要一句句选三次,谈不拢它就走,慢、失败烦'],
+  tame: ['', '不建议参考:先打晕再喂食,一只要 10 秒以上'],
+  mhw: ['', '不建议参考:先布陷阱再扔麻醉,步骤多、慢'],
+  luigi: ['', '不建议参考:吸住后要往反方向拉、再砸地几次,慢,手机上难操作'],
+  acnh: ['', '不建议参考:要慢慢走近,同一只抓几十次太磨'],
+  quest: ['', '不建议参考:煮料理等它自己来,不是自己出手抓'],
+  walker: ['', '不建议参考:要先走路攒步数,小屏三个键'],
+  sleep: ['', '不建议参考:睡一晚才聚来,不是自己出手抓'],
+  disc: ['', '不建议参考:读光盘生成怪物,不是抓'],
+  pinata: ['', '不建议参考:布置花园等它来住,不是自己出手抓'],
+};
+const CATCH_GOOD = ['swipe', 'aim', 'scan', 'drone', 'pinball', 'grenade', 'tata', 'ape', 'slime'];      // 第一个整套可参考,其余只参考小字那一点
+const CATCH_NO = ['menu', 'talk', 'tame', 'mhw', 'luigi', 'acnh', 'quest', 'walker', 'sleep', 'disc', 'pinata'];
 const CATCH_NAMES = { now: '罐子照射', combo: '连抓·划屏扔', tap: '连抓·点一下', aim: '大世界瞄准投', swipe: '划屏投', menu: '战斗里选球' };
 const CATCH_SHORT = { aim: '大世界瞄准扔', swipe: '第一人称划屏扔', menu: '回合制单扔' };      // 对照那排按钮上的名字,和网页里 7 类抓法的类名一致
 const CATCH_TIPS = {
@@ -1244,12 +1272,13 @@ function modesDraw() { modesEl.textContent = '';      // 三排:给 PT 的连抓
     const s = document.createElement('span'); s.className = 'cap'; s.textContent = cap; r.appendChild(s);
     for (const k of keys) { const b = document.createElement('button'); b.className = k === CMODE ? 'on' : ''; b.textContent = ref ? CATCH_SHORT[k] : CATCH_NAMES[k];
       if (CATCH_LABELS[k]) { const t = document.createElement(ref ? 'i' : 'em'); t.textContent = CATCH_LABELS[k]; b.appendChild(t); }
+      if (ref && CATCH_REF[k] && CATCH_REF[k][0]) { const t = document.createElement('b'); t.textContent = CATCH_REF[k][0]; b.appendChild(t); }      // 可参考的那一点
       b.onclick = () => pickMode(k); r.appendChild(b); }
     modesEl.appendChild(r); };
   const has = ks => ks.filter(k => CM[k]);      // 片段没合进来的不出按钮
-  row('给 PT', has(CATCH_PT), false); row('竞品 7 类(最后 3 个同属"其他独一份")', has(CATCH_CLS), true); row('特殊抓法(不在 7 类里)', has(CATCH_SP), true);
+  row('给 PT', has(CATCH_PT), false); row('竞品:可参考(黄字是可参考的那一点)', has(CATCH_GOOD), true); row('竞品:不建议参考', has(CATCH_NO), true);
   tipEl.textContent = CATCH_PT.includes(CMODE) ? '同一只抓满 31 次,11 / 21 / 31 是图鉴节点;数都是自拟的,只为试手感'
-    : CATCH_SP.includes(CMODE) ? '特殊抓法,照原作那一下做,只当对照;被抓的统一画成帕萌' : '竞品原样,只当对照;被抓的统一画成帕萌';
+    : (CATCH_REF[CMODE] ? CATCH_REF[CMODE][1] + '。' : '') + '按 12-10 会上六条初判;照原作那一下做,被抓的统一画成帕萌';
   try { if (window.parent && window.parent !== window) window.parent.postMessage({ catch3c: CMODE }, '*'); } catch (e) {} }      // 嵌在网页里:告诉外面换了哪种抓法,外面放那款游戏的实录对比
 function logDraw() { if (!logEl) return; logEl.textContent = '';
   for (const k of CATCH_KEYS) { const L = CLOG.filter(r => r.m === k), ok = L.filter(r => r.ok).length, last = L[L.length - 1], tr = document.createElement('tr');
