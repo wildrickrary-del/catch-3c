@@ -7,7 +7,7 @@
 <script>
 // ================= 抓法配置(只改这里:给几种抓法贴"推荐 / 候选"标签、定默认选哪种) =================
 // 标签空着就不显示;默认可选 now / aim / swipe / menu。网址后面加 ?catch=aim 也能临时指定
-const CATCH_LABELS = { now: 'PT 现在', aim: '推荐', swipe: '候选', menu: '' }; const CATCH_DEFAULT = 'aim';
+const CATCH_LABELS = { now: '', aim: '阿尔宙斯、帕鲁', swipe: '宝可梦 GO', menu: '宝可梦正作' }; const CATCH_DEFAULT = 'aim';
 // =====================================================================================
 </script>
 <style>
@@ -1203,7 +1203,7 @@ function catchUp(ev, x, y) { const c = CA; if (!c || c.pid !== ev.pointerId) ret
 // 页面顶上的抓法按钮、下面的记录表
 const modesEl = document.getElementById('modes'), logEl = document.getElementById('logb'), tipEl = document.getElementById('tip');
 function modesDraw() { modesEl.textContent = '';
-  for (const k of CATCH_KEYS.filter(k => k === 'aim' || k === 'swipe')) { const b = document.createElement('button'); b.className = k === CMODE ? 'on' : ''; b.textContent = CATCH_NAMES[k];
+  for (const k of CATCH_KEYS.filter(k => k !== 'now')) { const b = document.createElement('button'); b.className = k === CMODE ? 'on' : ''; b.textContent = CATCH_NAMES[k];
     if (CATCH_LABELS[k]) { const t = document.createElement('em'); t.textContent = CATCH_LABELS[k]; b.appendChild(t); }
     b.onclick = () => pickMode(k); modesEl.appendChild(b); }
   tipEl.textContent = '现在的抓法:' + tagOf(CMODE) + ' —— ' + CATCH_TIPS[CMODE].join(';'); }
