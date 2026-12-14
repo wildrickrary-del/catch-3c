@@ -1249,7 +1249,8 @@ function modesDraw() { modesEl.textContent = '';      // 三排:给 PT 的连抓
   const has = ks => ks.filter(k => CM[k]);      // 片段没合进来的不出按钮
   row('给 PT', has(CATCH_PT), false); row('竞品 7 类(最后 3 个同属"其他独一份")', has(CATCH_CLS), true); row('特殊抓法(不在 7 类里)', has(CATCH_SP), true);
   tipEl.textContent = CATCH_PT.includes(CMODE) ? '同一只抓满 31 次,11 / 21 / 31 是图鉴节点;数都是自拟的,只为试手感'
-    : CATCH_SP.includes(CMODE) ? '特殊抓法,照原作那一下做,只当对照;被抓的统一画成帕萌' : '竞品原样,只当对照;被抓的统一画成帕萌'; }
+    : CATCH_SP.includes(CMODE) ? '特殊抓法,照原作那一下做,只当对照;被抓的统一画成帕萌' : '竞品原样,只当对照;被抓的统一画成帕萌';
+  try { if (window.parent && window.parent !== window) window.parent.postMessage({ catch3c: CMODE }, '*'); } catch (e) {} }      // 嵌在网页里:告诉外面换了哪种抓法,外面放那款游戏的实录对比
 function logDraw() { if (!logEl) return; logEl.textContent = '';
   for (const k of CATCH_KEYS) { const L = CLOG.filter(r => r.m === k), ok = L.filter(r => r.ok).length, last = L[L.length - 1], tr = document.createElement('tr');
     if (!L.length && !CATCH_PT.includes(k)) continue;      // 抓法多了,没抓过的不占行(给 PT 的两种常驻)
