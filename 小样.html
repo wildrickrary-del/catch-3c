@@ -38,6 +38,19 @@ const CATCH_LABELS = { now: '', combo: '推荐', tap: '候选', aim: '阿尔宙�
   #log th, #log td { border: 1px solid #3d5247; padding: 3px 5px; text-align: center; white-space: nowrap; }
   #log th { background: #2b3b33; color: #fff; font-weight: normal; }
   p { margin: 8px 12px 12px; font-size: 12px; line-height: 1.5; max-width: 520px; text-align: center; opacity: .8; }
+  /* 够宽时左边是选项、右边是小样(12-14 用户"左边是选项,右边是小样");手机窄屏照旧上下排 */
+  @media (min-width: 640px) {
+    body { display: grid; grid-template-columns: 286px auto; grid-template-rows: auto 1fr; grid-template-areas: "hd cv" "tip cv";
+      justify-content: center; align-items: start; column-gap: 12px; padding: 6px 6px 0; box-sizing: border-box; }
+    header { grid-area: hd; padding: 0; max-width: none; }
+    canvas { grid-area: cv; }
+    #tip { grid-area: tip; margin: 8px 0 0; text-align: left; max-width: none; }
+    .ttl { justify-content: flex-start; }
+    #modes { align-items: stretch; }
+    #modes .row, #modes .row.ref { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; max-width: none; width: 100%; }
+    #modes .cap, #modes .row.ref .cap { grid-column: 1 / -1; text-align: left; margin-top: 6px; }
+    #modes button, #modes .ref button { padding: 4px 4px; }
+  }
 </style>
 </head>
 <body>
@@ -1244,7 +1257,8 @@ function logDraw() { if (!logEl) return; logEl.textContent = '';
       L.length ? (L.reduce((s, r) => s + r.n, 0) / L.length).toFixed(1) : '—', last ? (last.ok ? '成 ' : '没成 ') + last.ms + ' 毫秒 ' + last.n + ' 下' : '—'];
     for (const v of cells) { const td = document.createElement('td'); td.textContent = v; tr.appendChild(td); } logEl.appendChild(tr); } }
 function pickMode(k) { CMODE = k; modesDraw(); startCatch(null, false); }
-function fit() { const hd = document.querySelector('header'), ah = innerHeight - (hd ? hd.offsetHeight : 0) - 10, aw = innerWidth - 8;
+function fit() { const hd = document.querySelector('header'), side = innerWidth >= 640;      // 宽屏左右排:高度不减页头,宽度减掉左边选项栏
+  const ah = innerHeight - (side ? 0 : (hd ? hd.offsetHeight : 0)) - (side ? 12 : 10), aw = innerWidth - (side && hd ? hd.offsetWidth + 24 : 8);
   const k = Math.max(.3, Math.min(ah / H, aw / W, 1.5)); cv.style.width = Math.floor(W * k) + 'px'; cv.style.height = Math.floor(H * k) + 'px'; }
 const CM = {};      // 每种抓法:init 开场 / step 每帧 / draw 画 / down、move、up 手指 / broke 球被挣脱后
 // ---- now 罐子照射:第一人称、手拿罐子,按住发激光(从画面正中射出),拖动是转镜头;照满收进罐子 ----
