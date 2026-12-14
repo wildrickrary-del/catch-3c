@@ -1290,7 +1290,8 @@ function logDraw() { if (!logEl) return; logEl.textContent = '';
     for (const v of cells) { const td = document.createElement('td'); td.textContent = v; tr.appendChild(td); } logEl.appendChild(tr); } }
 function pickMode(k) { CMODE = k; modesDraw(); startCatch(null, false); }
 function fit() { const hd = document.querySelector('header'), side = innerWidth >= 640;      // 宽屏左右排:高度不减页头,宽度减掉左边选项栏
-  const ah = innerHeight - (side ? 0 : (hd ? hd.offsetHeight : 0)) - (side ? 12 : 10), aw = innerWidth - (side && hd ? hd.offsetWidth + 24 : 8);
+  const tb = document.getElementById('tbar'), tbh = tb ? tb.offsetHeight + 4 : 0;      // 试抓测试时上面多一条
+  const ah = innerHeight - (side ? 0 : (hd ? hd.offsetHeight : 0)) - (side ? 12 : 10) - tbh, aw = innerWidth - (side && hd ? hd.offsetWidth + 24 : 8);
   const k = Math.max(.3, Math.min(ah / H, aw / W, 1.5)); cv.style.width = Math.floor(W * k) + 'px'; cv.style.height = Math.floor(H * k) + 'px'; }
 const CM = {};      // 每种抓法:init 开场 / step 每帧 / draw 画 / down、move、up 手指 / broke 球被挣脱后
 // ---- now 罐子照射:第一人称、手拿罐子,按住发激光(从画面正中射出),拖动是转镜头;照满收进罐子 ----
@@ -1543,6 +1544,55 @@ CM.tap = Object.assign({}, CM.combo, {
       cSay(c, ['不错!', '很棒!', '完美!'][ri] + (o.crit ? '' : ' 成功率 ' + pct(clamp(p, .05, .95))), c.sx, c.sy - 64, '#ffe66d', 20); } },
   draw(c) { CM.combo.draw.call(this, c); const f = c.fly; if (!f) return; const u = Math.min(1, f.t / .22);
     ballPaint(lerp(SB[0], c.sx, u), lerp(SB[1], c.sy, u) - Math.sin(u * Math.PI) * 60, lerp(28, 11, u), { kind: f.kind, rot: f.t * 20 }); },
+});
+// ---- aimc 连抓·瞄准扔(第三人称,试抓对照):另一个 AI 独立挑的主镜头(12-14);镜头在主角右肩后,按住拖动挪准星、松手扔;
+//      其余同连抓·划屏扔:同一只连抓 31 次,球不限、挣脱不扣、不会跑,1~2 秒出结果;砸得越靠正中越好抓,正中算"完美"直接收(自拟)----
+CATCH_KEYS.push('aimc'); CATCH_PT.push('aimc');
+CATCH_NAMES.aimc = '连抓·瞄准扔'; CATCH_LABELS.aimc = '第三人称';
+CATCH_TIPS.aimc = ['同一种连抓 31 次:镜头在主角身后,按住拖动挪准星,松手扔', '砸得越靠正中越好抓,正中算"完美"直接收;挣开不扣球,再扔'];
+CM.aimc = Object.assign({}, CM.combo, {
+  init(c) { c.u = .6; c.wx0 = 0; c.wx = 0; CM.combo.init.call(this, c);
+    c.ax = NX; c.ay = 420; c.aim = false; c.ball = null; c.miss = []; c.armT = 0; c.lx = 0; c.ly = 0; c.th = 0;
+    c.grass = []; for (let i = 0; i < 9; i++) c.grass.push({ wx: rnd(-320, 320), u: rnd(.2, 1) }); },
+  pose(c) { if (c.u == null) return; const s = aS(c.u); c.r = 95 * s; c.sx = NX + c.wx * s; c.sy = aGY(c.u) - c.r; },
+  spawn(c, first) { CM.combo.spawn.call(this, c, first); c.wx0 = rnd(-110, 110); c.wx = c.wx0; c.u = rnd(.45, .7); c.ph = rnd(0, 6.28); c.ball = null; this.pose(c); },
+  step(c, dt) { if (c.enter > 0) c.enter = Math.max(0, c.enter - dt); if (c.banner) { c.banner.t += dt; if (c.banner.t > 1.8) c.banner = null; }
+    c.back = Math.max(0, (c.back || 0) - dt); c.armT = Math.max(0, c.armT - dt);
+    for (const m of c.miss) m.t += dt; c.miss = c.miss.filter(m => m.t < 1.2);
+    if (!c.seq) { c.wx = c.wx0 + Math.sin((c.t - c.t1) * 1.1 + c.ph) * 28; this.pose(c); }      // 原地左右晃
+    const b = c.ball; if (!b) return; b.t += dt; const u = Math.min(1, b.t / b.T);
+    b.x = lerp(b.x0, b.x1, u); b.y = lerp(b.y0, b.y1, u) - Math.sin(u * Math.PI) * b.arc; b.r = lerp(12, b.r1, u);
+    if (u < 1) return; c.ball = null; const d = Math.hypot(b.x1 - c.sx, b.y1 - c.sy);
+    if (!c.seq && d < c.r * 1.1) { const k = d / (c.r * 1.1), ri = k < .3 ? 2 : k < .65 ? 1 : 0;      // 离正中多远定"不错 / 很棒 / 完美"
+      const p = clamp(this.pmod(c, c.base + CC.ring[ri], b), .05, .95), o = this.seqOpt(c, ri);
+      seqStart(c, c.sx, c.sy - c.r * .2, aGY(c.u) - b.r1, p, b.kind || 0, b.r1, o);
+      cSay(c, ['不错!', '很棒!', '完美!'][ri] + (o.crit ? '' : ' 成功率 ' + pct(p)), c.sx, c.sy - c.r * 1.6 - 24, '#ffe66d', 18); }
+    else { c.miss.push({ x: b.x1, y: b.y1, t: 0, vx: rnd(-60, 60), r: b.r1 }); cSay(c, '没砸中,再扔', b.x1, b.y1 - 30, '#fff', 18); } },
+  draw(c) { fieldBg(AH, 0);
+    const grass = gr => { const s = aS(gr.u), x = NX + gr.wx * s, y = aGY(gr.u); for (let k = -2; k <= 2; k++) tuft(x + k * 14 * s, y, 26 * s + 6); };
+    for (const gr of c.grass) if (gr.u > c.u) grass(gr);
+    for (const m of c.miss) { const u = Math.min(1, m.t / .5); g.globalAlpha = Math.max(0, 1 - Math.max(0, m.t - .8) / .4); ballPaint(m.x + m.vx * m.t, m.y - Math.abs(Math.sin(u * Math.PI * 2)) * 14 * (1 - u), m.r, { rot: m.t * 6, shadow: true }); g.globalAlpha = 1; }
+    if (!seqDraw(c, c.sx, c.sy, c.r, c.col)) { wildPaint(c.sx, c.sy, c.r, { col: c.col, th: c.th, alpha: 1 - c.enter / .35 }); label(c.name, c.sx, c.sy - c.r * 1.45 - 8, 13, '#fff'); }
+    for (const gr of c.grass) if (gr.u <= c.u) grass(gr);
+    const hand = trainerBack(AT[0], AT[1], AT[2], c.aim ? 1 : c.armT > 0 ? 2 : 0);
+    if (c.aim) { ballPaint(hand[0], hand[1] - 6, 11, {});
+      const d = Math.hypot(c.ax - hand[0], c.ay - hand[1]), arc = 40 + d * .3;
+      g.fillStyle = 'rgba(255,255,255,.75)'; for (let k = 1; k < 14; k++) { const u = k / 14; g.beginPath(); g.arc(lerp(hand[0], c.ax, u), lerp(hand[1], c.ay, u) - Math.sin(u * Math.PI) * arc, 2.5, 0, 7); g.fill(); }
+      const k = Math.hypot(c.ax - c.sx, c.ay - c.sy) / (c.r * 1.1), cl = c.seq || k >= 1 ? '#cfd8dc' : k < .3 ? '#ffd54f' : '#69f0ae';
+      g.strokeStyle = 'rgba(0,0,0,.45)'; g.lineWidth = 5; g.beginPath(); g.arc(c.ax, c.ay, 18, 0, 7); g.stroke();
+      g.strokeStyle = cl; g.lineWidth = 3; g.beginPath(); g.arc(c.ax, c.ay, 18, 0, 7); for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { g.moveTo(c.ax + dx * 10, c.ay + dy * 10); g.lineTo(c.ax + dx * 25, c.ay + dy * 25); } g.stroke(); }
+    else if (!c.ball && !c.seq && c.enter <= 0) { g.strokeStyle = 'rgba(255,255,255,.45)'; g.lineWidth = 2; g.beginPath(); g.arc(c.ax, c.ay, 14, 0, 7); g.stroke();
+      if (!c.used) label('按住拖动瞄准,松手扔', NX, 230, 20 + Math.sin(c.t * 6) * 1.5, '#ffe66d'); }
+    if (c.ball) ballPaint(c.ball.x, c.ball.y, c.ball.r, { kind: c.ball.kind, rot: c.ball.t * 12 });
+    this.hud(c); },
+  down(c, x, y) { if (this.uiDown(c, x, y) || c.enter > 0 || c.ball || c.seq || c.back > 0) return; c.aim = true; c.lx = x; c.ly = y; },
+  move(c, x, y) { if (!c.aim) return; c.ax = clamp(c.ax + (x - c.lx) * 1.25, 10, W - 10); c.ay = clamp(c.ay + (y - c.ly) * 1.25, AH - 20, H - 130); c.lx = x; c.ly = y; },
+  up(c) { if (!c.aim) return; c.aim = false; const d = Math.hypot(c.ax - AHAND[0], c.ay - AHAND[1]), s1 = clamp((c.ay - AH) / (H - 36 - AH), .15, 1);
+    c.used++; c.armT = .3; c.ball = { x0: AHAND[0], y0: AHAND[1], x1: c.ax, y1: c.ay, x: AHAND[0], y: AHAND[1], t: 0, T: .3 + d / 1300, arc: 40 + d * .3, r: 12, r1: Math.max(6, 34 * s1), kind: 0 };
+    this.onThrow(c, c.ball); },
+  bot(c) { if (c.enter > 0 || c.ball || c.seq || c.back > 0 || c.res) return null;
+    const tx = c.sx + rnd(-.6, .6) * c.r, ty = c.sy + rnd(-.6, .6) * c.r;
+    return { name: '瞄准扔', drag: [210, 450, clamp(210 + (tx - c.ax) / 1.25, 2, 418), clamp(450 + (ty - c.ay) / 1.25, 2, 738)], secs: .3 }; },
 });
 // ---- menu 战斗里选球:回合战斗,它血量低时点"抓"→ 选球 → 投出 → 摇几下出结果 ----
 const MB = { fight: { x: 10, y: 604, w: 196, h: 52 }, catch: { x: 214, y: 604, w: 196, h: 52 }, swap: { x: 10, y: 662, w: 196, h: 52 }, run: { x: 214, y: 662, w: 196, h: 52 } };
@@ -2513,6 +2563,72 @@ try { const m = location.search.match(/catch=(\w+)/); if (m && CM[m[1]]) CMODE =
 // ==== 新抓法结束 ====
 cv.width = W * DPR; cv.height = H * DPR;
 addEventListener('resize', fit); addEventListener('load', fit); modesDraw(); logDraw(); fit(); startCatch(null, false);
+
+// ================= 试抓测试(网址带 ?test=1):同事三套各抓一轮,量每只几秒、扔几下、抓到第几只不想抓;最后复制结果发回 =================
+// 12-14 用户"六条认了,先找同事试抓"。三套顺序每人随机;不显示"推荐 / 候选";数据只在这页里、不上传,靠测试的人复制发回。
+const TEST = typeof location !== 'undefined' && /[?&]test=1/.test(location.search) ? { sets: ['combo', 'tap', 'aimc'], order: [], i: -1, rec: {}, cur: null } : null;
+if (TEST) {
+  const TN = { combo: '划屏扔', tap: '点一下', aimc: '瞄准扔(身后看)' };      // 给测试的人看的中性名字
+  for (const k of TEST.sets) { CATCH_NAMES[k] = TN[k]; CATCH_LABELS[k] = ''; }
+  CATCH_TIPS.tap = ['同一种连抓 31 次:彩圈一直在缩,点一下屏幕就扔,球一定砸中', '点的那一下圈越小越好抓;挣开不扣球,再扔'];   // 原文带"和推荐一样",测试里不露哪套是推荐
+  TEST.order = TEST.sets.slice().sort(() => Math.random() - .5);
+  document.body.classList.add('test');
+  const css = document.createElement('style'); css.textContent = `
+    body.test { display: flex !important; flex-direction: column; align-items: center; padding: 0; }
+    body.test header, body.test #tip, body.test #log, body.test > p { display: none !important; }
+    #tbar { display: flex; gap: 8px; align-items: center; justify-content: space-between; width: min(420px, 100vw); box-sizing: border-box; padding: 6px 8px; font-size: 14px; color: #e8f0ea; }
+    #tbar button { font: inherit; font-size: 14px; padding: 6px 12px; border-radius: 8px; border: 0; background: #e5484d; color: #fff; white-space: nowrap; }
+    #tov { position: fixed; inset: 0; background: rgba(15,22,19,.97); color: #e8f0ea; display: flex; align-items: flex-start; justify-content: center; z-index: 9; overflow: auto; padding: 24px 0; box-sizing: border-box; }
+    #tov .box { width: min(400px, calc(100vw - 32px)); font-size: 15px; line-height: 1.6; margin: auto 0; }
+    #tov h2 { font-size: 20px; margin: 0 0 10px; color: #ffe66d; } #tov p { margin: 8px 0; text-align: left; opacity: 1; font-size: 15px; max-width: none; }
+    #tov label { display: block; margin: 6px 0; } #tov input { transform: scale(1.3); margin-right: 8px; }
+    #tov button.go { display: block; width: 100%; margin-top: 16px; font: inherit; font-size: 17px; padding: 10px; border-radius: 10px; border: 0; background: #ffd54f; color: #222; font-weight: bold; }
+    #tov textarea { width: 100%; height: 150px; font-size: 12px; box-sizing: border-box; margin-top: 8px; }
+    #tov .small { font-size: 13px; opacity: .75; }`;
+  document.head.appendChild(css);
+  const bar = document.createElement('div'); bar.id = 'tbar'; cv.parentNode.insertBefore(bar, cv);
+  const ov = document.createElement('div'); ov.id = 'tov'; document.body.appendChild(ov);
+  const esc = s => String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
+  const show = (html, onGo) => { ov.innerHTML = '<div class="box">' + html + '</div>'; ov.style.display = 'flex'; ov.scrollTop = 0;
+    const b = ov.querySelector('button.go'); if (b && onGo) b.onclick = onGo; };
+  const barDraw = () => { const k = TEST.cur && TEST.cur.k; if (!k) { bar.innerHTML = ''; return; }
+    bar.innerHTML = '<span>第 ' + (TEST.i + 1) + ' / 3 套:' + esc(TN[k]) + ' · 已抓 ' + (CA ? CA.combo || 0 : 0) + '</span><button>不想抓了</button>';
+    bar.querySelector('button').onclick = () => { if (CA && !CA.res && TEST.cur && !TEST.cur.done) { rec(true); finish(CA, false, '不想抓了'); next(); } }; };
+  const rec = quit => { const c = CA, k = TEST.cur.k; TEST.cur.done = true;
+    TEST.rec[k] = { n: c.combo || 0, quit: quit ? (c.combo || 0) : null, ms: Math.round(performance.now() - c.t0), times: (c.times || []).map(Math.round),
+      used: c.used || 0, fails: c.fails || 0, crits: c.crits || 0, berry: CC.berryN - (c.berryN || 0), great: CC.greatN - (c.greatN || 0) }; };
+  const next = () => { TEST.cur = null; barDraw(); TEST.i++; if (TEST.i < TEST.order.length) setIntro(); else askEnd(); };
+  const setIntro = () => { const k = TEST.order[TEST.i];
+    show('<h2>第 ' + (TEST.i + 1) + ' 套 / 共 3 套:' + esc(TN[k]) + '</h2><p>' + esc(CATCH_TIPS[k][0]) + '</p><p>' + esc(CATCH_TIPS[k][1]) + '</p>' +
+      '<p class="small">彩圈套在宠物身上;"挣开"= 没抓住、它从球里蹦出来。左下果子、右下高级球用不用都行,"异色机会"不用管。</p>' +
+      '<p class="small">抓到一只马上冒下一只;上面进度条走到 31 这套就结束。腻了就点上方红色的"不想抓了",直接进下一套,已抓的照样记下。</p><button class="go">开始这一套</button>',
+      () => { ov.style.display = 'none'; TEST.cur = { k }; pickMode(k); barDraw(); fit(); }); };
+  const askEnd = () => { const opts = TEST.order.map(k => '<label><input type="radio" name="pick" value="' + k + '">' + esc(TN[k]) + '</label>').join('') +
+      '<label><input type="radio" name="pick" value="same">都差不多</label>';
+    show('<h2>三套都试完了</h2><p>要是在游戏里同一只要抓 31 次,你最想天天用哪套?</p>' + opts +
+      '<p>哪套最烦?烦在哪?(可不填)</p><textarea id="worst" style="height:70px"></textarea><button class="go">生成结果</button>', () => {
+        const p = ov.querySelector('input[name=pick]:checked'); TEST.pick = p ? p.value : ''; TEST.worst = (ov.querySelector('#worst').value || '').trim(); showResult(); }); };
+  const showResult = () => { const dev = matchMedia('(pointer: coarse)').matches ? '手机或平板' : '电脑', now = new Date();
+    const ts = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0') + ' ' + String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
+    const lines = ['【抓宠试抓结果】' + ts + ' · ' + dev + ' · 玩过:' + (TEST.played.join('、') || '没填'), '顺序:' + TEST.order.map(k => TN[k]).join(' → ')];
+    for (const k of TEST.order) { const r = TEST.rec[k]; if (!r) continue; const avg = r.times.length ? r.times.reduce((s, v) => s + v, 0) / r.times.length / 1000 : 0;
+      lines.push(TN[k] + ':抓了 ' + r.n + ' 只' + (r.quit == null ? '(抓满)' : r.quit ? '(第 ' + r.quit + ' 只后不想抓了)' : '(一只没抓就不想抓了)') + ' · 每只平均 ' + avg.toFixed(1) + ' 秒 · 扔了 ' + r.used + ' 下 · 挣脱 ' + r.fails + ' 次 · 完美 ' + r.crits + ' 次 · 用时 ' + Math.round(r.ms / 1000) + ' 秒'); }
+    lines.push('最想天天用:' + (TN[TEST.pick] || (TEST.pick === 'same' ? '都差不多' : '没选'))); lines.push('最烦:' + (TEST.worst || '没填'));
+    lines.push('数据:' + JSON.stringify({ v: 1, ts, dev, w: innerWidth, h: innerHeight, played: TEST.played, order: TEST.order, rec: TEST.rec, pick: TEST.pick, worst: TEST.worst }));
+    const txt = lines.join('\n'); try { localStorage.setItem('catch3c_test_' + Date.now(), txt); } catch (e) {}
+    show('<h2>谢谢!最后一步</h2><p>点下面的按钮复制结果,发给发你链接的人就行。</p><button class="go">复制结果</button><textarea readonly>' + esc(txt) + '</textarea>' +
+      '<p class="small">最后一行"数据:"是给统计用的,别删,整段原样发就行。复制不了的话,长按上面的文字全选、复制。</p>', async () => { const ta = ov.querySelector('textarea'), b = ov.querySelector('button.go');
+        try { await navigator.clipboard.writeText(txt); } catch (e) { ta.focus(); ta.select(); try { document.execCommand('copy'); } catch (e2) {} }
+        b.textContent = '已复制,去发给发你链接的人吧'; }); };
+  setInterval(() => { if (!TEST.cur) return; barDraw();
+    if (CA && CA.res && !TEST.cur.done) { rec(false); setTimeout(next, 1200); } }, 300);
+  const PL = ['宝可梦主机上的(朱紫、阿尔宙斯、剑盾等)', '宝可梦 GO', "宝可梦 Let's Go", '幻兽帕鲁', '都没玩过'];
+  show('<h2>抓宠手感试抓</h2><p>一共 3 套抓法,每套都是同一只宠物连着抓,最多抓 31 只,全部抓满大约 5~6 分钟。</p>' +
+    '<p>没有对错,按你真实的感觉来:腻了就点上方红色的"不想抓了",不用硬抓满。</p><p class="small">最好用手机竖着玩;中途别刷新页面,刷新就得从头来。</p>' +
+    '<p>你玩过哪些?(可多选,用来分开看玩过和没玩过的人)</p>' + PL.map(s => '<label><input type="checkbox" value="' + esc(s) + '">' + esc(s) + '</label>').join('') + '<button class="go">开始</button>', () => {
+      TEST.played = [...ov.querySelectorAll('input[type=checkbox]:checked')].map(x => x.value.replace(/\(.*\)/, '')); next(); });
+  fit();
+}
 
 // ---------------- 操作 ----------------
 function pos(ev) { const r = cv.getBoundingClientRect(); return [(ev.clientX - r.left) / r.width * W, (ev.clientY - r.top) / r.height * H]; }
