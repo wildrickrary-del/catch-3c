@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>四款二游的小游戏:勾你想细看的</title>
+<style>
+body{font-family:-apple-system,"Microsoft YaHei","PingFang SC",sans-serif;margin:0;color:#222;background:#fafafa}
+main{max-width:1100px;margin:0 auto;padding:16px 20px 60px}
+h1{font-size:22px;margin:8px 0 4px}
+.ver{display:inline-block;background:#ffe9a8;border:1px solid #e0b400;border-radius:4px;padding:2px 8px;font-size:13px;font-weight:bold;margin-left:8px;vertical-align:middle}
+.lead{font-size:15px;line-height:1.7;margin:6px 0}
+.note{font-size:13px;color:#555;line-height:1.7;margin:4px 0}
+.bar{position:sticky;top:0;z-index:5;background:#fff;border-bottom:2px solid #3b6fd8;padding:10px 20px;display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.bar b{font-size:16px}
+.bar button{font-size:15px;padding:6px 16px;border:0;border-radius:4px;background:#3b6fd8;color:#fff;cursor:pointer}
+.bar .tip{font-size:13px;color:#2a7a2a}
+#out{display:none;width:100%;box-sizing:border-box;height:120px;font-size:13px;margin-top:8px}
+h2{font-size:18px;margin:26px 0 8px}
+h2 small{font-weight:normal;color:#666;font-size:13px;margin-left:6px}
+table{border-collapse:collapse;width:100%;background:#fff;font-size:14px}
+th,td{border:1px solid #ddd;padding:6px 8px;text-align:left;vertical-align:top}
+th{background:#f0f3f8;font-weight:normal;color:#444}
+tr.row{cursor:pointer}
+tr.row:hover{background:#f5f8ff}
+tr.on{background:#e6f4e6}
+tr.on:hover{background:#dcefdc}
+td.ck{width:34px;text-align:center}
+td.ck input{width:18px;height:18px;cursor:pointer}
+td.nm{width:210px}
+td.kd{width:90px;white-space:nowrap}
+td.vd{width:210px}
+td.vd .why{font-size:12px;color:#666;margin-top:2px}
+.v-细看 b{color:#b3261e}
+.v-可看 b{color:#444}
+.v-不看 b{color:#999}
+a{color:#2b59c3}
+.log{margin-top:40px;font-size:13px;color:#555}
+.log li{margin:2px 0}
+</style>
+</head>
+<body>
+<div class="bar"><b id="cnt">已勾 0 个</b><button id="copy" type="button">复制结果</button><span class="tip" id="tip"></span>
+<textarea id="out" readonly></textarea></div>
+<main>
+<h1>四款二游的小游戏:勾你想细看的<span class="ver">版本 2026-12-14 21:33</span></h1>
+<p class="lead">给捉宠玩法找操作手感的原型:原神、鸣潮、绝区零、崩坏:星穹铁道里的小游戏共 96 个(一直开着的全列,限时活动只挑和抓宠沾边的)。<b>勾你想细看的,勾完点上面的"复制结果",贴回对话就完了。</b>勾中的会找实机视频,逐秒拆主角、镜头、操作和成败反馈。</p>
+<p class="note">点一行任意位置都能勾。勾的状态存在这台电脑的这个浏览器里,刷新不丢,换电脑或换浏览器会丢。默认都没勾。</p>
+<p class="note">"我的建议"是整理这张表的人按抓宠手感六条做的初判,只当参考。六条:同一只抓几十次不腻、一两秒出结果、门槛低、失败不难受、每次看得到进度、宠物游戏玩家一眼认得。细看 = 值得找视频逐秒拆;可看 = 有一处能借;不看 = 和抓不沾,或玩法没查到。小字是理由。</p>
+<p class="note">"哪类":常驻 = 一直开着的小游戏;抓生物 = 游戏里抓小动物的做法,不算独立小游戏,但离抓宠最近,所以也列上;活动 = 限时活动,后面是版本号(原神 6.0 以后的版本叫"月之一""月之二"…)。"怎么玩"标"(推断)"的,是没找到玩法说明原文、按名字或别处说法推的;写"玩法没读到"的,只查到名字和标签。点小游戏名字能看出处,多数是活动一览页。</p>
+<div id="groups"></div>
+<div class="log"><b>更新记录</b><ul><li>2026-12-14:第一版:四款 96 个小游戏可勾,勾完复制结果。</li></ul></div>
+</main>
+<script id="data" type="application/json">[{"game": "原神", "rows": [{"name": "钓鱼", "kind": "常驻", "how": "抛竿等咬钩,控制张力收线,鱼可放入尘歌壶", "verdict": "细看", "why": "咬钩后卡张力收线,可借抓一段手感", "src": "https://mzh.moegirl.org.cn/原神/钓鱼"}, {"name": "尘歌壶(家园)", "kind": "常驻", "how": "布置洞天,摆放捕来的动物和观赏鱼(推断)", "verdict": "可看", "why": "收纳展示生物的家园可借收进一段", "src": "https://wiki.biligame.com/ys/版本历史"}, {"name": "手动烹饪", "kind": "常驻", "how": "选料后指针在条上走,进区按键出料理(推断)", "verdict": "可看", "why": "进区按键的时机条,可对照抓那一下", "src": ""}, {"name": "七圣召唤", "kind": "常驻", "how": "骰子加角色牌的卡牌对战,对NPC或玩家", "verdict": "不看", "why": "卡牌对战,与捉宠操作无关", "src": "https://wiki.biligame.com/ys/版本历史"}, {"name": "尘歌壶休闲装置(款数、名称未核)", "kind": "常驻", "how": "壶内摆放的联机或单人小游戏装置(推断)", "verdict": "不看", "why": "与捉宠关系远,具体款数没核到", "src": "https://www.hoyolab.com/article/42443931"}, {"name": "千星奇域", "kind": "常驻", "how": "玩家自制关卡的沙盒,游玩他人作品", "verdict": "不看", "why": "UGC沙盒,与捉宠操作无关", "src": "https://en.wikipedia.org/wiki/Genshin_Impact"}, {"name": "四方之网捕捉小动物(放入尘歌壶)", "kind": "抓生物", "how": "用「四方之网」瞄准抓生物志带网标的动物,放壶", "verdict": "细看", "why": "离捉宠最近,发现到入壶整段都有", "src": "https://wiki.biligame.com/ys/「四方之网」"}, {"name": "徒手抓晶蝶等小动物", "kind": "抓生物", "how": "走近按交互键直接收进背包;玩家说抓一只后附近的会往高处飞(推断)", "verdict": "细看", "why": "一按就抓、跑了不罚,接近段现成做法", "src": "https://wiki.biligame.com/ys/野生生物一览"}, {"name": "异域鱼鱼追渔行动", "kind": "活动 5.4", "how": "消耗行动点投掷渔网,捕捉入侵的鱼类", "verdict": "细看", "why": "扔网抓鱼,和扔球抓宠最像", "src": "https://wiki.biligame.com/ys/「异域鱼鱼追渔行动」"}, {"name": "寻溯蜜虫之宝", "kind": "活动 5.1", "how": "追击被侵蚀的蜜虫,用捕虫网破护罩,限时削弱后捕捉", "verdict": "细看", "why": "追、破盾、网住,和打弱再抓一整段对得上", "src": "https://wiki.biligame.com/ys/「寻溯蜜虫之宝」"}, {"name": "智巧灵蕈大竞逐", "kind": "活动 3.2", "how": "须弥捕捉蕈兽、命名、特训,参加月莲杯对战", "verdict": "细看", "why": "类宝可梦抓加养,玩家一眼认得", "src": "https://wiki.biligame.com/ys/智巧灵蕈大竞逐"}, {"name": "万端珊瑚事件簿·犬武者", "kind": "活动 2.3", "how": "潜行进调查点,按住瞄准出「四方之网」,命中被标记的小动物即救下", "verdict": "细看", "why": "潜行接近加按住瞄准,两段都对得上", "src": "https://wiki.biligame.com/ys/「万端珊瑚事件簿·犬武者」"}, {"name": "伴爪同行", "kind": "活动 5.2", "how": "借小动物视角的画面转镜头观察,推断它在哪再去找到", "verdict": "可看", "why": "找动物的发现段新做法", "src": "https://wiki.biligame.com/ys/「伴爪同行」"}, {"name": "茸茸城堡大喵险", "kind": "活动 4.5", "how": "布置猫屋凑够属性,投喂猫猫获得认可,再陪它玩", "verdict": "可看", "why": "投喂讨好再亲近,可借接近和收进后的互动", "src": "https://wiki.biligame.com/ys/「茸茸城堡大喵险」"}, {"name": "谛踪匿行", "kind": "活动 5.8", "how": "配合夜兰追查目标,用勘录仪找情报,最后抓获", "verdict": "可看", "why": "查线索、跟踪、抓获,可借发现和接近", "src": "https://wiki.biligame.com/ys/「谛踪匿行」"}, {"name": "博物通志·水国寻迹", "kind": "活动 4.0", "how": "按清单收集指定采集物;靠近点位时小地图自动显示附近目标", "verdict": "可看", "why": "靠近才在小地图显形,是发现段的提示做法", "src": "https://wiki.biligame.com/ys/「博物通志·水国寻迹」"}, {"name": "光影研学·旖旎水界", "kind": "活动 4.0", "how": "用留影机按每日目标拍照,调距离和焦距才拍得进", "verdict": "可看", "why": "找到再对准的拍照取景,可借发现和瞄准", "src": "https://wiki.biligame.com/ys/「光影研学·旖旎水界」"}, {"name": "捕风的归客", "kind": "活动 月之五", "how": "找异常线索,用寻迹留影机拍照取证", "verdict": "可看", "why": "拍照取证可借发现段,抓无关", "src": "https://wiki.biligame.com/ys/捕风的归客"}, {"name": "风行迷踪", "kind": "活动 1.5", "how": "躲藏方伪装成物件,猎手方限时搜寻;后来又办过 3 期", "verdict": "可看", "why": "躲藏与搜寻可借接近段,抓无关", "src": "https://wiki.biligame.com/ys/风行迷踪"}, {"name": "哐哐当当雀雀球", "kind": "活动 4.8", "how": "像冰壶,准确投掷雀雀球把对方击出得分区", "verdict": "可看", "why": "投掷力度和落点的手感,可对照扔球", "src": "https://wiki.biligame.com/ys/「哐哐当当雀雀球」"}, {"name": "最终远射瞄准线", "kind": "活动 月之八", "how": "规划射击弹道,打出更高分", "verdict": "可看", "why": "规划弹道的瞄准,可对照扔球的轨迹线", "src": "https://wiki.biligame.com/ys/「最终远射瞄准线」"}, {"name": "叮铃哐啷大作战(潜行小游戏)", "kind": "活动 月之一", "how": "据英文攻略,控制间谍机器人潜行取回ID卡(推断)", "verdict": "可看", "why": "潜行取物可借接近段;只见英文攻略摘要", "src": "https://wiki.biligame.com/ys/版本历史"}]}, {"game": "鸣潮", "rows": [{"name": "老人鱼海(钓鱼)", "kind": "常驻", "how": "驾船到钓点抛竿,按空格让指针留在橙黄区,进度推到 100% 收鱼;鱼进货仓换币", "verdict": "可看", "why": "按键把指针留在区里推进度,和原神钓鱼同类", "src": "https://news.17173.com/z/mingchao/content/02102025/172635562.shtml"}, {"name": "幻梦游园", "kind": "常驻", "how": "把声骸派到岗位产出梦境券,达成经营目标", "verdict": "可看", "why": "收来的声骸派去干活,可借收进后的用法", "src": "https://news.17173.com/content/07232025/234514596.shtml"}, {"name": "拍照收集(伴星/霜原/迪姆等,名待核)", "kind": "常驻", "how": "在伴星、霜原、迪姆等区域按条件拍景物换奖励(3.1 极地寻迹可能就是霜原这期)(推断)", "verdict": "可看", "why": "找目标并构图,可借发现与接近", "src": "https://www.pockettactics.com/wuthering-waves/events"}, {"name": "潮蚀模拟(名字按版本对上)", "kind": "常驻", "how": "在路线上摆陷阱拦敌人的塔防(推断)", "verdict": "不看", "why": "塔防,无抓取,和捉宠3C不沾边", "src": "https://hindi3.sportskeeda.com/esports/wuthering-waves-tidal-defense-simulator-event-guide"}, {"name": "声骸吸收", "kind": "抓生物", "how": "击败声骸后吸收,收进声骸图鉴和背包(推断)", "verdict": "细看", "why": "同一只反复收,图鉴进度可见", "src": "https://www.pcgamesn.com/wuthering-waves/events"}, {"name": "平息！慌乱的迁徙！", "kind": "活动 3.1", "how": "把外域兽群围起来不让它们跑掉的围堵解谜,每日一关(推断)", "verdict": "可看", "why": "围住生物不让逃,可借接近段;名字按英文活动对上", "src": "https://game8.jp/meicho/795800"}, {"name": "定格·光影瞬息", "kind": "活动 2.7", "how": "战斗中抓拍技能特效,交照片换奖励;3.0 星原定格、3.5 再续·光影瞬息同类(推断)", "verdict": "可看", "why": "抓拍时机可借,版本待核", "src": "https://www.gamersky.com/news/107169/List_7.html"}, {"name": "银翼猎手：荒野", "kind": "活动 3.1", "how": "玩法没读到;名字像荒野狩猎(推断)", "verdict": "可看", "why": "名字像追猎,待核", "src": "https://wiki.kurobbs.com/mc/"}, {"name": "寻找吧！拉海洛漂流物", "kind": "活动 2.8", "how": "玩法没读到;名字像在地图上找漂流物(推断)", "verdict": "可看", "why": "名字像发现段,待核", "src": "https://wiki.kurobbs.com/mc/"}, {"name": "兽痕解析", "kind": "活动 2.6", "how": "每日一关的围捕主题解谜,三档难度;实为推箱类(推断)", "verdict": "不看", "why": "名字像狩猎,实为推箱谜题", "src": "https://www.sportskeeda.com/esports/wuthering-waves-wuwa-marks-wild-event-day-1-guide-into-thicket"}, {"name": "朝月鱼涌", "kind": "活动 3.7", "how": "可能是客户端外的网页钓鱼(推断)", "verdict": "不看", "why": "网页活动按口径不算", "src": "https://www.pockettactics.com/wuthering-waves/events"}, {"name": "团团勇者大乱斗", "kind": "活动 3.7", "how": "操控团团用魔法道具对战(推断)", "verdict": "不看", "why": "对战,和抓不沾", "src": "https://www.enjoygm.com/blog/wuthering-waves/cubie-wars-guide"}]}, {"game": "绝区零", "rows": [{"name": "厄匹斯极钓大师赛", "kind": "常驻", "how": "钓鱼;2 级起有几率钓到\"稀彩亚种\",有\"强力提杆\"技能", "verdict": "细看", "why": "收竿那一下有技能,还有稀有变种的惊喜", "src": "https://wiki.biligame.com/zzz/「厄匹斯极钓大师赛」"}, {"name": "仲夏游梦绮谭", "kind": "常驻", "how": "海岛合集:热焰冲浪、环岛射击、远海极钓", "verdict": "可看", "why": "射击和钓鱼两样可对照抓的手感", "src": "https://wiki.biligame.com/zzz/「仲夏游梦绮谭」"}, {"name": "残梦未尽之时", "kind": "常驻", "how": "带最多四只\"怪物伙伴\"和敌方怪物对决", "verdict": "可看", "why": "收来的怪物上场对战,可借收进后的用法", "src": "https://wiki.biligame.com/zzz/「残梦未尽之时」"}, {"name": "贪吃蛇(街机厅,中文官方名没读到)", "kind": "常驻", "how": "控制蛇吃宝石变长、躲墙和他蛇,可单人或多人", "verdict": "不看", "why": "跟捉宠关系远,仅列出", "src": "https://www.icy-veins.com/zenless-zone-zero/snake-duel-overview"}, {"name": "灵魂猎犬III(街机厅,中文名待确认)", "kind": "常驻", "how": "单人向下挖方块求最深;4人竞速先到150米(推断)", "verdict": "不看", "why": "挖掘竞速,和捉宠无关", "src": "https://twinfinite.net/guides/all-godfinger-arcade-mini-games-in-zenless-zone-zero/"}, {"name": "录像店经营", "kind": "常驻", "how": "在录像店排班、上架、接待顾客,攒营收(推断)", "verdict": "不看", "why": "经营类,和捉宠关系远;本次没读到专页", "src": "https://wiki.biligame.com/zzz/活动一览"}, {"name": "恰浪花逐夏而至", "kind": "常驻", "how": "玩法没读到;标签是模拟(推断)", "verdict": "不看", "why": "标签和抓宠不沾", "src": "https://wiki.biligame.com/zzz/活动一览"}, {"name": "邦邦！天才与奇迹芯片", "kind": "常驻", "how": "玩法没读到;标签是邦布(推断)", "verdict": "不看", "why": "标签和抓宠不沾", "src": "https://wiki.biligame.com/zzz/活动一览"}, {"name": "妄想协鸣于此刻", "kind": "常驻", "how": "玩法没读到;标签是音游、联机(推断)", "verdict": "不看", "why": "标签和抓宠不沾", "src": "https://wiki.biligame.com/zzz/活动一览"}, {"name": "空明寻剑录", "kind": "常驻", "how": "玩法没读到;标签是探索(推断)", "verdict": "不看", "why": "标签和抓宠不沾", "src": "https://wiki.biligame.com/zzz/活动一览"}, {"name": "花语未名之言", "kind": "常驻", "how": "玩法没读到;标签是模拟(推断)", "verdict": "不看", "why": "标签和抓宠不沾", "src": "https://wiki.biligame.com/zzz/活动一览"}, {"name": "战斗吧！三尺英雄", "kind": "常驻", "how": "玩法没读到;标签是邦布(推断)", "verdict": "不看", "why": "标签和抓宠不沾", "src": "https://wiki.biligame.com/zzz/活动一览"}, {"name": "如愿璀璨之日", "kind": "常驻", "how": "玩法没读到;标签是收藏品、联机、邦布(推断)", "verdict": "不看", "why": "标签和抓宠不沾", "src": "https://wiki.biligame.com/zzz/活动一览"}, {"name": "断层之谜", "kind": "常驻", "how": "玩法没读到;标签是走格子(推断)", "verdict": "不看", "why": "标签和抓宠不沾", "src": "https://wiki.biligame.com/zzz/活动一览"}, {"name": "『霸主』的欢宴", "kind": "常驻", "how": "玩法没读到;标签是模拟(推断)", "verdict": "不看", "why": "标签和抓宠不沾", "src": "https://wiki.biligame.com/zzz/活动一览"}, {"name": "乔乔的太空探秘", "kind": "活动 2.1", "how": "在城市各区找\"可疑对象\",用觉感术检查", "verdict": "可看", "why": "在街上找目标,可借发现段", "src": "https://wiki.biligame.com/zzz/「乔乔的太空探秘」"}, {"name": "『嗯呢』大寻宝", "kind": "活动 2.2", "how": "在地图上找齐 9 个秘宝", "verdict": "可看", "why": "找东西凑齐,可借发现和收集进度", "src": "https://wiki.biligame.com/zzz/「『嗯呢』大寻宝」"}, {"name": "咔嚓咔嚓空洞记者", "kind": "活动 1.5", "how": "战斗中卡好时机用能力拍照;2.3、2.6、3.1 又办过三期\"咔嚓！\"", "verdict": "可看", "why": "卡时机按一下,可对照抓那一下", "src": "https://wiki.biligame.com/zzz/「咔嚓咔嚓空洞记者」"}, {"name": "归零校准", "kind": "活动 1.6", "how": "标签为射击,具体规则没读到(推断)", "verdict": "可看", "why": "瞄准射击,可对照瞄准反馈", "src": "https://wiki.biligame.com/zzz/活动一览"}, {"name": "游乐岛拯救计划", "kind": "活动 2.8", "how": "标签为搜打撤,具体规则没读到(推断)", "verdict": "可看", "why": "搜刮潜入撤离,可看发现和接近", "src": "https://wiki.biligame.com/zzz/活动一览"}, {"name": "极危通缉与悠游假期", "kind": "活动 3.1", "how": "玩法没读到;标签是拍照,名字带\"通缉\"(推断)", "verdict": "可看", "why": "可能是按通缉找目标拍下,待核", "src": "https://wiki.biligame.com/zzz/活动一览"}]}, {"game": "崩坏:星穹铁道", "rows": [{"name": "以太战线", "kind": "常驻", "how": "用收集来的以太灵组队对战,打锦标赛", "verdict": "可看", "why": "收来的灵能上场对战,宝可梦式收来能用", "src": "https://wiki.biligame.com/sr/活动一览"}, {"name": "异宠拾遗", "kind": "常驻", "how": "在生命烘焙箱让两只造物繁育,组合特征,有突变和稀有造物", "verdict": "可看", "why": "有图鉴收集和稀有突变,但没有捕捉", "src": "https://wiki.biligame.com/sr/异宠拾遗"}, {"name": "豹豹碰碰大作战", "kind": "常驻", "how": "带小海豹打水上碰撞赛晋级;累计收集小海豹,豹币买新海豹", "verdict": "可看", "why": "有收集小海豹和商店,碰撞操作未读到", "src": "https://wiki.biligame.com/sr/「豹豹碰碰大作战」"}, {"name": "天气真好,养它!", "kind": "常驻", "how": "排每周日程培养大地兽宝宝三维属性,三周评估进阶换装", "verdict": "可看", "why": "养成加特质图鉴,无捕捉", "src": "https://wiki.biligame.com/sr/「天气真好,养它!」"}, {"name": "『星际幻宠』乐园", "kind": "常驻", "how": "随宠小屋;幻宠按概率抽到,可交换、回收重复的", "verdict": "可看", "why": "重复的怎么处理、怎么摆出来,可借收进背包", "src": "https://wiki.biligame.com/sr/「『星际幻宠』乐园」"}, {"name": "狐斋志异", "kind": "常驻", "how": "仙舟罗浮探索绥园、找幻障出口、收集岁阳碎片投入镇妖塔", "verdict": "不看", "why": "探索收集的任务流程,不是反复玩的抓取", "src": "https://wiki.biligame.com/sr/狐斋志异"}, {"name": "金人旧巷市廛喧", "kind": "常驻", "how": "玩法没读到;TAG 解谜,列常驻活动(推断)", "verdict": "不看", "why": "玩法没读到,TAG 解谜", "src": "https://wiki.biligame.com/sr/活动一览"}, {"name": "冬城博物珍奇簿", "kind": "常驻", "how": "经营博物馆,收集展品", "verdict": "不看", "why": "收的是展品不是生物", "src": "https://wiki.biligame.com/sr/活动一览"}, {"name": "评书奇谭", "kind": "常驻", "how": "玩法没读到;仅见列为常驻活动(推断)", "verdict": "不看", "why": "玩法没读到", "src": "https://wiki.biligame.com/sr/活动一览"}, {"name": "磐岩镇超级联赛", "kind": "常驻", "how": "玩法没读到;仅见列为常驻活动(推断)", "verdict": "不看", "why": "玩法没读到", "src": "https://wiki.biligame.com/sr/活动一览"}, {"name": "磐岩镇斗技表演赛", "kind": "常驻", "how": "玩法没读到;仅见列为常驻活动(推断)", "verdict": "不看", "why": "玩法没读到", "src": "https://wiki.biligame.com/sr/活动一览"}, {"name": "星天演武仪典", "kind": "常驻", "how": "当教练带队打比赛", "verdict": "不看", "why": "教练对战,和抓无关", "src": "https://wiki.biligame.com/sr/活动一览"}, {"name": "初花习剑录", "kind": "常驻", "how": "玩法没读到;TAG 模拟,列常驻活动(推断)", "verdict": "不看", "why": "玩法没读到", "src": "https://wiki.biligame.com/sr/活动一览"}, {"name": "杯中逸事", "kind": "常驻", "how": "玩法没读到;TAG 模拟,列常驻活动(推断)", "verdict": "不看", "why": "玩法没读到", "src": "https://wiki.biligame.com/sr/活动一览"}, {"name": "哈努兄弟越狱记", "kind": "常驻", "how": "玩法没读到;TAG 解谜,列常驻活动(推断)", "verdict": "不看", "why": "玩法没读到", "src": "https://wiki.biligame.com/sr/活动一览"}, {"name": "《钟表小子:美梦往事》", "kind": "常驻", "how": "玩法没读到;TAG 模拟,列常驻活动(推断)", "verdict": "不看", "why": "玩法没读到", "src": "https://wiki.biligame.com/sr/活动一览"}, {"name": "庙趣满堂", "kind": "常驻", "how": "玩法没读到;TAG 解谜,列常驻活动(推断)", "verdict": "不看", "why": "玩法没读到", "src": "https://wiki.biligame.com/sr/活动一览"}, {"name": "音律狩猎忍法帖", "kind": "常驻", "how": "玩法没读到;TAG 音游,列常驻活动(推断)", "verdict": "不看", "why": "音游,和抓取关系远", "src": "https://wiki.biligame.com/sr/活动一览"}, {"name": "折纸小鸟对对碰(试玩版/正式版)", "kind": "常驻", "how": "双人轮流行动数回合,战力高者胜;可选小鸟和道具", "verdict": "不看", "why": "回合对战,无瞄准投掷", "src": "https://wiki.biligame.com/sr/「折纸小鸟对对碰:正式版」"}, {"name": "尘灵游乐园", "kind": "常驻", "how": "开园前摆设施,尘灵游客入场付费,赚得多评级高", "verdict": "不看", "why": "经营摆放,尘灵只是游客", "src": "https://wiki.biligame.com/sr/「尘灵游乐园」"}, {"name": "嗷呜嗷呜事务所", "kind": "常驻", "how": "派遣奇美拉去工作,调队伍提升花园排名,有加班模式", "verdict": "不看", "why": "派遣玩法,页面无捕捉、图鉴", "src": "https://wiki.biligame.com/sr/「嗷呜嗷呜事务所」"}, {"name": "黄金嗷呜大师赛", "kind": "常驻", "how": "奇美拉对战赛", "verdict": "不看", "why": "对战经营,和抓无关", "src": "https://wiki.biligame.com/sr/活动一览"}, {"name": "星际碰碰好搭档！", "kind": "常驻", "how": "玩法没读到;标签是联机(推断)", "verdict": "不看", "why": "标签和抓宠不沾", "src": "https://wiki.biligame.com/sr/活动一览"}, {"name": "爱，幽灵与机器人", "kind": "常驻", "how": "玩法没读到;标签是休闲(推断)", "verdict": "不看", "why": "标签和抓宠不沾", "src": "https://wiki.biligame.com/sr/活动一览"}, {"name": "超限：狂飙大奖赛", "kind": "常驻", "how": "玩法没读到;标签是休闲(推断)", "verdict": "不看", "why": "标签和抓宠不沾", "src": "https://wiki.biligame.com/sr/活动一览"}, {"name": "反贪『砖』家", "kind": "常驻", "how": "玩法没读到;标签是休闲、联机(推断)", "verdict": "不看", "why": "标签和抓宠不沾", "src": "https://wiki.biligame.com/sr/活动一览"}, {"name": "像素飞机大乱斗", "kind": "常驻", "how": "玩法没读到;标签是休闲(推断)", "verdict": "不看", "why": "标签和抓宠不沾", "src": "https://wiki.biligame.com/sr/活动一览"}, {"name": "上骰了！战力党！(4.0、4.2 两期)", "kind": "常驻", "how": "玩法没读到;标签是休闲、联机(推断)", "verdict": "不看", "why": "标签和抓宠不沾", "src": "https://wiki.biligame.com/sr/活动一览"}, {"name": "尘灵乱世录", "kind": "常驻", "how": "玩法没读到;标签是休闲(推断)", "verdict": "不看", "why": "标签和抓宠不沾", "src": "https://wiki.biligame.com/sr/活动一览"}, {"name": "点心糕饼向前冲", "kind": "常驻", "how": "玩法没读到;标签是模拟(推断)", "verdict": "不看", "why": "标签和抓宠不沾", "src": "https://wiki.biligame.com/sr/活动一览"}, {"name": "黄金迷境大饭店", "kind": "常驻", "how": "玩法没读到;标签是模拟(推断)", "verdict": "不看", "why": "标签和抓宠不沾", "src": "https://wiki.biligame.com/sr/活动一览"}, {"name": "地宫迷踪", "kind": "常驻", "how": "玩法没读到;标签是解谜(推断)", "verdict": "不看", "why": "标签和抓宠不沾", "src": "https://wiki.biligame.com/sr/活动一览"}, {"name": "宇宙家装指南", "kind": "常驻", "how": "玩法没读到;标签是模拟(推断)", "verdict": "不看", "why": "标签和抓宠不沾", "src": "https://wiki.biligame.com/sr/活动一览"}, {"name": "次元扑满(地图上会逃的小怪)", "kind": "抓生物", "how": "地图上怕人,不快开战就跑;开战第 3 回合必逃,只有 2 回合输出", "verdict": "可看", "why": "会逃的目标,接近和\"抓不住就跑\"可借", "src": "https://gamepressure.com/newsroom/warp-trotter-in-hsr-explained-how-to-catch-and-more/z15543"}, {"name": "星旅寻影", "kind": "活动 1.5", "how": "按照片上的黑影形状找到实物拍下", "verdict": "细看", "why": "照黑影找实物,像宝可梦\"猜猜我是谁\"的剪影", "src": "https://wiki.biligame.com/sr/「星旅寻影」"}, {"name": "猎星游戏", "kind": "活动 1.1", "how": "在舱段按要求拍指定目标、找隐匿涂鸦,另有街机挑战", "verdict": "可看", "why": "拍照找目标能借发现段,接近没细写", "src": "https://wiki.biligame.com/sr/「猎星游戏」"}, {"name": "神奇扑满在哪里", "kind": "活动 1.2", "how": "拿感应仪找扑满留下的踪迹,共 7 处", "verdict": "可看", "why": "按信号找目标,是发现段做法", "src": "https://wiki.biligame.com/sr/「神奇扑满在哪里」"}, {"name": "日抛忆质留影计划", "kind": "活动 2.4", "how": "玩法没读到;TAG 拍照(推断)", "verdict": "可看", "why": "拍照玩法,细节没读到", "src": "https://wiki.biligame.com/sr/活动一览"}, {"name": "帧与帧之间…", "kind": "活动 2.7", "how": "玩法没读到;TAG 剧情、拍照(推断)", "verdict": "可看", "why": "带拍照,细节没读到", "src": "https://wiki.biligame.com/sr/活动一览"}, {"name": "极速追影", "kind": "活动 3.3", "how": "玩法没读到;TAG 动作(推断)", "verdict": "可看", "why": "动作类,名字像追逐,没核", "src": "https://wiki.biligame.com/sr/活动一览"}, {"name": "滴!乐园打卡必玩榜", "kind": "活动 4.0", "how": "玩法没读到;TAG 探索(推断)", "verdict": "可看", "why": "探索打卡,细节没读到", "src": "https://wiki.biligame.com/sr/活动一览"}]}]</script>
+<script>
+(function(){
+  var KEY = 'mini-pick-v1';
+  var data = JSON.parse(document.getElementById('data').textContent);
+  var saved = {};
+  try { saved = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { saved = {}; }
+  var boxes = [];
+  var root = document.getElementById('groups');
+  function el(tag, cls, text){ var x = document.createElement(tag); if (cls) x.className = cls; if (text != null) x.textContent = text; return x; }
+  data.forEach(function(g){
+    var h = el('h2', null, g.game);
+    h.appendChild(el('small', null, g.rows.length + ' 个'));
+    root.appendChild(h);
+    var t = el('table');
+    var hr = el('tr');
+    ['勾', '小游戏', '哪类', '怎么玩', '我的建议'].forEach(function(s){ hr.appendChild(el('th', null, s)); });
+    t.appendChild(hr);
+    g.rows.forEach(function(r){
+      var id = g.game + '|' + r.name;
+      var tr = el('tr', 'row');
+      var c = el('td', 'ck'); var cb = document.createElement('input'); cb.type = 'checkbox';
+      cb.checked = !!saved[id]; cb.dataset.id = id; cb.dataset.game = g.game; cb.dataset.name = r.name;
+      c.appendChild(cb); tr.appendChild(c);
+      var n = el('td', 'nm');
+      if (r.src) { var a = el('a', null, r.name); a.href = r.src; a.target = '_blank'; a.rel = 'noopener noreferrer'; n.appendChild(a); }
+      else { n.textContent = r.name; }
+      tr.appendChild(n);
+      tr.appendChild(el('td', 'kd', r.kind));
+      tr.appendChild(el('td', null, r.how));
+      var v = el('td', 'vd v-' + r.verdict); v.appendChild(el('b', null, r.verdict));
+      if (r.why) v.appendChild(el('div', 'why', r.why));
+      tr.appendChild(v);
+      if (cb.checked) tr.classList.add('on');
+      tr.addEventListener('click', function(ev){
+        if (ev.target.tagName === 'A') return;
+        if (ev.target !== cb) cb.checked = !cb.checked;
+        tr.classList.toggle('on', cb.checked);
+        update();
+      });
+      boxes.push(cb);
+      t.appendChild(tr);
+    });
+    root.appendChild(t);
+  });
+  function picked(){ return boxes.filter(function(b){ return b.checked; }); }
+  function update(){
+    var s = {}; var p = picked();
+    p.forEach(function(b){ s[b.dataset.id] = 1; });
+    try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {}
+    document.getElementById('cnt').textContent = '已勾 ' + p.length + ' 个';
+  }
+  function result(){
+    var p = picked(); var lines = ['勾了 ' + p.length + ' 个'];
+    data.forEach(function(g){
+      var names = p.filter(function(b){ return b.dataset.game === g.game; }).map(function(b){ return b.dataset.name; });
+      if (names.length) lines.push(g.game + '(' + names.length + '):' + names.join('、'));
+    });
+    return lines.join('\n');
+  }
+  document.getElementById('copy').addEventListener('click', function(){
+    var text = result(); var out = document.getElementById('out'); var tip = document.getElementById('tip');
+    out.style.display = 'block'; out.value = text; out.focus(); out.select();
+    var ok = false;
+    try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function(){ tip.textContent = '已复制,贴回对话就行'; }, function(){
+        tip.textContent = ok ? '已复制,贴回对话就行' : '没复制上,请在下面框里全选复制';
+      });
+    } else {
+      tip.textContent = ok ? '已复制,贴回对话就行' : '没复制上,请在下面框里全选复制';
+    }
+  });
+  update();
+})();
+</script>
+</body>
+</html>
