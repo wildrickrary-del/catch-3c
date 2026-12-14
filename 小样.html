@@ -1032,6 +1032,8 @@ const CATCH_SP = ['mhw', 'luigi', 'ape', 'acnh', 'pinball', 'quest', 'walker', '
 // 分歧 3 个(塔塔、猿人、史莱姆)按元素归可参考、史莱姆不算整套。[按钮小字, 点了显示的原因]
 const CATCH_REF = {
   swipe: ['整套可参考', '整套可参考:划屏扔进缩圈有技巧、一划就扔,宝可梦玩家认得;只有摇球约 5 秒要压短。上面给 PT 的连抓就是照它做的'],
+  lgswing: ['同一种连抓计数', '可参考:同一种连着抓,左上"连抓"数一直涨(给 PT 的 11 / 21 / 31 档位就出自这里)。整套不行:球亮 3 下约 7 秒才出结果,挣脱还会跑;挥手柄手机上没法照搬,这里换成朝它甩一下'],
+  lgbtn: ['按一下键就扔', '可参考:对准后按一下键就扔,只比缩圈时机,宝可梦玩家认得。整套不行:球亮 3 下约 7 秒才出结果,挣脱还会跑;倾斜机身瞄准这里换成拖动挪准星'],
   aim: ['扔前给成功率', '可参考:准星旁扔前就给成功率,宝可梦、帕鲁玩家都认得。整套不行:帕鲁扔出后约 7 秒才出结果,连抓太慢'],
   scan: ['每次攒一截进度', '可参考:同一种每打赢一次涨约 20%,进度一直看得见、没有白打。整套不行:每次要打完一整场战斗(只有攻略文字,没视频)'],
   drone: ['靶心分高、数字累加', '可参考:打中靶心分更高,顶上数字每中一下就涨。整套不行:一轮约 20 秒'],
@@ -1052,7 +1054,7 @@ const CATCH_REF = {
   disc: ['', '不建议参考:读光盘生成怪物,不是抓'],
   pinata: ['', '不建议参考:布置花园等它来住,不是自己出手抓'],
 };
-const CATCH_GOOD = ['swipe', 'aim', 'scan', 'drone', 'pinball', 'grenade', 'tata', 'ape', 'slime'];      // 第一个整套可参考,其余只参考小字那一点
+const CATCH_GOOD = ['swipe', 'lgswing', 'lgbtn', 'aim', 'scan', 'drone', 'pinball', 'grenade', 'tata', 'ape', 'slime'];      // 第一个整套可参考,其余只参考小字那一点
 const CATCH_NO = ['menu', 'talk', 'tame', 'mhw', 'luigi', 'acnh', 'quest', 'walker', 'sleep', 'disc', 'pinata'];
 const CATCH_NAMES = { now: '罐子照射', combo: '连抓·划屏扔', tap: '连抓·点一下', aim: '大世界瞄准投', swipe: '划屏投', menu: '战斗里选球' };
 const CATCH_SHORT = { aim: '大世界瞄准扔', swipe: '第一人称划屏扔', menu: '回合制单扔' };      // 对照那排按钮上的名字,和网页里 7 类抓法的类名一致
@@ -1428,12 +1430,12 @@ CM.swipe = {
       if (!c.seq && Math.abs(x1 - c.tx) < c.R * .8 && h1 > c.hh && h1 < c.hh + c.R * 1.9) {
         const s = sS(1), px = NX + x1 * s, py = sGY(1) - h1 * s, d = Math.hypot(px - c.sx, py - c.sy);
         let p = c.base, tag = '', ri = -1;      // ri = 砸进圈的档:0 不错 / 1 很棒 / 2 完美;-1 没进圈
-        if (d < c.r * 1.25 * b.lock) { ri = b.lock > .7 ? 0 : b.lock > .4 ? 1 : 2; p += CC.ring[ri]; tag = ['不错!', '很棒!', '完美!'][ri]; }
+        if (d < c.r * 1.25 * b.lock) { ri = b.lock > .7 ? 0 : b.lock > .4 ? 1 : 2; p += CC.ring[ri]; tag = (this.tags || ['不错!', '很棒!', '完美!'])[ri]; }
         if (b.cv) { p += CC.curve; tag += (tag ? ' ' : '') + '曲线球'; }
         if (this.pmod) p = this.pmod(c, p, b);
         const o = this.seqOpt ? this.seqOpt(c, ri) : null;
-        c.b = null; seqStart(c, px, py, sGY(1) - 10 * s, clamp(p, .05, .95), b.kind || 0, Math.max(9, 34 * s), o);
-        if (!(o && o.crit)) cSay(c, (tag ? tag + ' ' : '') + '成功率 ' + pct(clamp(p, .05, .95)), px, py - 64, '#ffe66d', 20); return; }
+        c.b = null; seqStart(c, px, py, sGY(1) - 10 * s, clamp(p, .05, .95), b.kind || 0, Math.max(9, 34 * s), o); if (this.slow) Object.assign(c.seq, this.slow);      // slow:照原作放慢摇球
+        if (!(o && o.crit)) cSay(c, this.noPct ? (tag || '砸中了') : (tag ? tag + ' ' : '') + '成功率 ' + pct(clamp(p, .05, .95)), px, py - 64, '#ffe66d', 20); return; }
       b.why = h1 <= c.hh ? '低了' : h1 >= c.hh + c.R * 1.9 ? '扔过头了' : '偏了'; }
     if (b.h < -20 || b.z > 4) { const z = Math.min(b.z, 3); cSay(c, b.why || '没够着', clamp(NX + b.x * sS(z), 40, W - 40), sGY(z) - 30, '#fff', 20);
       c.b = null; c.back = .35; if (c.balls <= 0 && !c.seq) finish(c, false, '球用完了'); } },
@@ -1456,7 +1458,7 @@ CM.swipe = {
     if (!b && !c.fly && !c.seq && c.back <= 0 && c.balls > 0 && c.fled < 0) {
       ballPaint(c.bx, c.by, 28, { kind: c.useGreat ? 1 : 0, rot: c.curve ? c.t * 18 : 0, shadow: !c.grab });
       if (c.curve) for (let k = 0; k < 6; k++) { const a = c.t * 6 + k * 1.05; label('✦', c.bx + Math.cos(a) * 40, c.by + Math.sin(a) * 40, 12, '#fff59d', false); }
-      if (!c.grab && !c.used) { const u = (c.t % 1.4) / 1.4; g.globalAlpha = 1 - u; label(c.tapMode ? '圈缩到最小时,点一下屏幕' : '↑ 按住球往上划', NX, SB[1] - 60 - u * 80, 20, '#ffe66d'); g.globalAlpha = 1; } }
+      if (!c.grab && !c.used) { const u = (c.t % 1.4) / 1.4; g.globalAlpha = 1 - u; label(this.hint ? this.hint(c) : c.tapMode ? '圈缩到最小时,点一下屏幕' : '↑ 按住球往上划', NX, SB[1] - 60 - u * 80, 20, '#ffe66d'); g.globalAlpha = 1; } }
     if (isFinite(c.balls)) { for (let k = 0; k < CC.balls; k++) { g.globalAlpha = k < c.balls ? 1 : .25; ballPaint(W - 20 - k * 22, H - 22, 8, {}); } g.globalAlpha = 1; } },
   down(c, x, y) { if (c.b || c.seq || c.back > 0 || c.balls <= 0 || c.fled >= 0 || y < 420) return;
     c.grab = true; c.turn = 0; c.lv = null; c.curve = 0; c.bx = x; c.by = clamp(y, 200, H - 40); c.trail = [{ x, y, t: performance.now() }]; },
@@ -1598,6 +1600,78 @@ CM.menu = {
   move() {}, up() {},
 };
 // ==== 新抓法开始(数据/跑/新抓法/合进小样.py 生成,别手改)====
+// letsgo:宝可梦 Let's Go 两种扔法(12-14 用户"把 Let's Go 两种扔法都做进小样"),挥臂扔在前、按键扔在后,两种共用下面的常量,所以放一个文件。
+// lgswing 挥臂扔(宝可梦 Let's Go 电视模式)。证据:数据/结果/卡片/LetsGo.json(攻略文字)、数据/结果/卡片_视频/LetsGo.json(片段逐秒)、12-14 网搜评测(Game Informer 等,原页没逐条核)。
+// 照视频:碰到后切第一人称抓宠画面、它在正中;先选"准备扔";白圈里彩圈反复缩小;扔出后球落地亮约 3 下,约 7.5 秒弹"收服了";画面不显示成功率(原视频约 65~77 秒)。
+// 照文字:电视模式挥手柄扔,挥的方向、力度、时机都算;有评测说球有时飞错方向;圈越小砸中评价越高(Nice / Great / Excellent);同一种连着抓有连抓数。
+// 推断 / 自拟:手机上没做挥手机(这里测不了),改成"在屏幕任意处朝它快速甩一下";方向随机偏一点的幅度、评价加成、跑掉的机会都是小样已有的自拟数。
+CATCH_KEYS.push('lgswing');
+CATCH_NAMES.lgswing = "Let's Go 挥臂扔"; CATCH_SHORT.lgswing = '挥臂扔(电视模式)'; CATCH_LABELS.lgswing = "宝可梦 Let's Go";
+CATCH_TIPS.lgswing = ['电视模式:先点"准备扔",再在屏幕任意处朝它快速甩一下', '甩的方向、快慢定球飞哪(会随机偏一点);圈越小砸中越好抓'];
+const LGB = { ready: { x: 12, y: 668, w: 130, h: 52 }, a: { x: 318, y: 580, w: 88, h: 88 } };      // "准备扔"、A 键
+let LG_COMBO = 0;      // 同一种连着抓到几只(两种 Let's Go 扔法共用;刷新页面清零)
+const LG_SLOW = { sh: 1.2, gap: .8 };      // 球亮一下 1.2 秒、停 0.8 秒:亮满 3 下约 7 秒,照片段
+const LG_TAGS = ['Nice!', 'Great!', 'Excellent!'];
+function lgHud(c) { label('连抓 ' + LG_COMBO, 60, 96, 16, '#ffe66d'); if (!c.ready && !c.res) btn(LGB.ready, '准备扔', '#ffd54f'); }
+CM.lgswing = Object.assign({}, CM.swipe, {
+  tags: LG_TAGS, noPct: true, slow: LG_SLOW,
+  init(c) { CM.swipe.init.call(this, c); c.ready = false; },
+  hint(c) { return c.ready ? '在屏幕任意处朝它快速甩一下' : '先点左下"准备扔"'; },
+  caught(c) { LG_COMBO++; finish(c, true, '球亮了 3 下,收服了;同一种连抓 ' + LG_COMBO + ' 只'); },
+  down(c, x, y) { if (!c.ready) { if (hitR(LGB.ready, x, y)) c.ready = true; return; }
+    if (c.b || c.seq || c.back > 0 || c.balls <= 0 || c.fled >= 0) return; c.grab = true; c.trail = [{ x, y, t: performance.now() }]; },
+  move(c, x, y) { if (!c.grab) return; const now = performance.now(); c.trail.push({ x, y, t: now }); while (c.trail.length > 2 && now - c.trail[0].t > 110) c.trail.shift(); },
+  up(c, x, y) { if (!c.grab) return; c.grab = false; const now = performance.now(); let f = c.trail[0]; for (const p of c.trail) if (now - p.t <= 120) { f = p; break; }
+    const dt = Math.max(.016, (now - f.t) / 1000), vx = (x - f.x) / dt, vy = (y - f.y) / dt;
+    if (vy > -350) { cSay(c, '朝它甩快一点', NX, 560, '#fff', 18); return; }
+    const P = -vy, lock = this.ringK(c), h0 = SG - SB[1];      // 球总从下方正中出手;甩的左右定偏向,往上的快慢定多远
+    c.b = { t: 0, z: 0, x0: 0, h0, x: 0, h: h0, vx: vx * .32 + rnd(-70, 70), cv: 0, R: (P / 1050) ** 2, T1: .95 * 1050 / P, lock };
+    c.balls--; c.used++; },
+  draw(c) { CM.swipe.draw.call(this, c); lgHud(c); },
+  bot(c) { if (!c.ready) return { name: '准备扔', tap: [77, 694] };
+    if (c.b || c.seq || c.back > 0 || c.balls <= 0 || c.fled >= 0 || this.ringK(c) > .55) return null;
+    const dx = clamp(.56 * c.tx + rnd(-12, 12), -150, 150);
+    return { name: '甩', drag: [210, 640, 210 + dx, 460], secs: .12 }; },
+});
+
+// lgbtn 按键扔(宝可梦 Let's Go 掌机模式)。证据同 lgswing.js;另:网搜转引任天堂答 Eurogamer"掌机模式还是要动机身瞄准,按键扔球"(原页没核),也有说法是用左摇杆瞄准。
+// 照视频:同 lgswing(第一人称、先选"准备扔"、彩圈反复缩、球亮约 3 下约 7 秒、不显示成功率)。
+// 推断 / 自拟:手机上不做倾斜(这里测不了),改成"拖动屏幕挪准星",手指挪多少准星挪多少;A 键扔,球直飞准星;准星在白圈里算砸中,
+//   在彩圈里按圈大小给 Nice / Great / Excellent;加成、跑掉的机会都是小样已有的自拟数。
+CATCH_KEYS.push('lgbtn');
+CATCH_NAMES.lgbtn = "Let's Go 按键扔"; CATCH_SHORT.lgbtn = '按键扔(掌机模式)'; CATCH_LABELS.lgbtn = "宝可梦 Let's Go";
+CATCH_TIPS.lgbtn = ['掌机模式:先点"准备扔",拖动屏幕挪准星(代替倾斜机身)对准它', '圈缩小时点右下 A 键扔,球直飞准星;圈越小砸中越好抓'];
+CM.lgbtn = Object.assign({}, CM.swipe, {
+  tags: LG_TAGS, noPct: true, slow: LG_SLOW,
+  init(c) { CM.swipe.init.call(this, c); c.ready = false; c.ax = NX + rnd(-90, 90); c.ay = c.sy + rnd(-60, 60); c.drag = null; c.fly = null; },
+  hint(c) { return c.ready ? '拖动屏幕挪准星,圈小时点 A' : '先点左下"准备扔"'; },
+  caught: CM.lgswing.caught,
+  idle(c) { return c.ready && !c.fly && !c.seq && c.back <= 0 && c.balls > 0 && c.fled < 0 && !c.res; },
+  step(c, dt) { CM.swipe.step.call(this, c, dt); const f = c.fly; if (!f || c.seq) return; f.t += dt; if (f.t < .45) return; c.fly = null;
+    const s = sS(1), R0 = c.r * 1.25, d = Math.hypot(f.x - c.sx, f.y - c.sy);      // 球到准星那一刻:准星离它多远
+    if (d > R0) { cSay(c, '偏了', f.x, f.y - 30, '#fff', 20); c.back = .35; if (c.balls <= 0) finish(c, false, '球用完了'); return; }
+    let p = c.base, ri = -1; if (d < R0 * f.lock) { ri = f.lock > .7 ? 0 : f.lock > .4 ? 1 : 2; p += CC.ring[ri]; }
+    seqStart(c, c.sx, c.sy, sGY(1) - 10 * s, clamp(p, .05, .95), 0, Math.max(9, 34 * s)); Object.assign(c.seq, LG_SLOW);
+    cSay(c, ri >= 0 ? LG_TAGS[ri] : '砸中了', c.sx, c.sy - 64, '#ffe66d', 20); },
+  draw(c) { CM.swipe.draw.call(this, c); const f = c.fly;
+    if (f) { const u = Math.min(1, f.t / .45); ballPaint(lerp(SB[0], f.x, u), lerp(SB[1], f.y, u) - Math.sin(u * Math.PI) * 50, lerp(28, 11, u), { rot: f.t * 20 }); }
+    if (c.ready && !c.seq && c.fled < 0 && !c.res) { const x = c.ax, y = c.ay; g.strokeStyle = '#fff'; g.lineWidth = 2.5;      // 准星
+      g.beginPath(); g.arc(x, y, 15, 0, 7); g.moveTo(x - 26, y); g.lineTo(x - 8, y); g.moveTo(x + 8, y); g.lineTo(x + 26, y); g.moveTo(x, y - 26); g.lineTo(x, y - 8); g.moveTo(x, y + 8); g.lineTo(x, y + 26); g.stroke(); }
+    if (c.ready && !c.res) { const a = LGB.a, on = this.idle(c); g.fillStyle = on ? '#e53935' : 'rgba(0,0,0,.35)';
+      g.beginPath(); g.arc(a.x + a.w / 2, a.y + a.h / 2, a.w / 2, 0, 7); g.fill(); label('A', a.x + a.w / 2, a.y + a.h / 2 - 8, 30, '#fff'); label('扔', a.x + a.w / 2, a.y + a.h / 2 + 22, 13, '#fff', false); }
+    lgHud(c); },
+  down(c, x, y) { if (!c.ready) { if (hitR(LGB.ready, x, y)) c.ready = true; return; }
+    if (hitR(LGB.a, x, y)) { if (this.idle(c)) { c.fly = { t: 0, x: c.ax, y: c.ay, lock: this.ringK(c) }; c.balls--; c.used++; } return; }
+    c.drag = { x, y }; },
+  move(c, x, y) { const d = c.drag; if (!d) return; c.ax = clamp(c.ax + (x - d.x), 20, W - 20); c.ay = clamp(c.ay + (y - d.y), 140, 600); d.x = x; d.y = y; },
+  up(c) { c.drag = null; },
+  bot(c) { if (!c.ready) return { name: '准备扔', tap: [77, 694] };
+    if (!this.idle(c)) return null;
+    const dx = c.sx - c.ax, dy = c.sy - c.ay;
+    if (Math.hypot(dx, dy) > 14) return { name: '挪准星', drag: [210, 480, clamp(210 + dx + rnd(-6, 6), 5, 415), clamp(480 + dy + rnd(-6, 6), 80, 730)], secs: .15 };
+    return this.ringK(c) < .55 ? { name: 'A', tap: [LGB.a.x + 44, LGB.a.y + 44] } : null; },
+});
+
 // talk 战斗中谈判(真·女神转生 V)。证据:数据/结果/卡片_视频/SMT5.json(视频核过)、卡片_视频/妖怪手表3.json、细节/E.json、细节差在哪.json 的 E。
 // 照视频:回合战斗画面、不扔球;它一句句问话,中间做三次选择(夸它 / 问加入 / 交道具);画面上不给成功率;
 //        第三次是交道具(生命石 1/50 变 0/50),交完约 1.7 秒后它说愿意入队;全程没有瞄准和时机技巧。
