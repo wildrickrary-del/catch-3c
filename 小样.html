@@ -1968,7 +1968,7 @@ CM.lasso = Object.assign({}, CM.combo, {
     if (c.enter > 0) return;
     c.tgT -= dt; if (c.tgT <= 0) { c.tgx = rnd(LSO.box[0], LSO.box[1]); c.tgy = rnd(LSO.box[2], LSO.box[3]); c.tgT = rnd(.8, 1.6); }
     const d = Math.hypot(c.tgx - c.fx, c.tgy - c.fy), v = (c.fed ? LSO.spdBait : LSO.spd) * dt;
-    if (d > 2) { const k = Math.min(v, d) / d; c.vx = (c.tgx - c.fx) * k / dt; c.vy = (c.tgy - c.fy) * k / dt; c.fx += c.vx * dt; c.fy += c.vy * dt; } else { c.vx = 0; c.vy = 0; }
+    if (d > 2 && dt > 0) { const k = Math.min(v, d) / d; c.vx = (c.tgx - c.fx) * k / dt; c.vy = (c.tgy - c.fy) * k / dt; c.fx += c.vx * dt; c.fy += c.vy * dt; } else { c.vx = 0; c.vy = 0; }
     const f = c.lf; if (f) { f.t += dt;
       if (f.t >= LSO.fly) { c.lf = null; const R = c.r * LSO.hitK * (f.big ? LSO.bigK : 1);
         if (Math.hypot(c.fx - f.x, c.fy - f.y) < R) { c.fedNow = c.fed; c.fed = false;
