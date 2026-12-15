@@ -1884,15 +1884,15 @@ CM.net = Object.assign({}, CM.combo, {
 //   为了连抓 31 次够快,一只从起点走到跟前约 1.6 秒(不停的话);果子 = 下一只回头前预警更长,高级罐 = 走得快。数都是自拟。
 CATCH_KEYS.push('mutou'); CATCH_MIX.push('mutou');
 CATCH_NAMES.mutou = '潜近再出手'; CATCH_SHORT.mutou = '潜近再出手'; CATCH_LABELS.mutou = '土系 · 特殊抓法';      // 12-15 用户:命名跟首页(对上首页第 7 步土系"潜近再出手":它一回头就暴露)
-CATCH_TIPS.mutou = ['同一种连抓 31 次:它背对你时按住往前走,它要回头(抖一下、冒"?")就松手停住', '被它看到会退回一段,不扣东西;一次没被看到算"完美"'];
+CATCH_TIPS.mutou = ['同一种连抓 31 次:它背对你时按住往前走,够近出瞄准圈,点圈出手;它要回头就松手', '被它看到会退回一段,不扣东西;点偏不算失败,可以再点;圈出来后不限时(自拟)'];
 CATCH_REF.mutou = ['', '二游原型 × 捉宠:照原神积木小人"一二三木头人",趁它背身靠近、回头就停,换成连抓帕萌'];
 const MT = { hz: 236, far: [NX, 330, 24], near: [NX, 540, 58], walk: 1.6, walkGreat: 1.15,
-  away: [.7, 1.5], warn: .35, warnBait: .7, look: [.7, 1.1], grace: .12, back: .35, me: [NX, 650, 44] };
+  away: [.7, 1.5], warn: .35, warnBait: .7, look: [.7, 1.1], grace: .12, back: .35, me: [NX, 650, 44], ready: .25 };      // ready:走到离它还剩 25% 就出瞄准圈(自拟,12-15 用户定点圈出手)
 CM.mutou = Object.assign({}, CM.combo, {
   keyTxt(c) { return [['果子 ×' + c.berryN, c.fed ? '已喂,它回头前抖得久' : '回头前抖得久'], ['高级罐 ×' + c.greatN, c.useGreat ? '下一只用它' : '走得快']]; },
   init(c) { CM.combo.init.call(this, c); },
   spawn(c, first) { CM.combo.spawn.call(this, c, first);
-    c.d = 1; c.st = 'away'; c.stT = rnd(MT.away[0], MT.away[1]) + (first ? .4 : .2); c.hold = false; c.clean = true; c.seen = 0; c.gk = 0; c.fedNow = c.fed;
+    c.d = 1; c.st = 'away'; c.stT = rnd(MT.away[0], MT.away[1]) + (first ? .4 : .2); c.hold = false; c.clean = true; c.seen = 0; c.gk = 0; c.fedNow = c.fed; c.rdy = false;
     c.great = c.useGreat && c.greatN > 0; if (c.great) { c.greatN--; if (!c.greatN) c.useGreat = false; }
     c.decos = []; for (let i = 0; i < 18; i++) c.decos.push({ x: rnd(10, W - 10), y: rnd(MT.hz + 10, H - 20) }); c.decos.sort((a, b) => a.y - b.y); },
   pos(c) { const u = 1 - c.d, [x0, y0, r0] = MT.far, [x1, y1, r1] = MT.near; return [lerp(x0, x1, u), lerp(y0, y1, u), lerp(r0, r1, u)]; },
@@ -1907,13 +1907,17 @@ CM.mutou = Object.assign({}, CM.combo, {
       if (c.hold && c.gk > MT.grace && c.seen <= 0) { c.fails++; c.clean = false; c.seen = .8; c.d = Math.min(1, c.d + MT.back);
         const [x, y, r] = this.pos(c); cSay(c, '被看到了!退回一段,不扣东西', NX, 600, '#ff8a80', 17); cBurst(c, x, y - r, '#ff8a80', 10); } }
     if (c.hold && c.seen <= 0) c.d = Math.max(0, c.d - dt / (c.great ? MT.walkGreat : MT.walk));
-    if (c.d <= 0) { c.hold = false; const [x, y, r] = this.pos(c); c.fed = false; SND.throw();      // 12-15 差距单:出手一声
-      cSay(c, c.clean ? '没被发现,摸到了!' : '摸到了!', NX, 300, '#ffe66d', 20);
-      seqStart(c, x, y, y + r * .9, this.tp(c, c.great), c.great ? 1 : 0, 18, { tense: true }); } },
+    if (c.d <= MT.ready && !c.rdy) { c.rdy = true; c.hold = false; sfx(740, .08); } },      // 12-15 用户:够近出瞄准圈、停步,点圈才出手(不再走到跟前自动出手)
+  ring(c) { const [x, y, r] = this.pos(c); return [x, y, r * 1.15]; },
+  fire(c) { c.hold = false; c.rdy = false; const [x, y, r] = this.pos(c); c.fed = false; SND.throw();      // 12-15 差距单:出手一声
+    cSay(c, c.clean ? '没被发现,出手!' : '出手!', NX, 300, '#ffe66d', 20);
+    seqStart(c, x, y, y + r * .9, this.tp(c, c.great), c.great ? 1 : 0, 18, { tense: true }); },
   caught(c, q) { CM.combo.caught.call(this, c, q); },
   isThrow: false, tense: true,      // 12-15:心跳和概率
   broke(c) { const [x, y] = this.pos(c); this.escape(c, x, y, true); },      // 12-15:失败扣罐、它逃走
-  down(c, x, y) { if (this.uiDown(c, x, y) || c.enter > 0 || c.seq) return; c.hold = true; },
+  down(c, x, y) { if (this.uiDown(c, x, y) || c.enter > 0 || c.seq) return;
+    if (c.rdy) { const [rx, ry, rr] = this.ring(c); if (Math.hypot(x - rx, y - ry) < rr * 1.25) this.fire(c); else cSay(c, '点偏了,点圈出手', NX, 560, '#fff', 15); return; }      // 点偏不算失败(碰到帕萌才算失败)
+    c.hold = true; },
   move() {},
   up(c) { c.hold = false; },
   draw(c) {
@@ -1930,7 +1934,9 @@ CM.mutou = Object.assign({}, CM.combo, {
       if (col === 'shiny') for (let k = 0; k < 4; k++) { const a = c.t * 2 + k * 1.57; label('✦', x + Math.cos(a) * r * 1.2, y + Math.sin(a) * r * 1.1, 13, '#e0f7fa', false); }
       if (c.st === 'warn') label('?', x + r * .7, y - r * 1.3, 28, '#ffe66d');
       if (c.st === 'look') label('👀', x, y - r * 1.45, 22, '#fff');
-      if (!c.seq && c.enter <= 0) { const u = 1 - c.d, rr = r * lerp(2.4, 1.15, u), lk = c.st === 'look';      // 12-15 差距单:视频里出手前帕萌身上有黄色瞄准圈;这里随走近收紧,不加新判定
+      if (c.rdy) { const rr = r * 1.15 * (1 + .06 * Math.sin(ft * 8)); g.save(); g.strokeStyle = '#ffe66d'; g.lineWidth = 5; g.shadowColor = '#ffe66d'; g.shadowBlur = 14;      // 够近:实心亮圈,点它出手
+        g.beginPath(); g.arc(x, y, rr, 0, 7); g.stroke(); g.restore(); label('点圈出手', x, y - rr - 14, 18, '#ffe66d'); }
+      else if (!c.seq && c.enter <= 0) { const u = Math.min(1, (1 - c.d) / (1 - MT.ready)), rr = r * lerp(2.4, 1.3, u), lk = c.st === 'look';      // 12-15 差距单:视频里出手前帕萌身上有黄色瞄准圈;这里随走近收紧,不加新判定
         g.save(); g.globalAlpha = .35 + .6 * u; g.strokeStyle = lk ? '#ff8a80' : '#ffe66d'; g.lineWidth = 2 + 2 * u;
         g.beginPath(); g.arc(x, y, rr, 0, 7); g.stroke();
         for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + ft * .8; g.beginPath(); g.moveTo(x + Math.cos(a) * rr * .8, y + Math.sin(a) * rr * .8); g.lineTo(x + Math.cos(a) * rr * 1.12, y + Math.sin(a) * rr * 1.12); g.stroke(); }
@@ -1941,10 +1947,11 @@ CM.mutou = Object.assign({}, CM.combo, {
     const [mx, my, ms] = MT.me; trainerBack(mx, my, ms, 0);
     if (!c.seq) { const bw = 200, bx = NX - bw / 2, by = 600;      // 离它多远
       g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(bx, by, bw, 6); g.fillStyle = '#ffe66d'; g.fillRect(bx, by, bw * (1 - c.d), 6);
-      const tx = c.st === 'look' ? (c.hold ? '它在看!快松手' : '它在看:别动') : c.st === 'warn' ? '它要回头了,松手!' : (c.hold ? '往前走…圈收紧就出手' : '它背对你:按住往前走,圈收紧就出手');
+      const tx = c.st === 'look' ? (c.hold ? '它在看!快松手' : '它在看:别动') : c.st === 'warn' ? '它要回头了,松手!' : (c.rdy ? '够近了:点圈出手' : c.hold ? '往前走…够近出瞄准圈' : '它背对你:按住往前走');
       label(tx, NX, 580, 15, c.st === 'away' ? '#fff' : '#ffe66d'); }
     this.hud(c); },
   bot(c) { if (c.enter > 0 || c.seq) return null;
+    if (c.rdy) { const [rx, ry] = this.ring(c); return { name: '点圈', tap: [rx + rnd(-10, 10), ry + rnd(-10, 10)] }; }
     if (c.st === 'away' && c.stT > .12) return { name: '按住', drag: [NX, 400, NX + 1, 401], secs: Math.min(.34, c.stT - .08) };
     return { name: '等它转回去', do() {} }; },      // 它在看时就停着,别让试玩乱按
 });
