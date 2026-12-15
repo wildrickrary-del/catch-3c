@@ -1092,6 +1092,7 @@ const CC = {           // 抓法的可调数(自拟,没测过)
   shinyP: [.03, .06, .1, .15],                  // 每冒出一只是异色的机会:没到 11 / 到 11 / 到 21 / 到 31(小样里放大了,方便看到)
   berry: .2, berryN: 5,                         // 果子:喂了这一只好抓多少、一轮带几个
   greatK: 1.5, greatN: 5,                       // 高级罐:提高捕捉概率(12-15 用户定),乘几、一轮带几个都是自拟
+  tenseP: [.6, .9],                             // 特殊抓法的捕捉概率:普通罐 / 高级罐(自拟;抓法做得好坏影不影响还没定,先不影响)
   jarN: 60,                                     // 普通罐:一轮带几个(自拟);扔一次扣一个;没抓到它就逃走、换下一只(12-15 用户定)
   tapRing: [.6, .3],                            // 点一下:圈小于这两个数算"很棒""完美"(完美直接收)
 };
@@ -1211,18 +1212,23 @@ function btn(b, s, bg, fg) { g.fillStyle = bg; g.beginPath(); g.roundRect(b.x, b
 // 球砸中以后:吸进去 → 落地 → 摇 1~3 下 → 抓到(咔嗒)或挣脱。成功率 p 拆成 3 次检定,过一次摇一下
 function rollShakes(p) { const q = Math.pow(clamp(p, .01, .99), 1 / 3); let k = 0; while (k < 3 && Math.random() < q) k++; return k === 3 ? { ok: true, k: 3 } : { ok: false, k: k + 1 }; }
 // o.fast = 连抓用的快节奏(约 1~1.5 秒出结果);o.crit = 扔得完美,不摇直接收
-function seqStart(c, x, y, gy, p, kind, br, o) { o = o || {}; const r = o.crit ? { ok: true, k: 0 } : rollShakes(p), F = !!o.fast;
+// 12-15 用户"玩法3C需要体现心跳和概率":特殊抓法扔前亮概率、罐子摇满 3 下(每下停顿、响一声、震屏)、最后一下才揭晓;和 3C玩法对话的 12 个小样一致
+let SHK = 0, ACX = null;      // 震屏幅度、声音
+function sfx(f, d) { try { ACX = ACX || new (window.AudioContext || window.webkitAudioContext)(); const o = ACX.createOscillator(), v = ACX.createGain(); o.frequency.value = f;
+  v.gain.setValueAtTime(.18, ACX.currentTime); v.gain.exponentialRampToValueAtTime(.001, ACX.currentTime + d); o.connect(v); v.connect(ACX.destination); o.start(); o.stop(ACX.currentTime + d); } catch (e) {} }
+function seqStart(c, x, y, gy, p, kind, br, o) { o = o || {}; const T = !!o.tense, r = T ? { ok: Math.random() < p, k: 3 } : o.crit ? { ok: true, k: 0 } : rollShakes(p), F = !!o.fast && !T;
   c.seq = { ph: 'in', t: 0, x, y, y0: y, gy, ok: r.ok, k: r.k, p, kind: kind || 0, br: br || 14, rot: 0, crit: !!o.crit,
-    tin: F ? .15 : .35, tdr: F ? .15 : .3, tdrEnd: F ? .2 : .45, sh: F ? .2 : CC.shakeT, gap: F ? .06 : .25, tc: F ? .35 : .7, tb: F ? .25 : .45 };
+    tin: F ? .15 : .35, tdr: F ? .15 : .3, tdrEnd: F ? .2 : .45, sh: F ? .2 : T ? .4 : CC.shakeT, gap: F ? .06 : T ? .5 : .25, tc: F ? .35 : T ? .9 : .7, tb: F ? .25 : .45, tense: T };
   cBurst(c, x, y, o.crit ? '#ffe66d' : '#fff', o.crit ? 26 : 14); }
 function seqStep(c, dt) { const q = c.seq; if (!q) return; q.t += dt;
   if (q.ph === 'in') { if (q.t > q.tin) { q.ph = 'drop'; q.t = 0; } }
   else if (q.ph === 'drop') { const u = Math.min(1, q.t / q.tdr); q.y = lerp(q.y0, q.gy, u * u); if (q.t > q.tdrEnd) { q.ph = 'shake'; q.t = 0; q.y = q.gy; } }
   else if (q.ph === 'shake') { const per = q.sh + q.gap, i = Math.floor(q.t / per), f = (q.t % per) / q.sh;
     q.rot = i < q.k && f < 1 ? Math.sin(f * Math.PI * 2) * .45 : 0;
-    if (i < q.k && f < 1 && !q['s' + i]) { q['s' + i] = 1; cSay(c, '摇 ' + (i + 1), q.x + 36, q.y - 26, '#fff', 18); }
+    if (i < q.k && f < 1 && !q['s' + i]) { q['s' + i] = 1; cSay(c, '摇 ' + (i + 1), q.x + 36, q.y - 26, '#fff', q.tense ? 22 + i * 4 : 18); if (q.tense) { sfx(220 + i * 110, .25); SHK = 6 + i * 3; } }
     if (q.t >= q.k * per) { q.rot = 0; q.t = 0; q.ph = q.ok ? 'click' : 'break';
-      if (q.ok) { cBurst(c, q.x, q.y, '#ffe66d', 24); cSay(c, q.crit ? '完美!直接收!' : '咔嗒!抓到了!', q.x, q.y - 50, '#ffe66d', 26); } else { cBurst(c, q.x, q.y, '#fff', 20); cSay(c, '挣脱了!', q.x, q.y - 50, '#ff8a80', 24); } } }
+      if (q.tense) { if (q.ok) { cBurst(c, q.x, q.y, '#ffe66d', 44); sfx(880, .5); cSay(c, '抓到了!', q.x, q.y - 56, '#ffe66d', 32); } else { cBurst(c, q.x, q.y, '#ff8a80', 40); SHK = 14; sfx(110, .45); cSay(c, '罐子炸开了!', q.x, q.y - 56, '#ff8a80', 28); } }
+      else if (q.ok) { cBurst(c, q.x, q.y, '#ffe66d', 24); cSay(c, q.crit ? '完美!直接收!' : '咔嗒!抓到了!', q.x, q.y - 50, '#ffe66d', 26); } else { cBurst(c, q.x, q.y, '#fff', 20); cSay(c, '挣脱了!', q.x, q.y - 50, '#ff8a80', 24); } } }
   else if (q.ph === 'click') { if (q.t > q.tc) { c.seq = null; if (CM[c.m].caught) CM[c.m].caught(c, q); else finish(c, true, '球摇了 3 下,抓到了'); } }
   else if (q.ph === 'break') { if (q.t > q.tb) { c.seq = null; CM[c.m].broke(c, q); } } }
 function seqDraw(c, tx, ty, tr, col) {      // 画球;吸进去、挣脱出来时顺带画目标
@@ -1238,10 +1244,12 @@ function catchUpdate(dt) { const c = CA; c.t += dt; c.fade = Math.max(0, c.fade 
   for (const t of c.texts) { t.life -= dt; t.y -= 24 * dt; } c.texts = c.texts.filter(t => t.life > 0);
   if (c.res) { c.resT += dt; if (c.fromBattle && c.resT > 3) endCatch(); return; }
   if (c.seq) seqStep(c, dt);
+  SHK = Math.max(0, SHK - dt * 40);
   if (CA === c && !c.res) CM[c.m].step(c, dt); }
 const RB = { again: { x: 50, y: 452, w: 150, h: 52 }, back: { x: 220, y: 452, w: 150, h: 52 }, go: { x: 120, y: 452, w: 180, h: 52 } };
 const tagOf = k => CATCH_NAMES[k] + (CATCH_LABELS[k] ? '(' + CATCH_LABELS[k] + ')' : '');
 function catchDraw() { const c = CA; if (!c) return; NOTXT = false; g.save();
+  if (SHK > 0) g.translate((Math.random() - .5) * SHK, (Math.random() - .5) * SHK);
   CM[c.m].draw(c);
   for (const p of c.parts) { g.globalAlpha = Math.max(0, p.life / .6); g.fillStyle = p.color; g.fillRect(p.x - 2.5, p.y - 2.5, 5, 5); } g.globalAlpha = 1;
   for (const t of c.texts) { g.globalAlpha = Math.min(1, t.life * 2); label(t.s, t.x, t.y, t.size, t.color); } g.globalAlpha = 1;
@@ -1507,7 +1515,8 @@ CM.combo = Object.assign({}, CM.swipe, {
     if (c.combo >= c.goal) return finish(c, true, '同一只抓满 ' + c.goal + ' 次');
     if (this.jarOut(c)) return;
     this.spawn(c); },
-  isThrow: true,      // 扔罐子的:扔出去时已扣罐;特殊抓法没扔罐,失败时补扣一个
+  isThrow: true,
+  tp(c, great) { return CC.tenseP[great ? 1 : 0]; },      // 扔罐子的:扔出去时已扣罐;特殊抓法没扔罐,失败时补扣一个
   broke(c, q) { this.escape(c, q && q.x != null ? q.x : c.sx, q && q.y != null ? q.y : c.sy, !this.isThrow); },
   escape(c, x, y, pay) {      // 12-15 用户:"捕捉失败出现宠物逃脱画面,并且不可再次捕捉":扣罐、播逃走、这一只算没抓到、换下一只
     c.fails++; c.lost++; if (pay) c.jars = Math.max(0, c.jars - 1); c.back = 0;
@@ -1535,6 +1544,7 @@ CM.combo = Object.assign({}, CM.swipe, {
     const kt = this.keyTxt ? this.keyTxt(c) : [['果子 ×' + c.berryN, c.fed ? '已喂,下一下 +' + pct(CC.berry) : '喂了好抓 +' + pct(CC.berry)], ['高级罐 ×' + c.greatN, c.useGreat ? '下一罐用它' : '概率 ×' + CC.greatK + '(自拟)']];      // 钓帕萌等换说法
     key(CB.berry, c.fed, !c.berryN, kt[0][0], kt[0][1]);
     key(CB.great, c.useGreat, !c.greatN, kt[1][0], kt[1][1]);
+    if (this.tense) label('捕捉概率 ' + pct(this.tp(c, c.useGreat && c.greatN > 0)) + '(自拟)', NX, 196, 22, c.useGreat && c.greatN > 0 ? '#80deea' : '#ffe66d');      // 扔前就亮概率,换高级罐当场跳
     if (c.flee) { const u = (c.t - c.flee.t0) / .7; if (u >= 1) c.flee = null; else {      // 逃走画面:往右边跑出去、越来越淡
       g.globalAlpha = 1 - u; wildPaint(c.flee.x + u * 300, c.flee.y - Math.abs(Math.sin(u * 12)) * 18, 30, { col: c.flee.col }); g.globalAlpha = 1; } }
     label((this.bottomTxt ? this.bottomTxt + ' · ' : '') + '普通罐 ×' + c.jars + '(数自拟)', NX, 712, 11, c.jars > 5 ? '#e8f0ea' : '#ff8a80'); },
@@ -1728,12 +1738,12 @@ CM.fish = Object.assign({}, CM.combo, {
       c.fx = lerp(b.x, NX, R.prog * .6) + Math.sin(c.t * 14) * 6; c.fy = lerp(b.y, 560, R.prog * .6);
       if (R.out > FISH.outMax) { c.bob = null; c.reel = null; c.hold = false; return this.escape(c, c.fx, c.fy, true); }      // 12-15:失败扣罐、它逃走
       if (R.prog >= 1) { c.ph = 'land'; c.hold = false; c.perfect = R.clean;
-        seqStart(c, c.fx, c.fy, c.fy + 20, .99, R.great ? 1 : 0, 18, { fast: true, crit: R.clean }); } } },
+        seqStart(c, c.fx, c.fy, c.fy + 20, this.tp(c, R.great), R.great ? 1 : 0, 18, { tense: true }); } } },
   hook(c) { const b = c.bob; c.ph = 'reel'; const zw = c.fed ? FISH.zwBait : FISH.zw; c.fed = false;
     const great = c.useGreat && c.greatN > 0; if (great) { c.greatN--; if (!c.greatN) c.useGreat = false; }
     c.reel = { cur: .5, zc: .5, zt: rnd(.2, .8), tt: .6, zw, prog: .15, out: 0, clean: true, great }; cSay(c, '拉住!', b.x, b.y - 40, '#ffe66d', 20); },
   caught(c, q) { CM.combo.caught.call(this, c, q); c.reel = null; },
-  isThrow: false,
+  isThrow: false, tense: true,      // 12-15:心跳和概率
   broke(c) { c.bob = null; c.reel = null; this.escape(c, c.fx, c.fy, true); },
   down(c, x, y) { if (this.uiDown(c, x, y) || c.enter > 0 || c.seq) return;
     if (c.ph === 'aim') { if (y > FISH.water[0] + 6 && y < FISH.water[1] - 6) this.cast(c, x, y); else cSay(c, '点地面抛饵', NX, 560, '#fff', 16); }
@@ -1792,7 +1802,7 @@ const NT = { hz: 236, box: [70, 350, 320, 520], spd: 170, spdBait: 80, r: 40, hi
 function segDist(px, py, x0, y0, x1, y1) { const dx = x1 - x0, dy = y1 - y0, L = dx * dx + dy * dy || 1, u = clamp(((px - x0) * dx + (py - y0) * dy) / L, 0, 1);
   return Math.hypot(px - (x0 + dx * u), py - (y0 + dy * u)); }
 CM.net = Object.assign({}, CM.combo, {
-  isThrow: false,
+  isThrow: false, tense: true,      // 12-15:心跳和概率
   keyTxt(c) { return [['果子 ×' + c.berryN, c.fed ? '已喂,这只飞得慢' : '喂了飞得慢'], ['大网 ×' + c.greatN, c.useGreat ? '下一网用它' : '网更大']]; },
   bottomTxt: '普通网不限',
   init(c) { CM.combo.init.call(this, c); },
@@ -1814,7 +1824,7 @@ CM.net = Object.assign({}, CM.combo, {
     c.netFx = { x: (s.x0 + s.x1) / 2, y: (s.y0 + s.y1) / 2, s, t: 0, R };
     if (dd < R) { const k = dd / R, crit = k < .3, p = clamp(NT.p + (c.fed ? .12 : 0), .05, .97); c.fed = false;
       cSay(c, crit ? '完美!' : k < .65 ? '很棒!' : '罩住了!', c.fx, c.fy - c.r * 1.5, '#ffe66d', 20);
-      seqStart(c, c.fx, c.fy, c.fy + c.r * .9, p, great ? 1 : 0, 18, { fast: true, crit }); }
+      seqStart(c, c.fx, c.fy, c.fy + c.r * .9, this.tp(c, great), great ? 1 : 0, 18, { tense: true }); }
     else { c.fails++; cSay(c, '没罩住,不扣东西,再划', NX, 600, '#fff', 16); } },
   draw(c) {
     fieldBg(NT.hz, 0);
@@ -1874,9 +1884,9 @@ CM.mutou = Object.assign({}, CM.combo, {
     if (c.hold && c.seen <= 0) c.d = Math.max(0, c.d - dt / (c.great ? MT.walkGreat : MT.walk));
     if (c.d <= 0) { c.hold = false; const [x, y, r] = this.pos(c); c.fed = false;
       cSay(c, c.clean ? '没被发现,摸到了!' : '摸到了!', NX, 300, '#ffe66d', 20);
-      seqStart(c, x, y, y + r * .9, .99, c.great ? 1 : 0, 18, { fast: true, crit: c.clean }); } },
+      seqStart(c, x, y, y + r * .9, this.tp(c, c.great), c.great ? 1 : 0, 18, { tense: true }); } },
   caught(c, q) { CM.combo.caught.call(this, c, q); },
-  isThrow: false,
+  isThrow: false, tense: true,      // 12-15:心跳和概率
   broke(c) { const [x, y] = this.pos(c); this.escape(c, x, y, true); },      // 12-15:失败扣罐、它逃走
   down(c, x, y) { if (this.uiDown(c, x, y) || c.enter > 0 || c.seq) return; c.hold = true; },
   move() {},
