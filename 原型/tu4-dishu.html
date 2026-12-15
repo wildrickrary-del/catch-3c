@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="zh"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>打地鼠</title>
+<style>
+html,body{margin:0;height:100%;background:#1d2a24;font-family:"Microsoft YaHei","PingFang SC",sans-serif}
+body{display:flex;align-items:center;justify-content:center}
+canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*740/420));aspect-ratio:420/740}
+</style></head><body>
+<canvas id="c" width="420" height="740"></canvas>
+<script>
+// 土系 · 打地鼠(12-15 用户"土希望能增加一个核心玩法,打地鼠来补")。点中 = 扔一个罐子。数都是自拟。
+// 参照:原神委托「无槌敲菇法」(敲从洞里冒头的伏伏菇)、鸣潮「攻击钻出的旅鼠」。
+// 节奏:洞口先抖 0.35 秒(要冒头了)→ 冒头约 0.8 秒 → 缩回;偶尔冒出石头,点石头算扑空、不扣罐。
+window.GAME = {
+  sys: '土系', name: '打地鼠', beat: '九个洞,看哪个洞抖,它一冒头就点', color: '#b9875a', bg: '#7f9f55',
+  limit: 15,      // 时限(秒,自拟)= 正常一局(约 8~10 秒)+ 约 5 秒;到点算逃走,见 jar.js
+  flashColor: '#ffd54a',
+  how: ['地上九个洞,它会从其中一个钻出来', '哪个洞在抖,它就要从哪冒头', '冒头时点它扔罐子;冒出来的是石头别点'],
+  C: { shake: 0.35, up: 0.8, gap: [0.5, 1.0], rock: 0.3, hitR: 46 },
+  HOLES: (() => { const a = []; for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) a.push([90 + c * 120, 250 + r * 130]); return a; })(),
+  init(R) { this.S = { ph: 'play', t: 0, mode: 'wait', mt: 1.0, h: -1, rock: false, miss: [] }; },
+  next(R) { const S = this.S, C = this.C; let h; do { h = Math.floor(Math.random() * 9); } while (h === S.h); S.h = h; S.rock = Math.random() < C.rock; S.mode = 'shake'; S.mt = C.shake; R.sfx.pu(); },
+  down(x, y, R) { const S = this.S, C = this.C; if (S.ph !== 'play') return;
+    if (S.mode === 'up') { const [hx, hy] = this.HOLES[S.h];
+      if (R.dist(x, y, hx, hy - 20) <= C.hitR) {
+        if (S.rock) { R.say('是石头,扑空', '#ffd0c8'); S.mode = 'wait'; S.mt = R.rnd(C.gap[0], C.gap[1]); return; }
+        if (!R.throwJar(hx, hy - 20)) return; S.ph = 'gone'; R.bump(hx, hy - 20, 1.12); R.result([{ x: hx, y: hy - 20, ok: true }]); return; } }
+    S.miss.push({ x, y, l: 0.4 }); },
+  move() {}, up() {},
+  update(dt, R) { const S = this.S, C = this.C; S.t += dt;
+    for (const m of S.miss) m.l -= dt; S.miss = S.miss.filter(m => m.l > 0);
+    if (S.ph !== 'play') return; S.mt -= dt;
+    if (S.mode === 'wait') { if (S.mt <= 0) this.next(R); }
+    else if (S.mode === 'shake') { if (S.mt <= 0) { S.mode = 'up'; S.mt = C.up; R.quake = 0.05; } }
+    else if (S.mode === 'up') { if (S.mt <= 0) { S.mode = 'wait'; S.mt = R.rnd(C.gap[0], C.gap[1]); if (!S.rock) R.say('缩回去了', '#ffd0c8'); } } },
+  draw(g, R) { const S = this.S; if (!S) return;
+    this.HOLES.forEach(([x, y], i) => { const sh = S.ph === 'play' && S.mode === 'shake' && i === S.h ? Math.sin(S.t * 60) * 4 : 0;
+      g.fillStyle = '#6b4a26'; g.beginPath(); g.ellipse(x + sh, y + 6, 46, 18, 0, 0, 7); g.fill();
+      g.fillStyle = '#2e1f10'; g.beginPath(); g.ellipse(x + sh, y, 38, 13, 0, 0, 7); g.fill();
+      if (sh) { g.fillStyle = 'rgba(160,120,70,.8)'; for (let k = 0; k < 4; k++) { g.beginPath(); g.arc(x + R.rnd(-30, 30), y - R.rnd(4, 16), 3, 0, 7); g.fill(); } } });
+    if (S.ph === 'play' && S.mode === 'up') { const [x, y] = this.HOLES[S.h], p = Math.min(1, (this.C.up - S.mt) / 0.1);
+      if (S.rock) { g.fillStyle = '#8a8a8a'; g.beginPath(); g.ellipse(x, y - 14 * p, 24, 18 * p + 2, 0, 0, 7); g.fill(); }
+      else R.blob(x, y - 22 * p, 24, this.color);
+      g.fillStyle = '#2e1f10'; g.beginPath(); g.ellipse(x, y + 4, 38, 8, 0, 0, Math.PI); g.fill(); }
+    for (const m of S.miss) { g.strokeStyle = 'rgba(255,255,255,' + m.l * 2 + ')'; g.lineWidth = 3; g.beginPath(); g.arc(m.x, m.y, 18 + (0.4 - m.l) * 40, 0, 7); g.stroke(); } },
+  tip(R) { const S = this.S; if (S.ph !== 'play') return ''; if (S.mode === 'up') return S.rock ? '是石头,别点' : '点它!'; return S.mode === 'shake' ? '那个洞在抖…' : '盯住九个洞'; },
+};
+</script>
+<script src="jar.js"></script>
+</body></html>
