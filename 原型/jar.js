@@ -18,11 +18,14 @@
     v.gain.setValueAtTime(vol || 0.25, t); v.gain.exponentialRampToValueAtTime(0.001, t + d); o.connect(v); v.connect(AC.destination); o.start(t); o.stop(t + d); } catch (e) {} }
   const SFX = { thump: () => { snd(120, 0.18, 'sine', 0.5, 60); snd(900, 0.05, 'square', 0.06); },
     win: () => [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => snd(f, 0.22, 'triangle', 0.25), i * 90)),
-    boom: () => { snd(200, 0.4, 'sawtooth', 0.35, 40); snd(80, 0.5, 'sine', 0.5, 30); } };
+    boom: () => { snd(200, 0.4, 'sawtooth', 0.35, 40); snd(80, 0.5, 'sine', 0.5, 30); },
+    di: () => snd(1320, 0.08, 'square', 0.12),                    // "嘀":窗口到了(给各抓法用)
+    pu: () => { snd(180, 0.12, 'triangle', 0.3, 90); snd(600, 0.04, 'sawtooth', 0.05); } };      // "噗":沙尘冒出
   const cv = document.getElementById('c'), g = cv.getContext('2d'); cv.width = W; cv.height = H;
   const R = window.R = { W, H, g, CFG, t: 0, phase: 'ready', n: CFG.normal, gr: CFG.great, useGreat: false,
     got: 0, lost: 0, thrown: 0, anims: [], quake: 0, bits: [], fly: [], msg: null, final: false, endWait: 0, round: null };
 
+  R.sfx = SFX;      // 各抓法可调 R.sfx.di() / R.sfx.pu()
   // ---------- 画图小工具(给各抓法用) ----------
   R.blob = function (x, y, r, color, face, alpha) {
     g.save(); if (alpha != null) g.globalAlpha = alpha; g.fillStyle = color;
@@ -43,6 +46,11 @@
     g.fillStyle = great ? '#b8860b' : '#5b8bd6'; g.fillRect(-14, -2, 28, 6);
     g.fillStyle = '#8a6a45'; g.beginPath(); g.roundRect(-10, -19, 20, 8, 3); g.fill(); g.stroke();
     g.restore();
+  };
+  R.fit = function (s, max, size) {      // 字太长就缩小字号,免得出画面
+    let z = size; g.font = 'bold ' + z + 'px "Microsoft YaHei","PingFang SC",sans-serif';
+    while (z > 10 && g.measureText(s).width > max) { z--; g.font = 'bold ' + z + 'px "Microsoft YaHei","PingFang SC",sans-serif'; }
+    return z;
   };
   R.say = function (s, color) { R.msg = { s, color: color || '#fff', life: 1.4 }; };
   R.dist = (a, b, c, d) => Math.hypot(a - c, b - d);
@@ -141,12 +149,12 @@
     g.fillStyle = G.bg || '#5f8f5a'; g.fillRect(0, 0, W, H);
     g.save(); if (R.quake > 0) g.translate(R.rnd(-1, 1) * R.quake * 40, R.rnd(-1, 1) * R.quake * 40);
     G.draw(g, R);
-    drawAnims();
+    if (R.phase !== 'done') drawAnims();      // 结果页不再叠逃走的字
     g.restore();
     // 顶部:名字 + 心跳在哪
     g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(0, 0, W, 64);
     R.label(G.sys + ' · ' + G.name, W / 2, 20, 18, '#fff');
-    R.label('心跳:' + G.beat, W / 2, 46, 13, '#ffe9a8');
+    R.label('心跳:' + G.beat, W / 2, 46, R.fit('心跳:' + G.beat, 404, 13), '#ffe9a8');
     R.label('抓到 ' + R.got + '  逃走 ' + R.lost, W - 8, 84, 12, '#fff', true, 'right');
     // 捕捉概率:一直显示;切高级罐当场跳成 ×1.5;罐子摇的时候闪
     const judging = R.anims.some(a => a.type === 'shake' && a.t >= 0), pr = Math.min(1, CFG.p * (R.useGreat ? CFG.greatK : 1));
@@ -158,7 +166,7 @@
     R.label((judging ? '判定中 · ' : '捕捉概率 ') + Math.round(shown * 100) + '%' + (R.useGreat && !judging ? '(高级罐 ×' + CFG.greatK + ')' : ''), W / 2, PB[1] + PB[3] / 2, 17 + (R.pfl > 0 ? 5 * R.pfl : 0), '#fff');
     R.label('自拟', PB[0] + PB[2] + 6, PB[1] + PB[3] / 2, 11, '#ccc', true, 'left');
     if (R.msg && R.phase === 'play') R.label(R.msg.s, W / 2, 150, 18, R.msg.color);
-    if (R.phase === 'play' && G.tip) R.label(G.tip(R), W / 2, 648, 15, '#fff');
+    if (R.phase === 'play' && G.tip) { const tp = G.tip(R); R.label(tp, W / 2, 648, R.fit(tp, 404, 15), '#fff'); }
     // 底部:两种罐子(点一下选用哪种,不自动换)
     g.fillStyle = 'rgba(0,0,0,.45)'; g.fillRect(0, BAR - 8, W, H - BAR + 8);
     const on = (b, sel, c) => { g.fillStyle = sel ? c : 'rgba(255,255,255,.12)'; g.beginPath(); g.roundRect(...b, 10); g.fill(); if (sel) { g.strokeStyle = '#fff'; g.lineWidth = 2; g.stroke(); } };
@@ -172,8 +180,8 @@
     if (R.phase === 'ready' || R.phase === 'done') {
       g.fillStyle = 'rgba(10,16,30,.72)'; g.fillRect(0, 64, W, BAR - 72);
       if (R.phase === 'ready') {
-        (G.how || []).forEach((s, i) => R.label(s, W / 2, 300 + i * 28, 16, '#fff'));
-        R.label('扔一次扣一个罐子,失败也扣;没抓住它就逃走,这只不能再抓', W / 2, 420, 13, '#ffd0c8');
+        (G.how || []).forEach((s, i) => R.label(s, W / 2, 300 + i * 28, R.fit(s, 396, 16), '#fff'));
+        R.label('扔一次扣一个罐子,失败也扣;没抓住它就逃走,这只不能再抓', W / 2, 420, R.fit('扔一次扣一个罐子,失败也扣;没抓住它就逃走,这只不能再抓', 400, 13), '#ffd0c8');
         R.label('罐子落到它身上后摇 3 下,按上面的捕捉概率揭晓', W / 2, 442, 13, '#ffe9a8');
       } else {
         const r = R.round;

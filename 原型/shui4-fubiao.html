@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="zh"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>浮标一沉就提</title>
+<style>
+html,body{margin:0;height:100%;background:#1d2a24;font-family:"Microsoft YaHei","PingFang SC",sans-serif}
+body{display:flex;align-items:center;justify-content:center}
+canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*740/420));aspect-ratio:420/740}
+</style></head><body>
+<canvas id="c" width="420" height="740"></canvas>
+<script>
+// 水系 · 浮标一沉就提。数都是自拟。
+// 心跳在哪:从放罐起约 6.5~7.5 秒时浮标"真沉"的那 0.3 秒窗口(之前 3 次假动作各约 0.35 秒,每次都让人手抖)。
+window.GAME = {
+  sys: '水系', name: '浮标一沉就提', beat: '假动作骗你手抖,真沉那 0.3 秒才点', color: '#5fa8e8', bg: '#2f6f8f',
+  how: ['点一下放罐,浮标漂在水面晃', '它会假动作几次(小沉一下又浮上来),别点', '浮标猛地整个沉下去的那一瞬(约 0.3 秒)点一下', '早点、晚点都算没收住,它就跑了'],
+  C: { win: 0.3, fakeN: [2, 4], fakeGap: [1.3, 1.9], fakeLen: 0.35, fakeDepth: 16, realDepth: 60, lastGap: [1.4, 2.2], first: [1.2, 2.0] },
+  init(R) { this.S = { ph: 'cast', t: 0, x: 210, y: 330, ts: 0, fakes: [], ft: 0, tapped: false, ring: 0 }; },
+  plan() { const C = this.C, S = this.S, R = window.R, n = Math.round(R.rnd(C.fakeN[0] - 0.49, C.fakeN[1] + 0.49)); let t = R.rnd(...C.first); S.fakes = [];
+    for (let i = 0; i < n; i++) { S.fakes.push(t); t += R.rnd(...C.fakeGap); } S.ts = S.fakes[n - 1] + R.rnd(...C.lastGap); },
+  down(x, y, R) { const S = this.S, C = this.C;
+    if (S.ph === 'cast') { if (R.throwJar(S.x, S.y)) { S.ph = 'wait'; S.t = 0; this.plan(); R.say('浮标下水,盯住它', '#ffe9a8'); } return; }
+    if (S.ph !== 'wait') return;
+    if (S.t < S.ts) { S.ph = 'gone'; R.result([{ x: S.x, y: S.y, ok: false, why: '点早了,是假动作' }]); }
+    else if (S.t <= S.ts + C.win) { S.ph = 'gone'; R.result([{ x: S.x, y: S.y, ok: true }]); }
+    else { S.ph = 'gone'; R.result([{ x: S.x, y: S.y, ok: false, why: '点晚了,它吐钩了' }]); } },
+  update(dt, R) { const S = this.S, C = this.C; if (R.phase !== 'play') return; S.t += dt;
+    if (S.ph === 'wait') { if (S.t > S.ts + C.win) { S.ph = 'gone'; R.result([{ x: S.x, y: S.y, ok: false, why: '没点,它吐钩跑了' }]); }
+      else { for (const f of S.fakes) { const k = S.ft; if (S.t >= f && S.t - dt < f) { R.quake = Math.max(R.quake, 0.05); } }
+        if (S.t >= S.ts && S.t - dt < S.ts) R.quake = Math.max(R.quake, 0.18); } } },
+  depth() { const S = this.S, C = this.C; if (S.ph !== 'wait') return 0;
+    if (S.t >= S.ts) return C.realDepth * Math.min(1, (S.t - S.ts) / 0.06);
+    for (const f of S.fakes) if (S.t >= f && S.t < f + C.fakeLen) return C.fakeDepth * Math.sin((S.t - f) / C.fakeLen * Math.PI);
+    return 0; },
+  draw(g, R) { const S = this.S; if (!S) return;
+    g.fillStyle = '#3d86a8'; g.fillRect(0, 230, 420, 330);
+    g.strokeStyle = 'rgba(255,255,255,.18)'; g.lineWidth = 2;
+    for (let i = 0; i < 7; i++) { g.beginPath(); g.arc(80 + i * 55, 250 + (i % 3) * 90, 22, 0.2, 2.9); g.stroke(); }
+    g.fillStyle = '#4f9a5a'; g.fillRect(0, 560, 420, 120); R.blob(210, 600, 20, '#4d96ff');
+    const sway = Math.sin(S.t * 2.1) * 10, bob = Math.sin(S.t * 3) * 3, d = this.depth();
+    const x = S.x + (S.ph === 'wait' ? sway : 0), y = S.y + (S.ph === 'wait' ? bob + d : 0);
+    if (S.ph === 'cast') { R.label('点一下放罐', 210, 330, 22, '#fff'); return; }
+    if (S.ph === 'gone') return;      // 揭晓或逃走后浮标、水下影子都不画,交给罐子层
+    if (S.ph === 'wait') { g.strokeStyle = '#f1e3c0'; g.lineWidth = 2; g.beginPath(); g.moveTo(210, 585); g.lineTo(x, y); g.stroke(); }
+    const real = S.ph === 'wait' && S.t >= S.ts, rr = real ? (S.t - S.ts) / this.C.win : 0;
+    if (real) { g.strokeStyle = 'rgba(255,255,255,' + (1 - rr * 0.5) + ')'; g.lineWidth = 3; g.beginPath(); g.arc(x, S.y, 20 + 70 * (1 - rr), 0, 7); g.stroke();
+      g.fillStyle = 'rgba(255,80,60,.25)'; g.beginPath(); g.arc(x, S.y, 60, 0, 7); g.fill(); }
+    g.save(); g.beginPath(); g.rect(0, 0, 420, S.y + 6 + bob); g.clip();
+    g.fillStyle = '#fff'; g.beginPath(); g.arc(x, y - 4, 14, Math.PI, 0); g.fill();
+    g.fillStyle = '#e8453c'; g.beginPath(); g.arc(x, y - 4, 14, 0, Math.PI); g.fill(); g.restore();
+    g.fillStyle = real ? '#ff5252' : 'rgba(255,255,255,.8)'; g.fillRect(x - 3, y - 36, 6, 18);
+    if (real) R.label('点!', x, S.y - 70, 34, '#ffea00');
+    else if (S.ph === 'wait') R.label('等…', x, S.y - 70, 22, 'rgba(255,255,255,.8)');
+    R.blob(S.x + 60, 470, 20, this.color, true, 0.35); },
+  tip(R) { const S = this.S; return S.ph === 'cast' ? '点一下放罐' : S.ph === 'wait' ? '浮标猛沉那一瞬再点,假动作别点' : ''; },
+};
+</script>
+<script src="jar.js"></script>
+</body></html>

@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="zh"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>电脉冲定住</title>
+<style>
+html,body{margin:0;height:100%;background:#1d2a24;font-family:"Microsoft YaHei","PingFang SC",sans-serif}
+body{display:flex;align-items:center;justify-content:center}
+canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*740/420));aspect-ratio:420/740}
+</style></head><body>
+<canvas id="c" width="420" height="740"></canvas>
+<script>
+// 电系 · 电脉冲定住。数都是自拟:定住 1.0 秒、脉冲半径 110、冷却 1.2 秒、共 3 次机会(没定住算放空)。
+// 心跳:点中后它只被定住 1.0 秒,必须在这 1 秒内扔罐;罐落下摇 3 下,第 3 下(落下后第 2.4 秒)才揭晓。脉冲第 3 次放空它就逃。
+window.GAME = {
+  sys: '电系', name: '电脉冲定住', beat: '定住只有 1.0 秒要扔罐;罐摇到第 2.4 秒揭晓', color: '#ffd23f', bg: '#23324f',
+  how: ['它乱窜。点一下放电脉冲(圈内的它会被定住 1 秒)', '定住的 1 秒里点它扔罐', '脉冲有冷却,共 3 次机会,放空 3 次它受惊逃走'],
+  C: { stun: 1.0, rad: 110, cd: 1.2, chances: 3, maxT: 18 },
+  init(R) { this.S = { ph: 'play', x: 210, y: 300, tx: 210, ty: 300, tt: 0, t: 0, stun: 0, cd: 0, left: this.C.chances, pulses: [], flash: 0 }; },
+  down(x, y, R) { const S = this.S, C = this.C; if (S.ph !== 'play') return;
+    if (S.stun > 0) { if (R.throwJar(S.x, S.y)) { S.ph = 'gone'; R.result([{ x: S.x, y: S.y, ok: true }]); } return; }
+    if (S.cd > 0) { R.say('脉冲冷却中', '#ffd0c8'); return; }
+    S.cd = C.cd; S.pulses.push({ x, y, t: 0 });
+    if (R.dist(x, y, S.x, S.y) <= C.rad) { S.stun = C.stun; S.flash = 0.3; R.say('定住了!快扔罐', '#ffe9a8'); }
+    else { S.left--; R.say('放空了,还剩 ' + S.left + ' 次', '#ff8a80'); } },
+  update(dt, R) { const S = this.S, C = this.C; S.t += dt; if (R.phase !== 'play') return;
+    for (const p of S.pulses) p.t += dt; S.pulses = S.pulses.filter(p => p.t < 0.4);
+    if (S.ph !== 'play') return;
+    S.cd = Math.max(0, S.cd - dt); S.flash = Math.max(0, S.flash - dt);
+    if (S.stun > 0) { S.stun -= dt; if (S.stun <= 0) { S.stun = 0; S.cd = Math.max(S.cd, 0.3); R.say('没扔,它挣脱了', '#ff8a80'); } }
+    else { S.tt -= dt; if (S.tt <= 0) { S.tx = R.rnd(60, 360); S.ty = R.rnd(170, 520); S.sp = R.rnd(150, 230); S.tt = R.rnd(0.35, 0.8); }
+      const d = R.dist(S.x, S.y, S.tx, S.ty); if (d > 4) { S.x += (S.tx - S.x) / d * S.sp * dt; S.y += (S.ty - S.y) / d * S.sp * dt; } }
+    S.x = R.clamp(S.x, 40, 380); S.y = R.clamp(S.y, 130, 560);
+    if (S.left <= 0) { S.ph = 'gone'; R.result([{ x: S.x, y: S.y, ok: false, why: '脉冲放空,它受惊跑了', jar: false }]); }
+    else if (S.t >= C.maxT) { S.ph = 'gone'; R.result([{ x: S.x, y: S.y, ok: false, why: '时间到,它跑了', jar: false }]); } },
+  draw(g, R) { const S = this.S; if (!S) return; const C = this.C;
+    if (S.ph !== 'gone') { for (const p of S.pulses) { g.strokeStyle = 'rgba(120,220,255,' + (1 - p.t / 0.4) + ')'; g.lineWidth = 4; g.beginPath(); g.arc(p.x, p.y, C.rad * Math.min(1, p.t / 0.25), 0, 7); g.stroke(); }
+      if (S.stun > 0) { g.strokeStyle = 'rgba(255,230,80,.8)'; g.lineWidth = 3; g.beginPath(); g.arc(S.x, S.y, 34, 0, 7); g.stroke();
+        for (let i = 0; i < 4; i++) { const a = S.t * 9 + i * 1.57; g.fillStyle = '#ffe066'; g.fillRect(S.x + Math.cos(a) * 34 - 3, S.y + Math.sin(a) * 34 - 3, 6, 6); }
+        g.fillStyle = 'rgba(0,0,0,.4)'; g.fillRect(S.x - 30, S.y + 34, 60, 6); g.fillStyle = '#ffe066'; g.fillRect(S.x - 30, S.y + 34, 60 * S.stun / C.stun, 6); }
+      R.blob(S.x + (S.stun > 0 ? Math.sin(S.t * 60) * 2 : 0), S.y, 22, S.stun > 0 ? '#fff3a0' : this.color); }
+    g.fillStyle = 'rgba(0,0,0,.45)'; g.fillRect(50, 590, 320, 22); g.fillStyle = S.cd > 0 ? '#7a8aa8' : '#7ec8ff'; g.fillRect(50, 590, 320 * (1 - S.cd / C.cd), 22);
+    g.strokeStyle = '#fff'; g.lineWidth = 1; g.strokeRect(50, 590, 320, 22);
+    R.label(S.cd > 0 ? '脉冲冷却中' : '脉冲就绪', 210, 601, 13, '#fff', false);
+    R.label('脉冲机会 ' + '●'.repeat(Math.max(0, S.left)) + '○'.repeat(C.chances - Math.max(0, S.left)), 210, 574, 14, '#fff');
+    g.fillStyle = 'rgba(255,255,255,.7)'; g.fillRect(50, 620, 320 * Math.max(0, 1 - S.t / C.maxT), 4); },
+  tip(R) { const S = this.S; return S.stun > 0 ? '定住了,点它扔罐!' : '点它附近放脉冲(' + (S.cd > 0 ? '冷却中' : '就绪') + ')'; },
+};
+</script>
+<script src="jar.js"></script>
+</body></html>

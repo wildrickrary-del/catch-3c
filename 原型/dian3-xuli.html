@@ -10,10 +10,11 @@ canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*7
 <canvas id="c" width="420" height="740"></canvas>
 <script>
 // 电系 · 趁停蓄力抓(借自 nx12 趁停蓄力抓)。数都是自拟。
+// 12-15 用户"3C要遵循心跳""提速":按 数据/结果/心跳核查.md 调节奏、反馈、难度参数,不加规则。
 window.GAME = {
   sys: '电系', name: '趁停蓄力抓', beat: '蓄得越久越准,等太久它就跑', color: '#f2d03b', bg: '#5f8f5a',
   how: ['它跑一阵停一下', '按住蓄力,网圈慢慢缩小', '圈变绿、它又正停着时松手扔罐子'],
-  C: { r0: 120, rMin: 16, shrink: 1.1, green: 34, stop: 1.3, warn: 0.35, speed: 170 },
+  C: { r0: 120, rMin: 16, shrink: 0.75, green: 28, stop: 1.0, warn: 0.35, speed: 170 },
   init(R) { this.S = { ph: 'play', t: 0, x: 210, y: 330, tx: 210, ty: 330, mode: 'stop', mt: 0.8, hold: false, h: 0 }; },
   r() { const C = this.C; return C.r0 - (C.r0 - C.rMin) * Math.min(1, this.S.h / C.shrink); },
   down(x, y) { const S = this.S; if (S.ph === 'play') { S.hold = true; S.h = 0; } },
@@ -22,6 +23,7 @@ window.GAME = {
     S.ph = 'gone'; R.result([{ x: S.x, y: S.y, ok, why: S.mode !== 'stop' ? '它在跑,罩偏了' : '圈还太大,罩不住' }]); },
   update(dt, R) { const S = this.S, C = this.C; S.t += dt; if (S.ph !== 'play') return;
     if (S.hold) S.h += dt;
+    if (S.mode === 'run') S.h = 0;      // 它一跑,蓄力清零:不能按住不松一直等,要它停下后再蓄
     S.mt -= dt;
     if (S.mode === 'stop' && S.mt <= 0) { S.mode = 'run'; S.tx = R.rnd(60, 360); S.ty = R.rnd(170, 520); }
     if (S.mode === 'run') { const d = R.dist(S.x, S.y, S.tx, S.ty); if (d < 4) { S.mode = 'stop'; S.mt = C.stop; } else { S.x += (S.tx - S.x) / d * C.speed * dt; S.y += (S.ty - S.y) / d * C.speed * dt; } } },

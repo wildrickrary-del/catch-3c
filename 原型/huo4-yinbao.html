@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="zh"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>连射引爆</title>
+<style>
+html,body{margin:0;height:100%;background:#2a1d1d;font-family:"Microsoft YaHei","PingFang SC",sans-serif}
+body{display:flex;align-items:center;justify-content:center}
+canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*740/420));aspect-ratio:420/740}
+</style></head><body>
+<canvas id="c" width="420" height="740"></canvas>
+<script>
+// 火系 · 连射引爆。数都是自拟。
+// 心跳在哪:限时 10 秒里"打中一个、一串连环爆"的那 1 秒(每爆一个连锁条涨一格并震屏),以及倒计时最后 3 秒;连锁条满(10 格)那一刻全屏大震。
+window.GAME = {
+  sys: '火系', name: '连射引爆', beat: '连环爆越滚越大,条快满时倒计时在催', color: '#ff7b54', bg: '#4a2a22',
+  how: ['限时 10 秒、只有 12 发火球,点火药桶开火', '打中一个会引爆旁边的一串,连环爆', '连锁条爆满 10 格就能扔罐,点一下扔', '时间到、弹打完没满,它就跑了'],
+  C: { time: 10, ammo: 12, need: 10, nBar: 16, r: 24, chainR: 86, hop: 0.12, throwWin: 3 },
+  init(R) { const C = this.C, bars = []; let tries = 0;
+    while (bars.length < C.nBar && tries++ < 500) { const x = R.rnd(50, 370), y = R.rnd(340, 540); if (bars.every(b => R.dist(b.x, b.y, x, y) > 50)) bars.push({ x, y, vx: R.rnd(-14, 14), alive: true, boom: null }); }
+    this.S = { ph: 'shoot', t: 0, left: C.time, ammo: C.ammo, gauge: 0, bars, fx: [], shots: [], x: 210, y: 220, fired: 0, tj: 0 }; this.S.y = 272; },
+  down(x, y, R) { const S = this.S, C = this.C;
+    if (S.ph === 'throw') { if (R.throwJar(S.x, S.y)) { S.ph = 'gone'; R.result([{ x: S.x, y: S.y, ok: true }]); } return; }
+    if (S.ph !== 'shoot' || S.ammo <= 0) return;
+    S.ammo--; S.shots.push({ x, y, l: 0.2 }); let hit = null;
+    for (const b of S.bars) if (b.alive && b.boom == null && R.dist(b.x, b.y, x, y) <= C.r + 8) { hit = b; break; }
+    if (hit) hit.boom = 0.001; else R.say('打空了', '#ffb4a2'); },
+  update(dt, R) { const S = this.S, C = this.C; if (R.phase !== 'play') return;
+    for (const s of S.shots) s.l -= dt; S.shots = S.shots.filter(s => s.l > 0);
+    for (const f of S.fx) f.l -= dt; S.fx = S.fx.filter(f => f.l > 0);
+    if (S.ph === 'throw') { S.tj += dt; if (S.tj >= C.throwWin) { S.ph = 'gone'; R.flee(S.x, S.y, '没来得及扔罐'); } return; }
+    if (S.ph !== 'shoot') return;
+    S.left -= dt;
+    for (const b of S.bars) if (b.alive) { b.x += b.vx * dt; if (b.x < 40 || b.x > 380) b.vx *= -1; }
+    let pending = false;
+    for (const b of S.bars) if (b.alive && b.boom != null) { pending = true; b.boom -= dt;
+      if (b.boom <= 0) { b.alive = false; S.gauge++; S.fx.push({ x: b.x, y: b.y, l: 0.5 }); R.quake = Math.max(R.quake, 0.1);
+        for (const o of S.bars) if (o.alive && o.boom == null && R.dist(o.x, o.y, b.x, b.y) <= C.chainR) o.boom = C.hop;
+        if (S.gauge >= C.need) { R.quake = 0.4; S.ph = 'throw'; S.tj = 0; R.say('连锁满了!点一下扔罐', '#ffe066'); return; } } }
+    if (S.left <= 0 || (S.ammo <= 0 && !pending)) { S.ph = 'gone'; R.flee(S.x, S.y, S.left <= 0 ? '时间到,连锁没满' : '火球打完,连锁没满'); } },
+  draw(g, R) { const S = this.S, C = this.C; if (!S) return;
+    g.fillStyle = '#5a3326'; g.fillRect(0, 300, 420, 260);
+    g.fillStyle = 'rgba(255,120,40,.12)'; for (let i = 0; i < 6; i++) g.fillRect(i * 70, 300, 35, 260);
+    g.fillStyle = '#3a2a2a'; g.fillRect(0, 560, 420, 120); R.blob(210, 610, 20, '#4d96ff');
+    R.blob(S.x, S.y, 26, this.color);
+    for (const b of S.bars) if (b.alive) { const c = b.boom != null; g.fillStyle = c ? '#ffd23f' : '#a8482c'; g.strokeStyle = '#222'; g.lineWidth = 2;
+      g.beginPath(); g.roundRect(b.x - 18, b.y - 22, 36, 44, 8); g.fill(); g.stroke();
+      R.label('火', b.x, b.y, 18, c ? '#c62828' : '#ffd0a0', false); }
+    for (const f of S.fx) { const k = 1 - f.l / 0.5; g.fillStyle = 'rgba(255,' + Math.round(200 - 120 * k) + ',40,' + (0.7 - 0.7 * k) + ')'; g.beginPath(); g.arc(f.x, f.y, 20 + 50 * k, 0, 7); g.fill(); }
+    for (const s of S.shots) { g.strokeStyle = 'rgba(255,230,120,' + (s.l / 0.2) + ')'; g.lineWidth = 3; g.beginPath(); g.arc(s.x, s.y, 10 + (0.2 - s.l) * 80, 0, 7); g.stroke(); }
+    // 顶部状态:剩余时间 / 火球 / 连锁条
+    const tl = Math.max(0, S.left), urgent = tl <= 3 && S.ph === 'shoot';
+    R.label(S.ph === 'shoot' ? tl.toFixed(1) + ' 秒' : '', 90, 175, urgent ? 30 + 4 * Math.abs(Math.sin(S.t * 8 + performance.now() / 120)) : 24, urgent ? '#ff5252' : '#fff');
+    R.label('火球 ' + S.ammo + ' / ' + C.ammo, 330, 175, 20, '#ffe9a8');
+    g.fillStyle = 'rgba(0,0,0,.5)'; g.fillRect(40, 195, 340, 22);
+    for (let i = 0; i < C.need; i++) { g.fillStyle = i < S.gauge ? '#ff9e2c' : 'rgba(255,255,255,.12)'; g.fillRect(43 + i * 33.6, 198, 30, 16); }
+    R.label('连锁 ' + Math.min(S.gauge, C.need) + ' / ' + C.need, 210, 235, 16, '#fff');
+    if (S.ph === 'throw') { R.label('点一下扔罐!', 210, 420, 32, '#ffea00'); g.fillStyle = 'rgba(255,255,255,.7)'; g.fillRect(60, 450, 300 * (1 - S.tj / C.throwWin), 6); } },
+  tip(R) { const S = this.S; return S.ph === 'shoot' ? '点火药桶开火,一炸一串' : S.ph === 'throw' ? '点屏幕扔罐' : ''; },
+};
+</script>
+<script src="jar.js"></script>
+</body></html>

@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="zh"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>钩索带飞</title>
+<style>
+html,body{margin:0;height:100%;background:#1d2a24;font-family:"Microsoft YaHei","PingFang SC",sans-serif}
+body{display:flex;align-items:center;justify-content:center}
+canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*740/420));aspect-ratio:420/740}
+</style></head><body>
+<canvas id="c" width="420" height="740"></canvas>
+<script>
+// 电系 · 钩索带飞。数都是自拟。
+// 流程:飞着的帕萌 -> 点它钩住 -> 被拖着飞,左右拖动让钩子留在电流线上 -> 坚持 hold 秒它累了 -> 点一下扔罐 -> 罐子摇 3 下(jar.js)
+// 心跳:钩住后第 0~3 秒;电流线越晃越快、越来越窄,第 1.5 秒起变窄,第 3 秒它累了才能扔罐(累了只有 4 秒)。
+window.GAME = {
+  sys: '电系', name: '钩索带飞', beat: '钩住后第 0~3 秒被拖飞:线越晃越窄,脱线 0.5 秒就逃,第 3 秒才能扔罐', color: '#ffd23f', bg: '#243a5e',
+  how: ['点飞着的帕萌,钩索钩住它', '被拖着飞时,左右拖动让钩子留在电流线上', '坚持 3 秒它累了,点一下扔罐(自拟)'],
+  C: { flyMax: 7, hold: 3, wide: 46, narrow: 30, offMax: 0.5, tiredMax: 4, hookR: 60 },
+  init(R) { this.S = { ph: 'fly', t: 0, x: 40, y: 230, vx: 110, hx: 210, ht: 0, off: 0, tt: 0, lx: 210, down: false }; },
+  down(x, y, R) { const S = this.S, C = this.C; S.down = true; S.hx = x;
+    if (S.ph === 'fly') { if (R.dist(x, y, S.x, S.y) <= C.hookR) { S.ph = 'drag'; S.ht = 0; S.off = 0; R.say('钩住了!左右拖,留在电流线上', '#ffe9a8'); } else R.say('没钩到,点它身上', '#ff8a80'); }
+    else if (S.ph === 'tired') { if (R.throwJar(S.x, S.y)) { S.ph = 'gone'; R.result([{ x: S.x, y: S.y, ok: true }]); } } },
+  move(x, y, R, down) { if (this.S && down) this.S.hx = x; },
+  up() { if (this.S) this.S.down = false; },
+  update(dt, R) { const S = this.S, C = this.C; S.t += dt; if (R.phase !== 'play') return;
+    if (S.ph === 'fly') { S.x += S.vx * dt; if (S.x < 40 || S.x > 380) S.vx *= -1; S.y = 230 + Math.sin(S.t * 2.2) * 50;
+      if (S.t > C.flyMax) { S.ph = 'gone'; R.flee(S.x, S.y, '没钩住,它飞走了', this.color); } return; }
+    if (S.ph === 'drag') { S.ht += dt; const k = S.ht / C.hold;
+      S.lx = 210 + Math.sin(S.ht * (2 + 2.5 * k)) * 120 * (0.6 + 0.4 * k); S.x = S.lx; S.y = 230 + Math.sin(S.ht * 5) * 25;
+      S.w = S.ht < 1.5 ? C.wide : C.narrow; S.inL = Math.abs(S.hx - S.lx) <= S.w;
+      if (S.inL) S.off = Math.max(0, S.off - dt * 0.5); else S.off += dt;
+      if (S.off > C.offMax) { S.ph = 'gone'; R.flee(S.x, S.y, '钩子脱线了', this.color); }
+      else if (S.ht >= C.hold) { S.ph = 'tired'; S.tt = 0; R.say('它累了!现在扔罐', '#ffe066'); } return; }
+    if (S.ph === 'tired') { S.tt += dt; S.y = Math.min(420, S.y + 60 * dt); if (S.tt > C.tiredMax) { S.ph = 'gone'; R.flee(S.x, S.y, '它缓过来飞走了', this.color); } } },
+  draw(g, R) { const S = this.S; if (!S) return; const C = this.C;
+    g.fillStyle = '#35516e'; g.fillRect(0, 560, 420, 120); R.blob(210, 600, 20, '#4d96ff');
+    if (S.ph === 'drag') {
+      const w = S.w; g.fillStyle = 'rgba(255,225,80,.25)'; g.fillRect(S.lx - w, 90, w * 2, 520);
+      g.strokeStyle = '#ffe066'; g.lineWidth = 3; g.beginPath(); for (let y = 90; y < 610; y += 10) { const xx = S.lx + Math.sin(y * 0.3 + S.t * 30) * 4; y === 90 ? g.moveTo(xx, y) : g.lineTo(xx, y); } g.stroke();
+      g.fillStyle = S.inL ? '#7ee081' : '#ff5252'; g.beginPath(); g.arc(S.hx, 590, 10, 0, 7); g.fill();
+      g.strokeStyle = '#f1e3c0'; g.lineWidth = 2; g.beginPath(); g.moveTo(S.hx, 580); g.lineTo(S.x, S.y); g.stroke();
+      g.fillStyle = 'rgba(0,0,0,.4)'; g.fillRect(50, 150, 320, 10); g.fillStyle = '#ffd23f'; g.fillRect(50, 150, 320 * R.clamp(S.ht / C.hold, 0, 1), 10);
+      g.fillStyle = 'rgba(255,82,82,.9)'; g.fillRect(50, 164, 320 * R.clamp(1 - S.off / C.offMax, 0, 1), 4);
+    }
+    if (S.ph === 'fly' || S.ph === 'drag' || S.ph === 'tired') {
+      const sh = S.ph === 'drag' ? Math.sin(S.t * 40) * 3 : 0; if (S.ph === 'tired') { R.label('累了', S.x, S.y - 36, 18, '#ffe066'); }
+      R.blob(S.x + sh, S.y, 22, S.ph === 'drag' && !S.inL ? '#ff7b54' : this.color, true, S.ph === 'tired' ? 0.7 : 1);
+    } },
+  tip(R) { const S = this.S; return S.ph === 'fly' ? '点它钩住(不扔罐)' : S.ph === 'drag' ? '左右拖,让钩子(圆点)留在黄线内' : S.ph === 'tired' ? '它累了,点一下扔罐!' : ''; },
+};
+</script>
+<script src="jar.js"></script>
+</body></html>

@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="zh"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>预判拦截</title>
+<style>
+html,body{margin:0;height:100%;background:#1d2a24;font-family:"Microsoft YaHei","PingFang SC",sans-serif}
+body{display:flex;align-items:center;justify-content:center}
+canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*740/420));aspect-ratio:420/740}
+</style></head><body>
+<canvas id="c" width="420" height="740"></canvas>
+<script>
+// 火系 · 预判拦截。数都是自拟。
+// 帕萌在 5x7 格子里一步一步跑,头上箭头是它下一步去哪;点空格落火墙(同时最多 4 面,每面 6 秒)堵它的路。
+// 心跳:第 6 秒第二只冒出来,两只同时逃,只能堵一只;第 6 秒前罐子扔不了(先练堵),第 13 秒两只都逃出火墙。
+window.GAME = {
+  sys: '火系', name: '预判拦截', beat: '第 6 秒第二只冒出,两只同时逃,只能堵死一只;第 13 秒都跑掉', color: '#ff7b54', bg: '#5a2a22',
+  how: ['帕萌一格一格跑,箭头是它下一步', '点空格落火墙堵路(同时 4 面)', '把一只堵进死角再点它扔罐;第 6 秒起两只,只能留一只'],
+  C: { cols: 5, rows: 7, cw: 70, ch: 66, x0: 35, y0: 146, step: 0.8, maxWall: 4, wallLife: 6, stage2: 6, end: 13 },
+  cell(x, y) { const C = this.C; return [Math.floor((x - C.x0) / C.cw), Math.floor((y - C.y0) / C.ch)]; },
+  pos(c, r) { const C = this.C; return [C.x0 + (c + 0.5) * C.cw, C.y0 + (r + 0.5) * C.ch]; },
+  walled(c, r) { return this.S.walls.some(w => w.c === c && w.r === r); },
+  free(p, c, r) { const C = this.C; if (c < 0 || r < 0 || c >= C.cols || r >= C.rows || this.walled(c, r)) return false; return !this.S.ps.some(q => q !== p && q.c === c && q.r === r); },
+  nexts(p) { return [[1, 0], [-1, 0], [0, 1], [0, -1]].map(d => [p.c + d[0], p.r + d[1]]).filter(n => this.free(p, n[0], n[1])); },
+  pick(p) { const o = this.nexts(p); if (!o.length) return null; const nb = o.filter(n => !(n[0] === p.pc && n[1] === p.pr)); const l = nb.length ? nb : o; return l[Math.floor(Math.random() * l.length)]; },
+  mk(c, r) { const p = { c, r, pc: -1, pr: -1, tm: 0 }; p.nx = null; p.px = this.pos(c, r)[0]; p.py = this.pos(c, r)[1]; return p; },
+  init(R) { this.S = { t: 0, walls: [], ps: [this.mk(2, 3)], b: false, done: false, ok: [] }; this.S.ps[0].nx = this.pick(this.S.ps[0]); },
+  down(x, y, R) { const S = this.S, C = this.C; if (S.done) return;
+    for (const p of S.ps) if (p.stuck && S.t >= C.stage2 && R.dist(x, y, p.px, p.py) < 50) {
+      if (!R.throwJar(p.px, p.py)) return; S.done = true;
+      const items = [{ x: p.px, y: p.py, ok: true, color: this.color }];
+      for (const q of S.ps) if (q !== p) items.push({ x: q.px, y: q.py, ok: false, jar: false, why: '另一只没堵住,跑了', color: this.color });
+      R.result(items); return; }
+    const [c, r] = this.cell(x, y); if (c < 0 || r < 0 || c >= C.cols || r >= C.rows) return;
+    if (this.walled(c, r) || S.ps.some(p => p.c === c && p.r === r)) return;
+    S.walls.push({ c, r, t: 0 }); if (S.walls.length > C.maxWall) S.walls.shift(); },
+  update(dt, R) { const S = this.S, C = this.C; S.t += dt; if (R.phase !== 'play' || S.done) return;
+    for (const w of S.walls) w.t += dt; S.walls = S.walls.filter(w => w.t < C.wallLife);
+    if (!S.b && S.t >= C.stage2) { S.b = true; const b = this.mk(Math.random() < 0.5 ? 0 : 4, 6); S.ps.push(b); b.nx = this.pick(b); R.say('第二只冒出来了!只能堵一只', '#ffe9a8'); }
+    for (const p of S.ps) {
+      p.tm += dt; const tx = this.pos(p.c, p.r);
+      if (p.nx && !this.free(p, p.nx[0], p.nx[1])) p.nx = this.pick(p);     // 路被堵了,改道
+      p.stuck = !this.nexts(p).length;
+      if (p.tm >= C.step) { p.tm = 0; if (p.nx) { p.pc = p.c; p.pr = p.r; p.c = p.nx[0]; p.r = p.nx[1]; } p.nx = this.pick(p); }
+      const to = this.pos(p.c, p.r); p.px += (to[0] - p.px) * Math.min(1, dt * 12); p.py += (to[1] - p.py) * Math.min(1, dt * 12);
+    }
+    if (S.t >= C.end) { S.done = true; R.result(S.ps.map(p => ({ x: p.px, y: p.py, ok: false, jar: false, why: '没堵死,跑出火墙了', color: this.color }))); } },
+  draw(g, R) { const S = this.S; if (!S) return; const C = this.C;
+    for (let c = 0; c < C.cols; c++) for (let r = 0; r < C.rows; r++) { g.fillStyle = (c + r) % 2 ? 'rgba(255,255,255,.05)' : 'rgba(0,0,0,.08)'; g.fillRect(C.x0 + c * C.cw, C.y0 + r * C.ch, C.cw - 2, C.ch - 2); }
+    for (const w of S.walls) { const [x, y] = this.pos(w.c, w.r), k = 1 - w.t / C.wallLife; g.globalAlpha = 0.5 + 0.5 * k;
+      g.fillStyle = '#ff5a1f'; g.beginPath(); g.moveTo(x - 26, y + 24); g.quadraticCurveTo(x - 30, y - 6, x - 6, y - 26 - Math.sin(S.t * 14 + w.c) * 4); g.quadraticCurveTo(x, y - 6, x + 8, y - 20); g.quadraticCurveTo(x + 30, y - 4, x + 26, y + 24); g.fill();
+      g.fillStyle = '#ffd23f'; g.beginPath(); g.ellipse(x, y + 12, 12, 14, 0, 0, 7); g.fill(); g.globalAlpha = 1; }
+    for (const p of S.ps) {
+      if (p.nx && !S.done) { const [nx, ny] = this.pos(p.nx[0], p.nx[1]); g.strokeStyle = 'rgba(255,255,255,.8)'; g.lineWidth = 3; g.setLineDash([6, 6]); g.beginPath(); g.moveTo(p.px, p.py); g.lineTo(nx, ny); g.stroke(); g.setLineDash([]);
+        g.fillStyle = '#fff'; g.beginPath(); g.arc(nx, ny, 6, 0, 7); g.fill(); }
+      if (!S.done) { R.blob(p.px, p.py, 20, p.stuck ? '#ffb4a2' : this.color); if (p.stuck) R.label(S.t >= C.stage2 ? '堵死了 点它!' : '堵死了(第 6 秒起能扔)', p.px, p.py - 34, 13, '#ffe066'); }
+    }
+    const left = Math.max(0, C.end - S.t); g.fillStyle = 'rgba(0,0,0,.4)'; g.fillRect(50, 135, 320, 7); g.fillStyle = S.t >= C.stage2 ? '#ff8a80' : '#ffd23f'; g.fillRect(50, 135, 320 * left / C.end, 7);
+    g.fillStyle = '#fff'; g.fillRect(50 + 320 * (1 - C.stage2 / C.end) - 1, 132, 2, 13); },
+  tip(R) { const S = this.S; return S.t < this.C.stage2 ? '点空格落火墙堵路(预热,先练堵)' : '堵死一只,点它扔罐;另一只会跑'; },
+};
+</script>
+<script src="jar.js"></script>
+</body></html>

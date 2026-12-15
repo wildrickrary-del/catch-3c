@@ -10,17 +10,18 @@ canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*7
 <canvas id="c" width="420" height="740"></canvas>
 <script>
 // 水系 · 按住稳针收兽(借自 37 个里的 nx15 按住稳针收兽)。数都是自拟。
+// 12-15 用户"3C要遵循心跳""提速":按 数据/结果/心跳核查.md 调节奏、反馈、难度参数,不加规则。
 window.GAME = {
   sys: '水系', name: '按住稳针收兽', beat: '针一抖就脱钩,手心冒汗', color: '#5fa8e8', bg: '#2f6f8f',
   how: ['点水面扔罐子,罐子套住它', '按住白针往右,松开往左落', '让白针待在黄区里,进度满了罐子落到它身上'],
-  C: { zoneW: 0.3, zoneSpeed: 0.24, lift: 1.8, fall: 1.2, maxV: 0.5, startP: 0.45, fill: 0.55, drain: 0.25, maxTug: 6 },
+  C: { zoneW: 0.3, zoneSpeed: 0.45, lift: 1.8, fall: 1.2, maxV: 0.7, startP: 0.30, fill: 0.30, drain: 0.35, maxTug: 5 },
   init(R) { this.S = { ph: 'swim', x: 210, y: 280, vx: 70, t: 0, hold: false, ptr: 0.15, v: 0, prog: 0, tug: 0, z: 0.5, zt: 0.5, ztT: 0 }; },
   down(x, y, R) { const S = this.S; S.hold = true;
     if (S.ph === 'swim' && R.throwJar(S.x, S.y)) { S.ph = 'tug'; S.prog = this.C.startP; S.tug = 0; S.ptr = 0.15; S.v = 0; R.say('套住了!按住稳针', '#ffe9a8'); } },
   up() { this.S.hold = false; },
   update(dt, R) { const S = this.S, C = this.C; S.t += dt; if (R.phase !== 'play') return;
     if (S.ph === 'swim') { S.x += S.vx * dt; if (S.x < 60 || S.x > 360) S.vx *= -1; S.y = 280 + Math.sin(S.t * 1.7) * 30; return; }
-    S.ztT -= dt; if (S.ztT <= 0) { S.zt = C.zoneW / 2 + Math.random() * (1 - C.zoneW); S.ztT = 0.6 + Math.random() * 1.2; }
+    S.ztT -= dt; if (S.ztT <= 0) { S.zt = C.zoneW / 2 + Math.random() * (1 - C.zoneW); S.ztT = 0.4 + Math.random() * 0.6; }
     const d = S.zt - S.z, st = C.zoneSpeed * dt; S.z += Math.abs(d) <= st ? d : Math.sign(d) * st;
     S.v = R.clamp(S.v + (S.hold ? C.lift : -C.fall) * dt, -C.maxV, C.maxV); S.ptr += S.v * dt;
     if (S.ptr <= 0) { S.ptr = 0; S.v = Math.max(0, S.v); } if (S.ptr >= 1) { S.ptr = 1; S.v = Math.min(0, S.v); }

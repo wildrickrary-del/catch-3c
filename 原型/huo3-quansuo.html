@@ -10,24 +10,27 @@ canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*7
 <canvas id="c" width="420" height="740"></canvas>
 <script>
 // 火系 · 等圈缩再抓(借自 nx25 等圈缩再抓)。数都是自拟。
+// 12-15 用户"3C要遵循心跳""提速":按 数据/结果/心跳核查.md 调节奏、反馈、难度参数,不加规则。
 window.GAME = {
   sys: '火系', name: '等圈缩再抓', beat: '一急就点错', color: '#f07a4a', bg: '#5f8f5a',
   how: ['它身上套着一个一缩一缩的火圈', '圈缩到贴着它(变绿)时点它扔罐子', '点早点晚它都跑'],
-  C: { r0: 95, r1: 8, cyc: 1.25, gMin: 18, gMax: 32, speed: 60 },
-  init(R) { this.S = { ph: 'play', t: 0, x: 210, y: 340, a: Math.random() * 6.28, c: 0 }; },
-  r() { const C = this.C; return C.r0 - (C.r0 - C.r1) * (this.S.c / C.cyc); },
+  C: { r0: 95, r1: 8, cyc: 0.95, gMin: 16, gMax: 28, speed: 95 },
+  init(R) { this.S = { ph: 'play', t: 0, x: 210, y: 340, a: Math.random() * 6.28, c: 0, cy: 0.95 }; },
+  r() { const C = this.C; return C.r0 - (C.r0 - C.r1) * (this.S.c / this.S.cy); },
   down(x, y, R) { const S = this.S, C = this.C; if (S.ph !== 'play') return;
     if (R.dist(x, y, S.x, S.y) > 60) return;
     if (!R.throwJar(S.x, S.y)) return; const r = this.r(), ok = r >= C.gMin && r <= C.gMax;
     S.ph = 'gone'; R.result([{ x: S.x, y: S.y, ok, why: r > C.gMax ? '点早了,它跑了' : '点晚了,它跑了' }]); },
   update(dt, R) { const S = this.S, C = this.C; S.t += dt; if (S.ph !== 'play') return;
-    S.c = (S.c + dt) % C.cyc;
+    S.c += dt; { const r = this.r(), gr = r >= C.gMin && r <= C.gMax; if (gr && !S.gr && R.sfx) R.sfx.di(); S.gr = gr; }
+    if (S.c >= S.cy) { S.c -= S.cy; S.cy = C.cyc * R.rnd(0.85, 1.15); }      // 每轮快慢随机 ±15%,不能按固定节拍点
     S.a += (Math.random() - 0.5) * 2 * dt; S.x += Math.cos(S.a) * C.speed * dt; S.y += Math.sin(S.a) * C.speed * dt;
     if (S.x < 60 || S.x > 360) { S.a = Math.PI - S.a; S.x = R.clamp(S.x, 60, 360); } if (S.y < 180 || S.y > 540) { S.a = -S.a; S.y = R.clamp(S.y, 180, 540); } },
   draw(g, R) { const S = this.S; if (!S || S.ph !== 'play') return; const C = this.C, r = this.r(), gr = r >= C.gMin && r <= C.gMax;
     g.strokeStyle = 'rgba(255,255,255,.25)'; g.lineWidth = 1; g.beginPath(); g.arc(S.x, S.y, C.gMax, 0, 7); g.stroke();
     R.blob(S.x, S.y, 22, this.color);
-    g.strokeStyle = gr ? '#7CFC00' : '#ff9f43'; g.lineWidth = 4; g.beginPath(); g.arc(S.x, S.y, Math.max(2, r), 0, 7); g.stroke(); },
+    if (gr) { g.fillStyle = 'rgba(124,252,0,.28)'; g.beginPath(); g.arc(S.x, S.y, 40, 0, 7); g.fill(); }
+    g.strokeStyle = gr ? '#7CFC00' : '#ff9f43'; g.lineWidth = gr ? 6 : 4; g.beginPath(); g.arc(S.x, S.y, Math.max(2, r), 0, 7); g.stroke(); },
   tip(R) { return '圈变绿时点它'; },
 };
 
