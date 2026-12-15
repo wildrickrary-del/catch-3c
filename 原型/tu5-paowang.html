@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="zh"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>追近抛网</title>
+<style>
+html,body{margin:0;height:100%;background:#1d2a24;font-family:"Microsoft YaHei","PingFang SC",sans-serif}
+body{display:flex;align-items:center;justify-content:center}
+canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*740/420));aspect-ratio:420/740}
+</style></head><body>
+<canvas id="c" width="420" height="740"></canvas>
+<script>
+// 土系 · 追近抛网。12-15 用户逐项看实录后选定,照 clips/mini_原神四方之网.mp4 做。数都是自拟。
+// 实录(原神四方之网_核.json):镜头在身后,跑近一只在草地上跑的小动物;没有准星,追近后抬手就朝它抛网;
+//   出手时镜头自动贴近肩后;网飞约半秒落下,金光一圈 + 网格一闪就罩住;抓之前没有进度条。
+// 这里:按住拖着跑;走进它的警觉圈它会愣一下(头上"!")再逃,逃一阵停下喘气;够得着时右下出"抛网"键,不用瞄,
+//   网落在出手那一刻它在的位置,落地时它还在附近才罩住(罩住 = 扔罐子)。没罩住不扣罐,它会再受惊一次;惊满 3 次就跑掉。
+window.GAME = {
+  sys: '土系', name: '追近抛网', beat: '追上去,趁它愣住或停下喘气时一按抛网', color: '#b9875a', bg: '#7f9f55',
+  limit: 12,      // 时限(秒,自拟)= 正常一局(约 5~7 秒)+ 约 5 秒;到点算逃走,见 jar.js
+  flashColor: '#ffd54a',
+  how: ['按住往哪拖,你就往哪跑,追上那只帕萌', '靠太近它会愣一下再逃,逃一阵会停下喘气', '够得着时点右下"抛网",趁它愣住或停下时出手'],
+  C: { run: 220, wander: 40, flee: 150, alertR: 140, react: 0.4, fleeT: [1.2, 1.7], rest: [0.9, 1.3], throwR: 115, fly: 0.5, catchR: 48, spooks: 3, cd: 0.6 },
+  BTN: [290, 560, 120, 70],
+  me: { x: 210, y: 600 },
+  init(R) { this.S = { ph: 'play', t: 0, x: R.rnd(120, 300), y: 220, a: Math.random() * 6.28, mode: 'wander', mt: 1, spook: 0, px: 210, py: 600, fx: null, mov: 0, net: null, cd: 0, gold: null }; },
+  canThrow() { const S = this.S; return S.ph === 'play' && !S.net && S.cd <= 0 && R.dist(S.px, S.py - 20, S.x, S.y) <= this.C.throwR; },
+  down(x, y, R) { const S = this.S, b = this.BTN; if (S.ph !== 'play') return;
+    if (this.canThrow() && x > b[0] && x < b[0] + b[2] && y > b[1] && y < b[1] + b[3]) {      // 抛网:不瞄,朝它此刻的位置
+      S.net = { x0: S.px, y0: S.py - 30, x: S.x, y: S.y, t: 0 }; R.arm = 0.5; R.armTo = [S.x, S.y]; R.sfx.whoosh();
+      R.camTo = { x: (S.px + S.x) / 2, y: (S.py + S.y) / 2, z: 1.18 }; S.fx = null; return; }      // 镜头贴近(实录:自动切到肩后)
+    S.fx = [x, y]; },
+  move(x, y, R, d) { if (d && this.S.fx) this.S.fx = [x, y]; },
+  up() { this.S.fx = null; },
+  spook(R) { const S = this.S, C = this.C; S.spook++; S.mode = 'alert'; S.mt = C.react; R.sfx.pop(); },
+  update(dt, R) { const S = this.S, C = this.C; S.t += dt;
+    if (S.gold) { S.gold.l -= dt; if (S.gold.l <= 0) S.gold = null; }
+    if (S.ph !== 'play') return;
+    S.mov = Math.max(0, S.mov - dt); S.cd = Math.max(0, S.cd - dt);
+    if (S.fx && !S.net) { const d = R.dist(S.px, S.py, S.fx[0], S.fx[1]); if (d > 3) { const st = Math.min(d, C.run * dt); S.px += (S.fx[0] - S.px) / d * st; S.py += (S.fx[1] - S.py) / d * st; S.mov = 0.1;
+      S.px = R.clamp(S.px, 30, 390); S.py = R.clamp(S.py, 170, 630); S.stp = (S.stp || 0) - dt; if (S.stp <= 0) { S.stp = 0.25; R.sfx.step(); } } }
+    const dMe = R.dist(S.px, S.py, S.x, S.y);
+    S.mt -= dt;
+    if (S.mode === 'wander') { S.a += R.rnd(-2, 2) * dt; S.x += Math.cos(S.a) * C.wander * dt; S.y += Math.sin(S.a) * C.wander * dt;
+      if (dMe < C.alertR) this.spook(R); }
+    else if (S.mode === 'alert') { if (S.mt <= 0) { if (S.spook > C.spooks) { S.mode = 'gone'; S.a = Math.atan2(S.y - S.py, S.x - S.px); R.say('它吓跑了', '#ffd0c8'); }
+        else { S.mode = 'flee'; S.mt = R.rnd(C.fleeT[0], C.fleeT[1]); S.a = Math.atan2(S.y - S.py, S.x - S.px) + R.rnd(-0.6, 0.6); } } }
+    else if (S.mode === 'flee') { S.x += Math.cos(S.a) * C.flee * dt; S.y += Math.sin(S.a) * C.flee * dt; if (Math.random() < dt * 1.5) S.a += R.rnd(-0.8, 0.8);
+      if (S.mt <= 0) { S.mode = 'rest'; S.mt = R.rnd(C.rest[0], C.rest[1]); } }
+    else if (S.mode === 'rest') { if (S.mt <= 0) { S.mode = 'wander'; } else if (dMe < C.alertR * 0.6 && S.mt < 0.5) this.spook(R); }
+    else if (S.mode === 'gone') { S.x += Math.cos(S.a) * C.flee * 1.6 * dt; S.y += Math.sin(S.a) * C.flee * 1.6 * dt;
+      if (S.x < -30 || S.x > 450 || S.y < 120 || S.y > 680) { S.ph = 'gone'; R.flee(R.clamp(S.x, 30, 390), R.clamp(S.y, 160, 620), '惊了太多次,跑掉了'); return; } }
+    if (S.mode !== 'gone') { if (S.x < 40 || S.x > 380) { S.a = Math.PI - S.a; S.x = R.clamp(S.x, 40, 380); } if (S.y < 180 || S.y > 600) { S.a = -S.a; S.y = R.clamp(S.y, 180, 600); } }
+    if (S.net) { S.net.t += dt;
+      if (S.net.t >= C.fly) { const n = S.net; S.net = null; S.gold = { x: n.x, y: n.y, l: 0.45 }; R.sfx.net();
+        if (R.dist(n.x, n.y, S.x, S.y) <= C.catchR && S.mode !== 'gone') { if (!R.throwJar(S.x, S.y)) { R.camReset(); return; } S.ph = 'gone'; R.bump(S.x, S.y, 1.15); R.result([{ x: S.x, y: S.y, ok: true }]); }
+        else { R.camReset(); S.cd = C.cd; R.say('没罩住', '#ffd0c8'); if (S.mode !== 'alert' && S.mode !== 'gone') this.spook(R); } } } },
+  draw(g, R) { const S = this.S; if (!S) return;
+    g.fillStyle = 'rgba(255,230,90,.5)'; for (let i = 0; i < 18; i++) { g.beginPath(); g.arc((i * 97) % 400 + 10, 160 + (i * 53) % 470, 3, 0, 7); g.fill(); }      // 草地小花
+    if (S.ph === 'play') {
+      if (S.mode === 'rest') R.label('呼…呼…', S.x, S.y - 36, 12, '#fff');
+      R.blob(S.x, S.y, 18, this.color);
+      if (S.mode === 'alert') R.label('!', S.x, S.y - 38, 26, '#ffe066');
+      for (let i = 0; i < this.C.spooks; i++) { g.fillStyle = i < this.C.spooks - S.spook + 1 ? '#fff' : 'rgba(255,255,255,.2)'; g.beginPath(); g.arc(S.x - 12 + i * 12, S.y + 24, 3, 0, 7); g.fill(); }
+      if (this.canThrow()) { g.strokeStyle = 'rgba(255,224,102,.5)'; g.setLineDash([5, 6]); g.lineWidth = 2; g.beginPath(); g.arc(S.px, S.py - 20, this.C.throwR, 0, 7); g.stroke(); g.setLineDash([]); } }
+    R.person(S.px, S.py, { walk: S.mov > 0, aim: S.net ? [S.net.x, S.net.y] : null });
+    if (S.net) { const n = S.net, k = n.t / this.C.fly, x = n.x0 + (n.x - n.x0) * k, y = n.y0 + (n.y - n.y0) * k - Math.sin(k * Math.PI) * 60, r = 10 + 38 * k;
+      g.strokeStyle = 'rgba(255,255,255,.9)'; g.lineWidth = 2; g.beginPath(); g.arc(x, y, r, 0, 7); g.moveTo(x - r, y); g.lineTo(x + r, y); g.moveTo(x, y - r); g.lineTo(x, y + r); g.stroke(); }
+    if (S.gold) { const o = S.gold, k = 1 - o.l / 0.45, r = this.C.catchR * (0.6 + 0.6 * k);      // 金光一圈 + 网格一闪(实录 40.1/40.3 秒)
+      g.globalAlpha = o.l / 0.45; g.strokeStyle = '#ffd54a'; g.lineWidth = 4; g.beginPath(); g.arc(o.x, o.y, r, 0, 7); g.stroke(); g.lineWidth = 1.5;
+      for (let i = -2; i <= 2; i++) { g.beginPath(); g.moveTo(o.x + i * r / 3, o.y - r); g.lineTo(o.x + i * r / 3, o.y + r); g.moveTo(o.x - r, o.y + i * r / 3); g.lineTo(o.x + r, o.y + i * r / 3); g.stroke(); } g.globalAlpha = 1; }
+    if (this.canThrow()) { const b = this.BTN, p = 1 + 0.05 * Math.sin(S.t * 18);
+      g.fillStyle = '#ffb703'; g.beginPath(); g.roundRect(b[0] - (p - 1) * 50, b[1] - (p - 1) * 30, b[2] * p, b[3] * p, 20); g.fill(); R.label('抛网', b[0] + b[2] / 2, b[1] + b[3] / 2, 28, '#222', false); } },
+  tip(R) { const S = this.S; if (S.ph !== 'play') return ''; if (S.net) return '网飞出去了…';
+    if (this.canThrow()) return S.mode === 'alert' ? '它愣住了!现在抛' : S.mode === 'rest' ? '它停下喘气,抛!' : S.mode === 'flee' ? '它在跑,现在抛容易落空' : '够得着了,点"抛网"';
+    return S.mode === 'rest' ? '它停下了,悄悄靠近' : '按住拖着跑,追上它'; },
+};
+</script>
+<script src="jar.js"></script>
+</body></html>

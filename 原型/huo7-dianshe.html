@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="zh"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>点射抓飞兽</title>
+<style>
+html,body{margin:0;height:100%;background:#1d2a24;font-family:"Microsoft YaHei","PingFang SC",sans-serif}
+body{display:flex;align-items:center;justify-content:center}
+canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*740/420));aspect-ratio:420/740}
+</style></head><body>
+<canvas id="c" width="420" height="740"></canvas>
+<script>
+// 火系 · 点射抓飞兽。12-15 用户逐项看实录后选定,照 clips/mini_点射抓飞兽.mp4 做(旧小样 proto/nx16.html 只作参考)。
+// 实录:背后视角,角色举枪对准吊在空中的标靶,一枪打爆,准星接着转向下一个再打(打的是吊着的固定标靶,不是乱飞的兽)。
+// 这里:空中吊着 3 个灯笼,它躲在其中一个里(那个会时不时晃一下)。按住拖动准星,松手开一枪;
+//       打爆空灯笼没事,打爆它那个 = 它掉出来,扔一个罐子。数都是自拟。
+window.GAME = {
+  sys: '火系', name: '点射抓飞兽', beat: '看哪个灯笼在晃,准星压上去一枪', color: '#f07a4a', bg: '#26324a',
+  limit: 11,      // 时限(秒,自拟)= 正常一局(约 4~6 秒)+ 约 5 秒;到点算逃走,见 jar.js
+  flashColor: '#ffd54a', me: { x: 110, y: 640 },
+  how: ['空中吊着 3 个灯笼,它躲在其中一个里', '哪个在晃它就在哪;按住拖动准星', '松手开枪,打爆它那个就扔罐子'],
+  C: { off: 70, hitR: 26, wobble: [1.0, 1.8], wob: 0.5, rope: [130, 170, 140] },
+  init(R) { const C = this.C, xs = [90, 210, 330].sort(() => Math.random() - 0.5);
+    this.S = { ph: 'play', t: 0, aim: null, shots: [], pops: [], wt: R.rnd(0.6, 1.0), w: 0,
+      L: xs.map((x, i) => ({ ax: x, ay: 80, len: C.rope[i] + R.rnd(0, 60), ph: Math.random() * 6, x, y: 0, live: true, pet: i === 0 })) }; },
+  pos(l, S) { const a = Math.sin(S.t * 1.6 + l.ph) * 0.18 + (l.pet && S.w > 0 ? Math.sin(S.t * 30) * 0.12 : 0); l.x = l.ax + Math.sin(a) * l.len; l.y = l.ay + Math.cos(a) * l.len; },
+  down(x, y, R) { const S = this.S; if (S.ph !== 'play') return; S.aim = [x, y - this.C.off]; },
+  move(x, y, R, d) { if (d && this.S.aim) this.S.aim = [x, y - this.C.off]; },
+  up(x, y, R) { const S = this.S, C = this.C; if (S.ph !== 'play' || !S.aim) return; const [ax, ay] = S.aim; S.aim = null;
+    R.sfx.pop(); R.arm = 0.3; R.armTo = [ax, ay]; S.shots.push({ x: ax, y: ay, l: 0.15 });
+    for (const l of S.L) if (l.live && R.dist(ax, ay, l.x, l.y) <= C.hitR) { l.live = false; S.pops.push({ x: l.x, y: l.y, l: 0.5 }); R.sfx.hit(); R.quake = 0.04;
+      if (l.pet) { if (!R.throwJar(l.x, l.y + 10)) return; S.ph = 'gone'; R.bump(l.x, l.y, 1.12); R.result([{ x: l.x, y: l.y + 10, ok: true }]); }
+      else R.say('空的,转向下一个', '#ffd0c8');
+      return; }
+    R.say('没打中', '#ffd0c8'); },
+  update(dt, R) { const S = this.S, C = this.C; S.t += dt;
+    for (const a of [S.shots, S.pops]) for (const p of a) p.l -= dt; S.shots = S.shots.filter(p => p.l > 0); S.pops = S.pops.filter(p => p.l > 0);
+    if (S.w > 0) S.w -= dt; else { S.wt -= dt; if (S.wt <= 0) { S.w = C.wob; S.wt = R.rnd(C.wobble[0], C.wobble[1]); } }
+    for (const l of S.L) this.pos(l, S); },
+  draw(g, R) { const S = this.S, C = this.C; if (!S) return;
+    g.fillStyle = '#1b2333'; g.fillRect(0, 500, 420, 240); g.fillStyle = '#34405a'; g.fillRect(0, 60, 420, 24);      // 地面 + 顶上横梁
+    for (const l of S.L) { if (!l.live) continue; g.strokeStyle = '#999'; g.lineWidth = 2; g.beginPath(); g.moveTo(l.ax, l.ay); g.lineTo(l.x, l.y - 22); g.stroke();
+      g.fillStyle = '#c0392b'; g.beginPath(); g.ellipse(l.x, l.y, 20, 24, 0, 0, 7); g.fill(); g.fillStyle = '#f5c04a'; g.fillRect(l.x - 12, l.y - 26, 24, 6); g.fillRect(l.x - 12, l.y + 20, 24, 6);
+      g.fillStyle = 'rgba(255,220,120,.5)'; g.beginPath(); g.ellipse(l.x, l.y, 10, 14, 0, 0, 7); g.fill(); }
+    for (const p of S.pops) { g.fillStyle = 'rgba(255,200,90,' + p.l * 2 + ')'; for (let k = 0; k < 8; k++) { const a = k * 0.785, r = (0.5 - p.l) * 90; g.beginPath(); g.arc(p.x + Math.cos(a) * r, p.y + Math.sin(a) * r, 4, 0, 7); g.fill(); } }
+    if (S.ph !== 'play') { const l = S.L.find(l => l.pet); R.blob(l.x, l.y + 10, 16, this.color); }
+    R.person(R.me.x, R.me.y, { aim: S.aim || undefined });
+    for (const s of S.shots) { g.strokeStyle = 'rgba(255,240,180,' + s.l * 6 + ')'; g.lineWidth = 3; g.beginPath(); g.moveTo(R.me.x, R.me.y - 26); g.lineTo(s.x, s.y); g.stroke(); }
+    if (S.aim) { const [x, y] = S.aim, on = S.L.some(l => l.live && R.dist(x, y, l.x, l.y) <= C.hitR);
+      g.strokeStyle = on ? '#ff5252' : '#fff'; g.lineWidth = 2; g.beginPath(); g.arc(x, y, 16, 0, 7); g.moveTo(x - 24, y); g.lineTo(x - 8, y); g.moveTo(x + 8, y); g.lineTo(x + 24, y); g.moveTo(x, y - 24); g.lineTo(x, y - 8); g.moveTo(x, y + 8); g.lineTo(x, y + 24); g.stroke(); } },
+  tip(R) { const S = this.S; if (S.ph !== 'play') return ''; return S.aim ? '准星压上灯笼,松手开枪' : '盯住哪个在晃,按住拖准星'; },
+};
+</script>
+<script src="jar.js"></script>
+</body></html>

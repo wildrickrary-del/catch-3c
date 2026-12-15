@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="zh"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>飞散点抓</title>
+<style>
+html,body{margin:0;height:100%;background:#1d2a24;font-family:"Microsoft YaHei","PingFang SC",sans-serif}
+body{display:flex;align-items:center;justify-content:center}
+canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*740/420));aspect-ratio:420/740}
+</style></head><body>
+<canvas id="c" width="420" height="740"></canvas>
+<script>
+// 火系 · 飞散点抓(新版)。12-15 用户逐项看实录后选定,照 clips/mini_飞散点抓.mp4 做(旧小样 proto/nx10.html、原型/huo2-feisan.html 只作参考,不改它们)。
+// 实录:背后视角,角色在草地上举弓朝小树上方瞄准,一箭射中炸出一团金光;没射中的话那团光往别处飞走。
+// 这里:它是一团火光,停在某棵树顶,隔一会儿飞到另一棵。按住拉弓(拉满约 0.5 秒)、拖动瞄准,松手放箭;
+//       箭要飞一会儿才到,到时还在圈里 = 扔一个罐子;射偏落在它旁边会惊飞到别的树。数都是自拟。
+window.GAME = {
+  sys: '火系', name: '飞散点抓', beat: '拉满弓等它停稳,箭到时它还在才算', color: '#f07a4a', bg: '#5f9a4a',
+  limit: 11,      // 时限(秒,自拟)= 正常一局(约 4~6 秒)+ 约 5 秒;到点算逃走,见 jar.js
+  flashColor: '#ffd54a', me: { x: 210, y: 630 },
+  how: ['一团火光停在树顶,隔一会儿换一棵', '按住拉弓、拖动瞄准,拉满再松手', '箭到时它还在,就扔罐子;射偏会惊飞'],
+  C: { off: 60, full: 0.5, arrow: 650, hitR: 30, scare: 100, stay: [1.8, 3.0], fly: 0.6 },
+  TREES: [[80, 300], [210, 230], [340, 310], [140, 420], [300, 440]],
+  init(R) { const C = this.C, i = Math.floor(Math.random() * 5), [x, y] = this.TREES[i];
+    this.S = { ph: 'play', t: 0, aim: null, pull: 0, arr: null, puffs: [], p: { i, x, y: y - 40, mode: 'stay', mt: R.rnd(C.stay[0], C.stay[1]), fx: 0, fy: 0, tx: 0, ty: 0 } }; },
+  hop(R, scared) { const S = this.S, p = S.p; let j; do { j = Math.floor(Math.random() * 5); } while (j === p.i);
+    p.i = j; p.mode = 'fly'; p.mt = this.C.fly; p.fx = p.x; p.fy = p.y; p.tx = this.TREES[j][0]; p.ty = this.TREES[j][1] - 40; R.sfx.flap(); if (scared) R.say('射偏了,它惊飞了', '#ffd0c8'); },
+  down(x, y, R) { const S = this.S; if (S.ph !== 'play' || S.arr) return; S.aim = [x, y - this.C.off]; S.pull = 0; },
+  move(x, y, R, d) { if (d && this.S.aim) this.S.aim = [x, y - this.C.off]; },
+  up(x, y, R) { const S = this.S, C = this.C; if (S.ph !== 'play' || !S.aim) return; let [ax, ay] = S.aim; S.aim = null;
+    const k = Math.min(1, S.pull / C.full); if (k < 1) { const m = R.me; ax = m.x + (ax - m.x) * (0.4 + 0.6 * k); ay = m.y - 30 + (ay - m.y + 30) * (0.4 + 0.6 * k); R.say('没拉满,箭不够远', '#ffd0c8'); }
+    const sx = R.me.x, sy = R.me.y - 30; S.arr = { sx, sy, x: ax, y: ay, t: 0, T: R.dist(sx, sy, ax, ay) / C.arrow };
+    R.sfx.twang(); R.arm = 0.3; R.armTo = [ax, ay]; },
+  update(dt, R) { const S = this.S, C = this.C, p = S.p; S.t += dt;
+    for (const f of S.puffs) f.l -= dt; S.puffs = S.puffs.filter(f => f.l > 0);
+    if (S.ph !== 'play') return;
+    if (S.aim) { const was = S.pull; S.pull += dt; if (was < C.full && S.pull >= C.full) R.sfx.di(); else if (S.pull < C.full) R.sfx.charge(S.pull / C.full * 0.3); }
+    p.mt -= dt;
+    if (p.mode === 'stay') { p.x = this.TREES[p.i][0] + Math.sin(S.t * 3) * 4; p.y = this.TREES[p.i][1] - 40 + Math.sin(S.t * 5) * 3; if (p.mt <= 0) this.hop(R); }
+    else { const k = 1 - Math.max(0, p.mt) / C.fly; p.x = p.fx + (p.tx - p.fx) * k; p.y = p.fy + (p.ty - p.fy) * k - Math.sin(k * Math.PI) * 60;
+      if (p.mt <= 0) { p.mode = 'stay'; p.mt = R.rnd(C.stay[0], C.stay[1]); } }
+    if (S.arr) { const a = S.arr; a.t += dt; if (a.t >= a.T) { S.arr = null; const d = R.dist(a.x, a.y, p.x, p.y);
+      if (d <= C.hitR) { if (!R.throwJar(p.x, p.y)) return; S.ph = 'gone'; R.sfx.hit(); R.bump(p.x, p.y, 1.12); R.result([{ x: p.x, y: p.y, ok: true }]); return; }
+      S.puffs.push({ x: a.x, y: a.y, l: 0.4 }); if (d <= C.scare && p.mode === 'stay') this.hop(R, true); else R.say('没射中', '#ffd0c8'); } } },
+  draw(g, R) { const S = this.S, C = this.C; if (!S) return;
+    for (const [x, y] of this.TREES) { g.fillStyle = '#6b4a2a'; g.fillRect(x - 5, y, 10, 34); g.fillStyle = '#2f6e32'; g.beginPath(); g.arc(x, y - 6, 30, 0, 7); g.arc(x - 18, y + 6, 20, 0, 7); g.arc(x + 18, y + 6, 20, 0, 7); g.fill(); }
+    if (S.ph === 'play') { const p = S.p; g.fillStyle = 'rgba(255,190,80,.35)'; g.beginPath(); g.arc(p.x, p.y, 24 + Math.sin(S.t * 8) * 3, 0, 7); g.fill(); R.blob(p.x, p.y, 13, this.color); }
+    for (const f of S.puffs) { g.fillStyle = 'rgba(255,255,255,' + f.l * 1.5 + ')'; g.beginPath(); g.arc(f.x, f.y, 10 + (0.4 - f.l) * 40, 0, 7); g.fill(); }
+    if (S.arr) { const a = S.arr, k = a.t / a.T, x = a.sx + (a.x - a.sx) * k, y = a.sy + (a.y - a.sy) * k, dx = a.x - a.sx, dy = a.y - a.sy, d = Math.hypot(dx, dy) || 1;
+      g.strokeStyle = '#f3e2b0'; g.lineWidth = 3; g.beginPath(); g.moveTo(x - dx / d * 22, y - dy / d * 22); g.lineTo(x, y); g.stroke(); }
+    R.person(R.me.x, R.me.y, { aim: S.aim || undefined });
+    if (S.aim) { const [x, y] = S.aim, k = Math.min(1, S.pull / C.full), r = 34 - 20 * k;
+      g.strokeStyle = 'rgba(255,255,255,.35)'; g.setLineDash([4, 6]); g.lineWidth = 2; g.beginPath(); g.moveTo(R.me.x, R.me.y - 30); g.lineTo(x, y); g.stroke(); g.setLineDash([]);
+      g.strokeStyle = k >= 1 ? '#ffd54a' : '#fff'; g.lineWidth = 3; g.beginPath(); g.arc(x, y, r, 0, 7); g.stroke(); g.beginPath(); g.arc(x, y, 2, 0, 7); g.stroke(); } },
+  tip(R) { const S = this.S; if (S.ph !== 'play') return ''; if (S.arr) return '箭在飞…'; if (S.aim) return S.pull >= this.C.full ? '拉满了,对准它松手' : '拉弓中…'; return S.p.mode === 'fly' ? '它在换树' : '按住拉弓,拖去瞄它'; },
+};
+</script>
+<script src="jar.js"></script>
+</body></html>

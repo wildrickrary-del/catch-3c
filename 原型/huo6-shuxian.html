@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="zh"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>竖线瞄准撒网</title>
+<style>
+html,body{margin:0;height:100%;background:#1d2a24;font-family:"Microsoft YaHei","PingFang SC",sans-serif}
+body{display:flex;align-items:center;justify-content:center}
+canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*740/420));aspect-ratio:420/740}
+</style></head><body>
+<canvas id="c" width="420" height="740"></canvas>
+<script>
+// 火系 · 竖线瞄准撒网。12-15 用户逐项看实录后选定,照 clips/mini_竖线瞄准撒网.mp4 做(旧小样 proto/nx21.html 只作参考)。
+// 实录:俯看一张台子,台底炮台拉出一条瞄准线;转线对准一群小兽,发射、打中炸开;再转线对准下一群。
+// 这里:按住拖 = 转瞄准线,松手 = 沿线打出一张网,碰到第一只就张开;网里罩住它 = 扔一个罐子。数都是自拟。
+window.GAME = {
+  sys: '火系', name: '竖线瞄准撒网', beat: '转线对准那一群,松手看网罩没罩住', color: '#f07a4a', bg: '#3f6f5a',
+  limit: 10,      // 时限(秒,自拟)= 正常一局(约 4~5 秒)+ 约 5 秒;到点算逃走,见 jar.js
+  flashColor: '#ffd54a', noMe: true,
+  how: ['台底炮台拉出一条瞄准线', '按住拖,转线对准它那一群', '松手打出网,网罩住它就扔罐子'],
+  C: { tx: 210, ty: 600, len: 520, shot: 900, netR: 46, reload: 0.6, sp: 45, box: [40, 130, 380, 520] },
+  init(R) { const C = this.C, cx = R.rnd(90, 330), cy = R.rnd(170, 300);
+    const mk = (pet, dx, dy) => ({ pet, dx, dy, x: cx + dx, y: cy + dy, bob: Math.random() * 6 });
+    this.S = { ph: 'play', t: 0, ang: -Math.PI / 2, aiming: false, shell: null, net: null, cd: 0,
+      g: { x: cx, y: cy, vx: R.rnd(-1, 1) * C.sp, vy: R.rnd(-1, 1) * C.sp * 0.6, m: [mk(true, 0, 0), mk(false, -26, 10), mk(false, 24, 12), mk(false, 2, -24)] },      // 一群:它 + 3 只小火苗
+      d: (() => { const x = 420 - cx, y = cy + 120; return { x, y, vx: R.rnd(-1, 1) * C.sp, vy: R.rnd(-1, 1) * C.sp * 0.6, m: [mk(false, 0, 0), mk(false, -24, 8), mk(false, 22, 10)] }; })() };      // 另一群全是小火苗(打它白打)
+  },
+  setAng(x, y) { const C = this.C; let a = Math.atan2(y - C.ty, x - C.tx); if (a > 0) a = x < C.tx ? -Math.PI + 0.25 : -0.25; this.S.ang = Math.max(-Math.PI + 0.25, Math.min(-0.25, a)); },
+  down(x, y, R) { const S = this.S; if (S.ph !== 'play') return; S.aiming = true; this.setAng(x, y); },
+  move(x, y, R, d) { if (d && this.S.aiming) this.setAng(x, y); },
+  up(x, y, R) { const S = this.S, C = this.C; if (S.ph !== 'play' || !S.aiming) return; S.aiming = false;
+    if (S.shell || S.cd > 0) { R.say('网还没装好', '#ffd0c8'); return; }
+    S.shell = { x: C.tx, y: C.ty - 20, d: 0 }; R.sfx.twang(); },
+  burst(x, y, R) { const S = this.S, C = this.C; S.net = { x, y, l: 0.6 }; S.shell = null; S.cd = C.reload; R.sfx.net(); R.quake = 0.05;
+    const p = S.g.m[0];
+    if (R.dist(x, y, p.x, p.y) <= C.netR) { if (!R.throwJar(p.x, p.y)) return; S.ph = 'gone'; R.bump(p.x, p.y, 1.12); R.result([{ x: p.x, y: p.y, ok: true }]); return; }
+    R.say('没罩住它,再转线', '#ffd0c8'); },
+  update(dt, R) { const S = this.S, C = this.C, b = C.box; S.t += dt;
+    if (S.net) { S.net.l -= dt; if (S.net.l <= 0) S.net = null; }
+    for (const grp of [S.g, S.d]) { grp.x += grp.vx * dt; grp.y += grp.vy * dt;
+      if (grp.x < b[0] + 30 || grp.x > b[2] - 30) { grp.vx = -grp.vx; grp.x = R.clamp(grp.x, b[0] + 30, b[2] - 30); }
+      if (grp.y < b[1] + 30 || grp.y > b[3] - 40) { grp.vy = -grp.vy; grp.y = R.clamp(grp.y, b[1] + 30, b[3] - 40); }
+      if (Math.random() < dt * 0.6) { grp.vx = R.rnd(-1, 1) * C.sp; grp.vy = R.rnd(-1, 1) * C.sp * 0.6; }
+      for (const m of grp.m) { m.x = grp.x + m.dx; m.y = grp.y + m.dy; } }
+    if (S.ph !== 'play') return; S.cd = Math.max(0, S.cd - dt);
+    if (S.shell) { const s = S.shell, st = C.shot * dt; s.d += st; s.x += Math.cos(S.ang) * st; s.y += Math.sin(S.ang) * st;
+      for (const grp of [S.g, S.d]) for (const m of grp.m) if (R.dist(s.x, s.y, m.x, m.y) < 22) { this.burst(s.x, s.y, R); return; }
+      if (s.d >= C.len || s.y < b[1] || s.x < b[0] || s.x > b[2]) this.burst(s.x, s.y, R); } },
+  draw(g, R) { const S = this.S, C = this.C, b = C.box; if (!S) return;
+    g.fillStyle = '#2c4a3c'; g.fillRect(b[0] - 14, b[1] - 14, b[2] - b[0] + 28, b[3] - b[1] + 28);      // 台子
+    g.fillStyle = '#5fae8a'; g.fillRect(b[0], b[1], b[2] - b[0], b[3] - b[1]);
+    g.strokeStyle = 'rgba(255,255,255,.12)'; g.lineWidth = 2; g.beginPath(); g.arc(210, 330, 90, 0, 7); g.arc(210, 330, 50, 0, 7); g.stroke();
+    for (const grp of [S.d, S.g]) for (const m of grp.m) { const y = m.y + Math.sin(S.t * 6 + m.bob) * 2;
+      if (m.pet) { if (S.ph === 'play') R.blob(m.x, y, 15, this.color); }
+      else { g.fillStyle = '#d23a2a'; g.beginPath(); g.arc(m.x, y, 10, 0, 7); g.fill(); g.fillStyle = '#ffb04a'; g.beginPath(); g.moveTo(m.x - 6, y - 4); g.lineTo(m.x, y - 18); g.lineTo(m.x + 6, y - 4); g.fill(); } }
+    // 瞄准线
+    const ex = C.tx + Math.cos(S.ang) * C.len, ey = C.ty + Math.sin(S.ang) * C.len;
+    g.save(); g.strokeStyle = S.aiming ? 'rgba(160,240,255,.95)' : 'rgba(160,240,255,.45)'; g.lineWidth = S.aiming ? 4 : 2; g.shadowColor = '#8ef'; g.shadowBlur = 10;
+    g.beginPath(); g.moveTo(C.tx, C.ty - 20); g.lineTo(ex, ey); g.stroke(); g.restore();
+    // 炮台
+    g.fillStyle = '#c9a54a'; g.beginPath(); g.arc(C.tx, C.ty, 26, 0, 7); g.fill();
+    g.fillStyle = S.cd > 0 ? '#888' : '#b9a0ff'; g.beginPath(); g.arc(C.tx, C.ty - 4, 14, 0, 7); g.fill();
+    if (S.shell) { g.fillStyle = '#e8f8ff'; g.beginPath(); g.arc(S.shell.x, S.shell.y, 7, 0, 7); g.fill(); }
+    if (S.net) { const k = 1 - S.net.l / 0.6, r = C.netR * Math.min(1, 0.4 + k * 3); g.strokeStyle = 'rgba(255,255,255,' + (S.net.l / 0.6) + ')'; g.lineWidth = 2;
+      g.beginPath(); g.arc(S.net.x, S.net.y, r, 0, 7); for (let i = 0; i < 8; i++) { g.moveTo(S.net.x, S.net.y); g.lineTo(S.net.x + Math.cos(i * 0.785) * r, S.net.y + Math.sin(i * 0.785) * r); } g.stroke(); } },
+  tip(R) { const S = this.S; if (S.ph !== 'play') return ''; if (S.cd > 0 || S.shell) return '装网中…'; return S.aiming ? '对准它那一群,松手打网' : '按住拖,转瞄准线'; },
+};
+</script>
+<script src="jar.js"></script>
+</body></html>

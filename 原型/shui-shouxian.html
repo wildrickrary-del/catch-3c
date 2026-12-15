@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="zh"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>钓鱼收线条</title>
+<style>
+html,body{margin:0;height:100%;background:#1d2a24;font-family:"Microsoft YaHei","PingFang SC",sans-serif}
+body{display:flex;align-items:center;justify-content:center}
+canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*740/420));aspect-ratio:420/740}
+</style></head><body>
+<canvas id="c" width="420" height="740"></canvas>
+<script>
+// 水系 · 钓鱼收线条。12-15 用户逐项看实录后选定,照 clips/mini_原神钓鱼.mp4 做。数都是自拟。
+// 实录:俯看水面,浮标落水等着,水花一溅"上钩了"点一下提竿;镜头切到人身后,顶上一根横条,按住光标往右、松手往左,
+//       让光标留在亮框里约 5 秒填满就收上来。这里:收满 = 扔罐子;进度掉光 = 断线逃走(没扔罐不扣罐)。
+window.GAME = {
+  sys: '水系', name: '钓鱼收线条', beat: '光标贴着亮框边晃,进度条在掉,差一点就断线', color: '#4fa3d9', bg: '#2f7fa8',
+  limit: 15,      // 时限(秒,自拟)= 正常一局(抛竿 1 秒 + 等咬钩 2 秒 + 收线约 5 秒 ≈ 9 秒)+ 约 5 秒;到点算逃走,见 jar.js
+  flashColor: '#bfe9ff',
+  how: ['点水面抛竿,浮标落下等着', '水花一溅"上钩了",马上点一下提竿', '按住光标往右、松手往左,留在亮框里收满就收上来'],
+  C: { wait: [1.5, 2.5], bite: 0.8, up: 1.7, down: 1.5, zoneW: 0.26, zsp: 0.25, gain: 0.2, lose: 0.12, p0: 0.2 },
+  BAR: [40, 140, 340, 22],
+  me: { x: 120, y: 620 },
+  init(R) { this.S = { ph: 'play', t: 0, mode: 'cast', mt: 0, bx: 0, by: 0, fx: 380, fy: 260, hold: false, c: 0.4, v: 0, z: 0.5, zt: 0.5, p: this.C.p0, rip: [] }; },
+  down(x, y, R) { const S = this.S, C = this.C; if (S.ph !== 'play') return;
+    if (S.mode === 'cast') { if (y < 180 || y > 520) return; S.bx = x; S.by = y; S.mode = 'wait'; S.mt = R.rnd(C.wait[0], C.wait[1]); S.fx = x < 210 ? 400 : 20; S.fy = y + R.rnd(-60, 60); R.sfx.splash(); S.rip.push({ x, y, l: 0.8 }); return; }
+    if (S.mode === 'bite') { S.mode = 'reel'; S.c = 0.4; S.v = 0; S.z = 0.5; S.p = C.p0; R.sfx.click(); R.bump(S.bx, S.by, 1.08); R.say('提竿!', '#c9ffcf'); return; }
+    if (S.mode === 'wait') { S.mode = 'cast'; R.say('提早了,鱼吓跑了,再抛', '#ffd0c8'); return; }
+    if (S.mode === 'reel') S.hold = true; },
+  move() {}, up() { this.S.hold = false; },
+  update(dt, R) { const S = this.S, C = this.C; S.t += dt;
+    for (const r of S.rip) r.l -= dt; S.rip = S.rip.filter(r => r.l > 0);
+    if (S.ph !== 'play') return; S.mt -= dt;
+    if (S.mode === 'wait') { const d = R.dist(S.fx, S.fy, S.bx, S.by) || 1, k = Math.min(1, dt / Math.max(0.05, S.mt)); S.fx += (S.bx - S.fx) * k; S.fy += (S.by - S.fy) * k;
+      if (Math.random() < dt * 1.5) S.rip.push({ x: S.bx, y: S.by, l: 0.5 });
+      if (S.mt <= 0) { S.mode = 'bite'; S.mt = C.bite; R.sfx.splash(); R.quake = 0.08; R.say('上钩了!', '#fff'); for (let i = 0; i < 3; i++) S.rip.push({ x: S.bx, y: S.by, l: 0.9 - i * 0.2 }); } }
+    else if (S.mode === 'bite') { if (S.mt <= 0) { S.mode = 'cast'; R.say('慢了,鱼脱钩了,再抛', '#ffd0c8'); } }
+    else if (S.mode === 'reel') {
+      S.v += (S.hold ? C.up : -C.down) * dt; S.v = R.clamp(S.v, -0.9, 0.9); S.c += S.v * dt;
+      if (S.c < 0) { S.c = 0; S.v = 0; } if (S.c > 1) { S.c = 1; S.v = 0; }
+      if (Math.abs(S.z - S.zt) < 0.02) S.zt = R.rnd(C.zoneW / 2, 1 - C.zoneW / 2); S.z += Math.sign(S.zt - S.z) * Math.min(Math.abs(S.zt - S.z), C.zsp * dt * (1 + Math.sin(S.t * 2) * 0.6));
+      const ins = Math.abs(S.c - S.z) <= C.zoneW / 2; S.p += (ins ? C.gain : -C.lose) * dt;
+      S.rt = (S.rt || 0) - dt; if (ins && S.rt <= 0) { S.rt = 0.12; R.sfx.reel(); }
+      S.bx = R.clamp(300 + Math.sin(S.t * 3) * 40 - S.p * 120, 120, 380); S.by = 300 + S.p * 160;      // 鱼越收越近
+      if (S.p >= 1) { if (!R.throwJar(S.bx, S.by)) { S.p = 0.95; return; } S.ph = 'gone'; R.bump(S.bx, S.by, 1.12); R.result([{ x: S.bx, y: S.by, ok: true }]); }
+      else if (S.p <= 0) { S.ph = 'gone'; R.quake = 0.2; R.flee(S.bx, S.by, '线断了'); } } },
+  draw(g, R) { const S = this.S, C = this.C; if (!S) return;
+    g.fillStyle = '#3a8fb8'; g.fillRect(0, 60, 420, 520); g.fillStyle = '#d8c79a'; g.fillRect(0, 560, 420, 120);      // 水、岸
+    g.fillStyle = 'rgba(255,255,255,.12)'; for (let i = 0; i < 6; i++) { g.beginPath(); g.ellipse((i * 97 + S.t * 8) % 460 - 20, 120 + i * 70, 60, 14, 0, 0, 7); g.fill(); }
+    for (const r of S.rip) { g.strokeStyle = 'rgba(255,255,255,' + r.l + ')'; g.lineWidth = 2; g.beginPath(); g.ellipse(r.x, r.y, 10 + (1 - r.l) * 40, 4 + (1 - r.l) * 14, 0, 0, 7); g.stroke(); }
+    const fishing = S.ph === 'play' && S.mode !== 'cast';
+    if (fishing) { if (S.mode === 'reel') R.blob(S.bx, S.by + 6, 18, this.color, true, 0.9); else { g.fillStyle = 'rgba(20,50,80,.5)'; g.beginPath(); g.ellipse(S.fx, S.fy, 22, 9, Math.atan2(S.by - S.fy, S.bx - S.fx), 0, 7); g.fill(); }
+      const bob = S.mode === 'bite' ? Math.sin(S.t * 40) * 4 + 4 : 0;
+      g.strokeStyle = 'rgba(255,255,255,.8)'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(140, 560); g.quadraticCurveTo((140 + S.bx) / 2, S.mode === 'reel' ? (560 + S.by) / 2 - 40 * (1 - S.p) : 380, S.bx, S.by + bob); g.stroke();
+      g.fillStyle = '#e63946'; g.beginPath(); g.arc(S.bx, S.by + bob, 5, 0, 7); g.fill(); }
+    g.strokeStyle = '#6b4a26'; g.lineWidth = 4; g.beginPath(); g.moveTo(126, 600); g.quadraticCurveTo(130, 575, 140, 560); g.stroke();
+    R.person(120, 620, { aim: [140, 560] });
+    if (S.ph === 'play' && S.mode === 'reel') { const [x, y, w, h] = this.BAR;
+      g.fillStyle = 'rgba(0,0,0,.45)'; g.beginPath(); g.roundRect(x - 6, y - 6, w + 12, h + 12, 10); g.fill();
+      const ins = Math.abs(S.c - S.z) <= C.zoneW / 2;
+      g.fillStyle = ins ? 'rgba(140,255,190,.75)' : 'rgba(140,255,190,.4)'; g.fillRect(x + (S.z - C.zoneW / 2) * w, y, C.zoneW * w, h);
+      g.fillStyle = '#fff'; g.fillRect(x + S.c * w - 3, y - 6, 6, h + 12);
+      g.fillStyle = 'rgba(255,255,255,.2)'; g.fillRect(x, y + h + 12, w, 8); g.fillStyle = S.p < 0.25 ? '#ff6b6b' : '#5fd38a'; g.fillRect(x, y + h + 12, w * S.p, 8);
+      R.label('收线 ' + Math.round(S.p * 100) + '%', 210, y + h + 32, 13, '#fff'); } },
+  tip(R) { const S = this.S; if (S.ph !== 'play') return ''; return { cast: '点水面抛竿', wait: '等着…别急着点', bite: '上钩了!点一下提竿', reel: S.p < 0.25 ? '快断线了!让光标回到亮框' : '按住往右,松手往左,留在亮框里' }[S.mode]; },
+};
+</script>
+<script src="jar.js"></script>
+</body></html>

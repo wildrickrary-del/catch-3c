@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="zh"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>框住再拍</title>
+<style>
+html,body{margin:0;height:100%;background:#1d2a24;font-family:"Microsoft YaHei","PingFang SC",sans-serif}
+body{display:flex;align-items:center;justify-content:center}
+canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*740/420));aspect-ratio:420/740}
+</style></head><body>
+<canvas id="c" width="420" height="740"></canvas>
+<script>
+// 水系 · 框住再拍。12-15 用户逐项看实录后选定,照 clips/mini_框住再拍.mp4 做。数都是自拟。
+// 实录:先在时间盘上把时间拨到 08:16,掏出相机,取景框住远处的目标,第 9 秒"留影成功"。
+// 这里:它只在清晨(07:00~09:00)浮出水面 → 先拖指针拨时间;再拖动画面把它框进取景框,点"拍" = 扔罐子。没框住不扣罐。
+window.GAME = {
+  sys: '水系', name: '框住再拍', beat: '把它框进取景框,框边变绿的那一刻按快门', color: '#5fb7c9', bg: '#24324a',
+  limit: 15,      // 时限(秒,自拟)= 正常一局(拨时间约 2 秒 + 取景约 5 秒 ≈ 8~10 秒,实录 9 秒)+ 约 5 秒;到点算逃走,见 jar.js
+  flashColor: '#ffffff', flashBig: true,
+  how: ['它只在清晨浮出水面', '先拖时间盘的指针,拨到 07:00~09:00 松手', '再拖动画面把它框进取景框,框变绿时点"拍"'],
+  C: { win: [7, 9], start: 23 + 40 / 60, sp: 40, worldW: 900, frame: [90, 230, 240, 190], hold: 0.3 },
+  DIAL: [210, 360, 120], BTN: [160, 560, 100, 64],
+  init(R) { this.S = { ph: 'play', t: 0, mode: 'dial', h: this.C.start, drag: false, cx: 0, lx: 0, px: 720, py: 330, vx: 0, tx: 720, inT: 0, snap: 0 }; },
+  hour(x, y) { const [cx, cy] = this.DIAL; let a = Math.atan2(x - cx, -(y - cy)); if (a < 0) a += Math.PI * 2; return a / (Math.PI * 2) * 24; },
+  inFrame() { const S = this.S, f = this.C.frame, sx = S.px - S.cx; return sx > f[0] + 20 && sx < f[0] + f[2] - 20 && S.py > f[1] + 20 && S.py < f[1] + f[3] - 20; },
+  down(x, y, R) { const S = this.S, C = this.C, b = this.BTN; if (S.ph !== 'play') return;
+    if (S.mode === 'dial') { S.drag = true; S.h = this.hour(x, y); return; }
+    if (x > b[0] && x < b[0] + b[2] && y > b[1] && y < b[1] + b[3]) { S.snap = 0.15; R.sfx.click();
+      if (!this.inFrame()) { R.say('没框住它', '#ffd0c8'); return; }
+      const sx = S.px - S.cx; if (!R.throwJar(sx, S.py)) return; S.ph = 'gone'; R.bump(sx, S.py, 1.12); R.result([{ x: sx, y: S.py, ok: true }]); return; }
+    S.drag = true; S.lx = x; },
+  move(x, y, R, d) { const S = this.S, C = this.C; if (!d || !S.drag) return;
+    if (S.mode === 'dial') { const h = this.hour(x, y); if (Math.floor(h * 4) !== Math.floor(S.h * 4)) R.sfx.reel(); S.h = h; return; }
+    S.cx = R.clamp(S.cx - (x - S.lx), 0, C.worldW - 420); S.lx = x; },
+  up(x, y, R) { const S = this.S, C = this.C; if (!S.drag) return; S.drag = false; if (S.ph !== 'play' || S.mode !== 'dial') return;
+    if (S.h >= C.win[0] && S.h <= C.win[1]) { S.mode = 'shoot'; S.cx = 0; R.sfx.di(); R.say('天亮了,它浮出来了', '#ffe9a8'); }
+    else R.say('这个点它不出来', '#ffd0c8'); },
+  update(dt, R) { const S = this.S, C = this.C; S.t += dt; S.snap = Math.max(0, S.snap - dt);
+    if (S.ph !== 'play' || S.mode !== 'shoot') return;
+    if (Math.abs(S.px - S.tx) < 6) S.tx = R.rnd(380, C.worldW - 60);
+    S.px += Math.sign(S.tx - S.px) * C.sp * dt; S.py = 330 + Math.sin(S.t * 1.6) * 30;
+    const was = S.inT; S.inT = this.inFrame() ? S.inT + dt : 0; if (was < C.hold && S.inT >= C.hold) R.sfx.di(); },
+  fmt(h) { const m = Math.floor(h * 60) % 1440; return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); },
+  draw(g, R) { const S = this.S, C = this.C; if (!S) return;
+    if (S.mode === 'dial' && S.ph === 'play') { const [cx, cy, r] = this.DIAL, day = S.h > 6 && S.h < 18;
+      g.fillStyle = day ? '#6f9fb8' : '#1c2740'; g.fillRect(0, 60, 420, 600);
+      g.fillStyle = 'rgba(0,0,0,.35)'; g.beginPath(); g.arc(cx, cy, r + 14, 0, 7); g.fill();
+      const A = h => h / 24 * Math.PI * 2 - Math.PI / 2;
+      g.strokeStyle = '#ffd54a'; g.lineWidth = 10; g.beginPath(); g.arc(cx, cy, r, A(C.win[0]), A(C.win[1])); g.stroke();
+      for (let i = 0; i < 24; i++) { const a = A(i); g.fillStyle = '#ddd'; g.beginPath(); g.arc(cx + Math.cos(a) * (r - 14), cy + Math.sin(a) * (r - 14), i % 6 ? 2 : 4, 0, 7); g.fill(); }
+      R.label('☀', cx + Math.cos(A(12)) * (r + 30), cy + Math.sin(A(12)) * (r + 30), 20, '#ffd54a'); R.label('☾', cx, cy - r - 30, 20, '#cfe3ff');
+      const a = A(S.h); g.strokeStyle = '#fff'; g.lineWidth = 5; g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + Math.cos(a) * (r - 10), cy + Math.sin(a) * (r - 10)); g.stroke();
+      g.fillStyle = '#fff'; g.beginPath(); g.arc(cx + Math.cos(a) * (r - 10), cy + Math.sin(a) * (r - 10), 12, 0, 7); g.fill();
+      const ok = S.h >= C.win[0] && S.h <= C.win[1];
+      R.label('现在 ' + this.fmt(S.h), cx, cy - 12, 22, ok ? '#ffe066' : '#fff'); R.label('它出没:07:00~09:00', cx, cy + 18, 13, '#ffe9a8'); return; }
+    // 取景:远景随 cx 平移
+    g.fillStyle = '#8fc3d9'; g.fillRect(0, 60, 420, 300); g.fillStyle = '#3a8fb8'; g.fillRect(0, 330, 420, 300);
+    g.fillStyle = '#5f7f5a'; for (let i = 0; i < 9; i++) { const x = i * 110 - S.cx; g.beginPath(); g.moveTo(x - 60, 330); g.lineTo(x + 10, 200 + (i % 3) * 30); g.lineTo(x + 80, 330); g.fill(); }
+    g.fillStyle = '#a7967a'; g.fillRect(500 - S.cx, 250, 26, 80); g.fillRect(600 - S.cx, 250, 26, 80); g.fillRect(500 - S.cx, 240, 126, 18);      // 石拱(照实录)
+    if (S.ph === 'play') R.blob(S.px - S.cx, S.py, 20, this.color);
+    const f = C.frame, inn = S.ph === 'play' && this.inFrame(), on = inn && S.inT >= C.hold;
+    g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(0, 60, 420, f[1] - 60); g.fillRect(0, f[1] + f[3], 420, 560 - f[1] - f[3] + 60); g.fillRect(0, f[1], f[0], f[3]); g.fillRect(f[0] + f[2], f[1], 420 - f[0] - f[2], f[3]);
+    g.strokeStyle = on ? '#5fd38a' : inn ? '#ffe066' : '#fff'; g.lineWidth = 3; const L = 24;
+    [[f[0], f[1], 1, 1], [f[0] + f[2], f[1], -1, 1], [f[0], f[1] + f[3], 1, -1], [f[0] + f[2], f[1] + f[3], -1, -1]].forEach(([x, y, a, b]) => { g.beginPath(); g.moveTo(x + a * L, y); g.lineTo(x, y); g.lineTo(x, y + b * L); g.stroke(); });
+    R.label('取景中', 210, f[1] - 14, 13, '#fff');
+    if (S.ph === 'play') { const b = this.BTN; g.fillStyle = on ? '#ffb703' : '#bbb'; g.beginPath(); g.roundRect(b[0], b[1], b[2], b[3], 30); g.fill(); R.label('拍', b[0] + b[2] / 2, b[1] + b[3] / 2, 26, '#222'); }
+    if (S.snap > 0) { g.fillStyle = 'rgba(255,255,255,' + S.snap * 5 + ')'; g.fillRect(0, 60, 420, 600); } },
+  tip(R) { const S = this.S; if (S.ph !== 'play') return ''; if (S.mode === 'dial') return '拖指针拨到黄色那段(清晨),松手'; return this.inFrame() ? (S.inT >= this.C.hold ? '框住了!点"拍"' : '稳住…') : '左右拖动画面,把它框进来'; },
+  noMe: true,
+};
+</script>
+<script src="jar.js"></script>
+</body></html>

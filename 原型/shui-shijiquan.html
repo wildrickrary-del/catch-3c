@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="zh"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>时机圈抓飞灵</title>
+<style>
+html,body{margin:0;height:100%;background:#1d2a24;font-family:"Microsoft YaHei","PingFang SC",sans-serif}
+body{display:flex;align-items:center;justify-content:center}
+canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*740/420));aspect-ratio:420/740}
+</style></head><body>
+<canvas id="c" width="420" height="740"></canvas>
+<script>
+// 水系 · 时机圈抓飞灵。12-15 用户逐项看实录后选定,照 clips/mini_时机圈抓飞灵.mp4 做。数都是自拟。
+// 实录:人站在原地不动,飞灵在空中乱窜;对准它按住,准星外圈充能,指针转到绿区松手算打中;第 0 秒、第 3 秒各中一次,第 10 秒成功。
+// 这里:按住=充能,按住时拖动=挪准星;第一次中 = 它晕一下,第二次中 = 扔罐子。早松/没瞄准不扣罐,充过头要重按。
+window.GAME = {
+  sys: '水系', name: '时机圈抓飞灵', beat: '准星跟着它,圈转到绿区那一下松手', color: '#a57be0', bg: '#6f9fb8',
+  limit: 15,      // 时限(秒,自拟)= 正常一局(约 8~10 秒,实录 10 秒)+ 约 5 秒;到点算逃走,见 jar.js
+  flashColor: '#c9a8ff',
+  how: ['它在空中乱飞,你站着不动', '按住充能,按住时拖动挪准星盖住它', '外圈指针到绿区时松手:中两次就扔罐子'],
+  C: { fill: 0.75, green: [0.68, 0.86], hitR: 42, need: 2, stun: 1.0, sp: 120 },      // fill:每秒充多少(约 1.3 秒满)
+  me: { x: 210, y: 620 },
+  init(R) { this.S = { ph: 'play', t: 0, x: 210, y: 220, tx: 120, ty: 200, rx: 210, ry: 330, hold: false, c: 0, hits: 0, stun: 0, lx: 0, ly: 0, trail: [], pops: [] }; },
+  pick(R) { const S = this.S; S.tx = R.rnd(60, 360); S.ty = R.rnd(130, 420); },
+  down(x, y, R) { const S = this.S; if (S.ph !== 'play') return; S.hold = true; S.c = 0; S.lx = x; S.ly = y; },
+  move(x, y, R, d) { const S = this.S; if (!d || !S.hold) return; S.rx = R.clamp(S.rx + (x - S.lx) * 1.2, 30, 390); S.ry = R.clamp(S.ry + (y - S.ly) * 1.2, 110, 540); S.lx = x; S.ly = y; },
+  up(x, y, R) { const S = this.S, C = this.C; if (S.ph !== 'play' || !S.hold) return; S.hold = false; const c = S.c; S.c = 0;
+    if (c < C.green[0]) { R.say('早了,圈还没到绿', '#ffd0c8'); return; }
+    if (R.dist(S.rx, S.ry, S.x, S.y) > C.hitR) { R.say('没盖住它', '#ffd0c8'); S.pops.push({ x: S.rx, y: S.ry, l: 0.4, ok: false }); return; }
+    S.hits++; S.pops.push({ x: S.x, y: S.y, l: 0.5, ok: true });
+    if (S.hits < C.need) { S.stun = C.stun; R.sfx.hit(); R.quake = 0.1; R.say('打中!它晕了,再来一次', '#c9ffcf'); return; }
+    if (!R.throwJar(S.x, S.y)) { S.hits--; return; } S.ph = 'gone'; R.bump(S.x, S.y, 1.12); R.result([{ x: S.x, y: S.y, ok: true }]); },
+  update(dt, R) { const S = this.S, C = this.C; S.t += dt;
+    for (const p of S.pops) p.l -= dt; S.pops = S.pops.filter(p => p.l > 0);
+    if (S.ph !== 'play') return;
+    if (S.hold) { const was = S.c; S.c += C.fill * dt; if (was < C.green[0] && S.c >= C.green[0]) R.sfx.di(); else R.sfx.charge(Math.min(1, S.c));
+      if (S.c > 1) { S.hold = false; S.c = 0; R.say('充过头了,松开重按', '#ffd0c8'); } }
+    if (S.stun > 0) { S.stun -= dt; return; }
+    const d = R.dist(S.x, S.y, S.tx, S.ty); if (d < 10) this.pick(R);
+    const sp = C.sp * (1 + 0.5 * Math.sin(S.t * 3)); S.x += (S.tx - S.x) / d * sp * dt; S.y += (S.ty - S.y) / d * sp * dt;
+    S.trail.push([S.x, S.y]); if (S.trail.length > 14) S.trail.shift(); },
+  draw(g, R) { const S = this.S, C = this.C; if (!S) return;
+    g.fillStyle = '#8fc3d9'; g.fillRect(0, 60, 420, 420); g.fillStyle = '#5f9a5a'; g.fillRect(0, 470, 420, 200);      // 天、地
+    g.fillStyle = '#4b6b8a'; g.fillRect(40, 60, 22, 520); g.fillRect(358, 60, 22, 520);      // 两根柱子(照实录站在廊下)
+    g.fillStyle = '#7d8fa3'; g.fillRect(0, 560, 420, 20);
+    if (S.ph === 'play') { S.trail.forEach(([x, y], i) => { g.fillStyle = 'rgba(190,140,255,' + i / 40 + ')'; g.beginPath(); g.arc(x, y, 4 + i / 3, 0, 7); g.fill(); });
+      R.blob(S.x + (S.stun > 0 ? Math.sin(S.t * 50) * 3 : 0), S.y, 18, this.color);
+      if (S.stun > 0) R.label('晕', S.x, S.y - 30, 14, '#fff'); R.label('中 ' + S.hits + '/' + C.need, 370, 90, 14, '#fff'); }
+    // 准星 + 外圈充能
+    const x = S.rx, y = S.ry, on = S.ph === 'play' && R.dist(x, y, S.x, S.y) <= C.hitR;
+    g.lineWidth = 2; g.strokeStyle = on ? '#ffe066' : '#fff'; g.beginPath(); g.arc(x, y, 16, 0, 7); g.moveTo(x - 24, y); g.lineTo(x - 8, y); g.moveTo(x + 8, y); g.lineTo(x + 24, y); g.moveTo(x, y - 24); g.lineTo(x, y - 8); g.moveTo(x, y + 8); g.lineTo(x, y + 24); g.stroke();
+    const a0 = -Math.PI / 2, A = k => a0 + k * Math.PI * 2;
+    g.lineWidth = 7; g.strokeStyle = 'rgba(0,0,0,.35)'; g.beginPath(); g.arc(x, y, 36, 0, 7); g.stroke();
+    g.strokeStyle = '#46d37a'; g.beginPath(); g.arc(x, y, 36, A(C.green[0]), A(C.green[1])); g.stroke();
+    if (S.hold) { const ing = S.c >= C.green[0] && S.c <= C.green[1]; g.strokeStyle = ing ? '#b6ffcb' : '#fff'; g.lineWidth = 4; g.beginPath(); g.arc(x, y, 36, a0, A(S.c)); g.stroke();
+      g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(A(S.c)) * 42, y + Math.sin(A(S.c)) * 42); g.stroke();
+      if (ing) R.label('松!', x, y + 56, 18, '#b6ffcb'); }
+    for (const p of S.pops) { g.strokeStyle = p.ok ? 'rgba(255,230,120,' + p.l * 2 + ')' : 'rgba(255,255,255,' + p.l * 2 + ')'; g.lineWidth = 3; g.beginPath(); g.arc(p.x, p.y, 20 + (0.5 - p.l) * 60, 0, 7); g.stroke(); }
+    R.person(210, 620, { aim: [x, y] }); },
+  tip(R) { const S = this.S; if (S.ph !== 'play') return ''; if (S.hold) return S.c >= this.C.green[0] ? '在绿区!松手' : '按住别放,拖着准星跟住它'; return S.hits ? '再中一次就扔罐子' : '按住充能,拖准星盖住它'; },
+};
+</script>
+<script src="jar.js"></script>
+</body></html>

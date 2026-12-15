@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="zh"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>冒头横溜抓</title>
+<style>
+html,body{margin:0;height:100%;background:#1d2a24;font-family:"Microsoft YaHei","PingFang SC",sans-serif}
+body{display:flex;align-items:center;justify-content:center}
+canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*740/420));aspect-ratio:420/740}
+</style></head><body>
+<canvas id="c" width="420" height="740"></canvas>
+<script>
+// 火系 · 冒头横溜抓。12-15 用户逐项看实录后选定,照 clips/mini_冒头横溜抓.mp4 做(旧小样 proto/nx08.html 只作参考)。
+// 实录:开狙击镜,在一大片场景里移镜找目标;准星压上台子上冒头的小怪,头顶出红色标记,开枪打成一团白烟;再移镜找下一个冒头的。
+// 这里:镜里只看得到一小块,场景有三屏宽。按住拖 = 移镜;它从某个台子后冒头、横着溜一段再缩回,换个台子再冒。
+//       准星压上它时它头顶出红标,点右下"开枪";打中 = 扔一个罐子,打空会把它吓回去。数都是自拟。
+window.GAME = {
+  sys: '火系', name: '冒头横溜抓', beat: '移镜找它冒头,红标一亮就开枪', color: '#f07a4a', bg: '#1a1a1a', noMe: true,
+  limit: 13,      // 时限(秒,自拟)= 正常一局(约 6~8 秒)+ 约 5 秒;到点算逃走,见 jar.js
+  flashColor: '#ffd54a',
+  how: ['镜里只看得到一小块,按住拖着移镜', '它会从台子后冒头,横着溜一段再缩回', '准星压上它、头顶出红标时,点"开枪"'],
+  C: { WW: 1260, cx: 210, cy: 360, sr: 170, hitR: 24, up: 0.2, slide: 1.4, sl: 70, hide: [0.8, 1.4], first: 0.8 },
+  SPOTS: [[150, 300], [420, 440], [640, 260], [860, 420], [1090, 300], [300, 560], [980, 560]],
+  BTN: [296, 556, 112, 84],
+  init(R) { this.S = { ph: 'play', t: 0, vx: 420, vy: 400, drag: null, smoke: [], bang: 0, p: { mode: 'hide', mt: this.C.first, i: -1, x: 0, y: 0, dir: 1, k: 0 } }; },
+  pop(R) { const p = this.S.p; let j; do { j = Math.floor(Math.random() * this.SPOTS.length); } while (j === p.i); p.i = j; p.dir = Math.random() < 0.5 ? -1 : 1;
+    p.sx = this.SPOTS[j][0] - p.dir * this.C.sl / 2; p.x = p.sx; p.y = this.SPOTS[j][1]; p.mode = 'rise'; p.mt = this.C.up; R.sfx.pu(); },
+  scr(wx, wy) { return [wx - this.S.vx + this.C.cx, wy - this.S.vy + this.C.cy]; },      // 世界 → 屏幕(视点 vx,vy 对准准星)
+  on() { const S = this.S, p = S.p, C = this.C; if (p.mode === 'hide') return false; const [x, y] = this.scr(p.x, p.y - 18 * p.k); return Math.hypot(x - C.cx, y - C.cy) <= C.hitR; },
+  down(x, y, R) { const S = this.S, b = this.BTN, C = this.C; if (S.ph !== 'play') return;
+    if (x > b[0] && x < b[0] + b[2] && y > b[1] && y < b[1] + b[3]) { this.fire(R); return; } S.drag = [x, y, S.vx, S.vy]; },
+  move(x, y, R, d) { const S = this.S; if (d && S.drag) { S.vx = R.clamp(S.drag[2] - (x - S.drag[0]) * 1.4, 0, this.C.WW); S.vy = R.clamp(S.drag[3] - (y - S.drag[1]) * 1.4, 220, 600); } },
+  up() { this.S.drag = null; },
+  fire(R) { const S = this.S, p = S.p, C = this.C; R.sfx.pop(); R.sfx.thump(); S.bang = 0.12; R.quake = 0.05;
+    if (this.on()) { const [x, y] = this.scr(p.x, p.y - 18); if (!R.throwJar(x, y)) return; S.ph = 'gone'; S.smoke.push({ x: p.x, y: p.y - 18, l: 0.6 }); R.bump(x, y, 1.12); R.result([{ x, y, ok: true }]); return; }
+    S.smoke.push({ x: S.vx, y: S.vy, l: 0.4 });
+    if (p.mode !== 'hide') { p.mode = 'down'; p.mt = 0.12; R.say('打空了,它缩回去了', '#ffd0c8'); } else R.say('打空了', '#ffd0c8'); },
+  update(dt, R) { const S = this.S, C = this.C, p = S.p; S.t += dt; S.bang = Math.max(0, S.bang - dt);
+    for (const s of S.smoke) s.l -= dt; S.smoke = S.smoke.filter(s => s.l > 0);
+    if (S.ph !== 'play') return; p.mt -= dt;
+    if (p.mode === 'hide') { p.k = 0; if (p.mt <= 0) this.pop(R); }
+    else if (p.mode === 'rise') { p.k = 1 - Math.max(0, p.mt) / C.up; if (p.mt <= 0) { p.mode = 'slide'; p.mt = C.slide; p.k = 1; } }
+    else if (p.mode === 'slide') { p.x = p.sx + p.dir * C.sl * (1 - p.mt / C.slide); if (p.mt <= 0) { p.mode = 'down'; p.mt = C.up; } }
+    else if (p.mode === 'down') { p.k = Math.max(0, p.mt) / C.up; if (p.mt <= 0) { p.mode = 'hide'; p.mt = R.rnd(C.hide[0], C.hide[1]); } } },
+  draw(g, R) { const S = this.S, C = this.C, p = S.p; if (!S) return; const ox = C.cx - S.vx, oy = C.cy - S.vy;
+    g.fillStyle = "#8fd0f0"; g.fillRect(0, 64, 420, 612);      // 天
+    g.save(); g.translate(ox, oy); g.fillStyle = "#4a9a6a"; g.fillRect(-300, 620, C.WW + 600, 400);      // 远处地面
+    g.fillStyle = '#e8d9a8'; for (let x = 0; x < C.WW + 200; x += 180) { g.beginPath(); g.arc(x, 640, 110, Math.PI, 0); g.fill(); }
+    if (p.mode !== 'hide' && S.ph === 'play') { R.blob(p.x, p.y - 18 * p.k + 6, 16, this.color); }
+    for (const [x, y] of this.SPOTS) { g.fillStyle = '#8a5a34'; g.fillRect(x - 55, y, 110, 16); g.fillStyle = '#a0703f'; g.fillRect(x - 55, y - 6, 110, 8); g.fillStyle = '#6b4426'; g.fillRect(x - 40, y + 16, 8, 60); g.fillRect(x + 32, y + 16, 8, 60); }
+    if (this.on() && S.ph === 'play') { g.fillStyle = '#ff3b3b'; g.beginPath(); g.arc(p.x, p.y - 52, 9, 0, 7); g.fill(); R.label('!', p.x, p.y - 52, 13, '#fff', false); }
+    for (const s of S.smoke) { g.fillStyle = 'rgba(255,255,255,' + s.l * 1.6 + ')'; g.beginPath(); g.arc(s.x, s.y, 14 + (0.6 - s.l) * 50, 0, 7); g.fill(); }
+    g.restore();
+    // 镜外压黑,只留一个圆
+    g.fillStyle = '#0b0b0b'; g.beginPath(); g.rect(-50, 64, 520, 612); g.arc(C.cx, C.cy, C.sr, 0, 7, true); g.fill('evenodd');
+    g.strokeStyle = 'rgba(0,0,0,.8)'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(C.cx - C.sr, C.cy); g.lineTo(C.cx + C.sr, C.cy); g.moveTo(C.cx, C.cy - C.sr); g.lineTo(C.cx, C.cy + C.sr); g.stroke();
+    g.strokeStyle = this.on() ? '#ff3b3b' : 'rgba(0,0,0,.8)'; g.beginPath(); g.arc(C.cx, C.cy, C.hitR, 0, 7); g.stroke();
+    if (S.bang) { g.fillStyle = 'rgba(255,240,200,' + S.bang * 4 + ')'; g.fillRect(0, 64, 420, 612); }
+    // 冒头了但不在镜里:镜边给个箭头(自拟,帮着找)
+    if (S.ph === "play" && p.mode !== "hide") { const [x, y] = this.scr(p.x, p.y), dd = Math.hypot(x - C.cx, y - C.cy); if (dd > C.sr) { const ux = (x - C.cx) / dd, uy = (y - C.cy) / dd, ax = C.cx + ux * (C.sr + 18), ay = C.cy + uy * (C.sr + 18); g.fillStyle = "#ffb703";
+      g.beginPath(); g.moveTo(ax + ux * 10, ay + uy * 10); g.lineTo(ax - ux * 6 - uy * 12, ay - uy * 6 + ux * 12); g.lineTo(ax - ux * 6 + uy * 12, ay - uy * 6 - ux * 12); g.fill(); } }
+    g.fillStyle = 'rgba(255,255,255,.25)'; g.fillRect(60, 584, 180, 6); g.fillStyle = '#fff'; g.fillRect(60 + S.vx / C.WW * 172, 580, 8, 14);      // 镜头在场景哪段
+    const b = this.BTN; g.fillStyle = '#ff6b4a'; g.beginPath(); g.roundRect(b[0], b[1], b[2], b[3], 20); g.fill(); R.label('开枪', b[0] + b[2] / 2, b[1] + b[3] / 2, 24, '#fff', false); },
+  tip(R) { const S = this.S; if (S.ph !== 'play') return ''; if (this.on()) return '红标亮了,开枪!'; return S.p.mode === 'hide' ? '拖着移镜,等它冒头' : '它冒头了,把准星挪过去'; },
+};
+</script>
+<script src="jar.js"></script>
+</body></html>

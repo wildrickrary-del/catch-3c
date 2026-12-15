@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="zh"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>甩网套飘兽</title>
+<style>
+html,body{margin:0;height:100%;background:#16203a;font-family:"Microsoft YaHei","PingFang SC",sans-serif}
+body{display:flex;align-items:center;justify-content:center}
+canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*740/420));aspect-ratio:420/740}
+</style></head><body>
+<canvas id="c" width="420" height="740"></canvas>
+<script>
+// 火系 · 甩网套飘兽。12-15 用户逐项看实录后选定,照 clips/mini_甩网套飘兽.mp4 做。数都是自拟。
+// 实录:镜头在角色身后,朝夜空里飘着的一群绿球连射,中一个炸开冒"+20",10 秒里射了约 8 箭。
+// 这里:天上飘着它和几个空气泡;按住瞄(出准星和线),松手射出一支带网的箭,飞到准星处张网;
+//   网张开时它在网里 = 扔罐子;箭路上撞到气泡会炸掉气泡、这一箭作废(不扣罐)。它飘、偶尔猛窜一下,要留提前量。
+window.GAME = {
+  sys: '火系', name: '甩网套飘兽', beat: '按住瞄、松手射,留好提前量一网套住', color: '#f07a4a', bg: '#22345e',
+  limit: 13,      // 时限(秒,自拟)= 正常一局(约 6~8 秒)+ 约 5 秒;到点算逃走,见 jar.js
+  flashColor: '#ffb347',
+  how: ['天上飘着它和几个空气泡', '按住瞄准,松手射出一支带网的箭', '网张开时它在网里就套住;别被气泡挡了箭'],
+  C: { arrow: 700, netR: 40, drift: 45, dash: 210, dashT: 0.3, dashGap: [1.4, 2.4], bubbles: 8, cd: 0.35 },
+  me: { x: 210, y: 620 },
+  init(R) { const S = this.S = { ph: 'play', t: 0, x: 210, y: 300, vx: 1, ph2: Math.random() * 6, dash: 0, dashIn: R.rnd(1.4, 2.4), da: 0, aim: null, arrows: [], pops: [], nets: [], cd: 0, bub: [] };
+    for (let i = 0; i < this.C.bubbles; i++) S.bub.push(this.newBub(R, R.rnd(180, 520))); },
+  newBub(R, y) { return { x: R.rnd(30, 390), y: y, vx: R.rnd(-25, 25), vy: R.rnd(-18, -6), r: R.rnd(13, 18) }; },
+  down(x, y, R) { const S = this.S; if (S.ph !== 'play') return; S.aim = [x, Math.min(y, 560)]; },
+  move(x, y, R, d) { if (d && this.S.aim) this.S.aim = [x, Math.min(y, 560)]; },
+  up(x, y, R) { const S = this.S; if (S.ph !== 'play' || !S.aim) return; const a = S.aim; S.aim = null; if (S.cd > 0) return;
+    const x0 = 210, y0 = 590, d = R.dist(x0, y0, a[0], a[1]) || 1; S.arrows.push({ x: x0, y: y0, tx: a[0], ty: a[1], vx: (a[0] - x0) / d * this.C.arrow, vy: (a[1] - y0) / d * this.C.arrow, left: d });
+    S.cd = this.C.cd; R.arm = 0.3; R.armTo = a; R.sfx.twang(); },
+  update(dt, R) { const S = this.S, C = this.C; S.t += dt;
+    for (const p of S.pops) p.l -= dt; S.pops = S.pops.filter(p => p.l > 0);
+    for (const n of S.nets) n.l -= dt; S.nets = S.nets.filter(n => n.l > 0);
+    for (const b of S.bub) { b.x += b.vx * dt; b.y += b.vy * dt; if (b.x < 20 || b.x > 400) b.vx = -b.vx; if (b.y < 160) Object.assign(b, this.newBub(R, 540)); }
+    if (S.ph !== 'play') return;
+    S.cd = Math.max(0, S.cd - dt);
+    // 它:左右飘 + 上下起伏,隔一阵猛窜一下
+    S.dashIn -= dt; if (S.dashIn <= 0 && S.dash <= 0) { S.dash = C.dashT; S.da = Math.random() * 6.28; S.dashIn = R.rnd(C.dashGap[0], C.dashGap[1]); R.sfx.flap(); }
+    if (S.dash > 0) { S.dash -= dt; S.x += Math.cos(S.da) * C.dash * dt; S.y += Math.sin(S.da) * C.dash * dt; }
+    else { S.x += S.vx * C.drift * dt; S.y += Math.sin(S.t * 1.6 + S.ph2) * 30 * dt; }
+    if (S.x < 50 || S.x > 370) { S.vx = S.x < 50 ? 1 : -1; S.x = R.clamp(S.x, 50, 370); S.da = Math.PI - S.da; } if (S.y < 190 || S.y > 450) { S.y = R.clamp(S.y, 190, 450); S.da = -S.da; }
+    for (const a of S.arrows) { const st = Math.min(a.left, C.arrow * dt), k = st / C.arrow; a.x += a.vx * k; a.y += a.vy * k; a.left -= st;
+      for (const b of S.bub) if (!a.dead && R.dist(a.x, a.y, b.x, b.y) < b.r + 3) { a.dead = 1; S.pops.push({ x: b.x, y: b.y, l: 0.3 }); R.sfx.pop(); R.say('被气泡挡了', '#ffd0c8'); Object.assign(b, this.newBub(R, 540)); }
+      if (!a.dead && a.left <= 0) { a.dead = 1; S.nets.push({ x: a.x, y: a.y, l: 0.35 }); R.sfx.net();
+        if (R.dist(a.x, a.y, S.x, S.y) <= C.netR) { if (!R.throwJar(S.x, S.y)) return; S.ph = 'gone'; R.bump(S.x, S.y, 1.12); R.result([{ x: S.x, y: S.y, ok: true }]); return; }
+        else R.say('没套住', '#ffd0c8'); } }
+    S.arrows = S.arrows.filter(a => !a.dead); },
+  draw(g, R) { const S = this.S; if (!S) return;
+    g.fillStyle = 'rgba(255,255,255,.5)'; for (let i = 0; i < 24; i++) { g.fillRect((i * 83) % 410 + 5, 140 + (i * 47) % 300, 2, 2); }      // 星星
+    g.fillStyle = '#18233f'; g.beginPath(); g.moveTo(0, 640); g.lineTo(0, 560); g.lineTo(90, 530); g.lineTo(200, 560); g.lineTo(320, 520); g.lineTo(420, 550); g.lineTo(420, 640); g.fill();      // 远山
+    for (const b of S.bub) { g.strokeStyle = 'rgba(170,230,200,.7)'; g.fillStyle = 'rgba(120,200,160,.25)'; g.lineWidth = 2; g.beginPath(); g.arc(b.x, b.y, b.r, 0, 7); g.fill(); g.stroke(); }
+    for (const p of S.pops) { g.strokeStyle = 'rgba(200,255,220,' + p.l * 3 + ')'; g.lineWidth = 2; g.beginPath(); g.arc(p.x, p.y, 16 + (0.3 - p.l) * 60, 0, 7); g.stroke(); }
+    if (S.ph === 'play') { R.blob(S.x, S.y, 20, this.color); if (S.dash > 0) R.label('嗖', S.x, S.y - 36, 14, '#ffe066'); }
+    for (const a of S.arrows) { const d = Math.hypot(a.vx, a.vy); g.strokeStyle = '#ffe9a8'; g.lineWidth = 3; g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(a.x - a.vx / d * 22, a.y - a.vy / d * 22); g.stroke(); }
+    for (const n of S.nets) { const k = 1 - n.l / 0.35, r = this.C.netR * (0.5 + 0.5 * k); g.globalAlpha = n.l / 0.35; g.strokeStyle = '#ffb347'; g.lineWidth = 2;
+      g.beginPath(); g.arc(n.x, n.y, r, 0, 7); for (let i = -1; i <= 1; i++) { g.moveTo(n.x + i * r / 2, n.y - r); g.lineTo(n.x + i * r / 2, n.y + r); g.moveTo(n.x - r, n.y + i * r / 2); g.lineTo(n.x + r, n.y + i * r / 2); } g.stroke(); g.globalAlpha = 1; }
+    if (S.aim) { const [x, y] = S.aim; g.strokeStyle = 'rgba(255,255,255,.35)'; g.setLineDash([6, 8]); g.lineWidth = 2; g.beginPath(); g.moveTo(210, 590); g.lineTo(x, y); g.stroke(); g.setLineDash([]);
+      g.strokeStyle = '#fff'; g.beginPath(); g.arc(x, y, this.C.netR, 0, 7); g.moveTo(x - 8, y); g.lineTo(x + 8, y); g.moveTo(x, y - 8); g.lineTo(x, y + 8); g.stroke(); }
+    R.person(210, 620, { aim: S.aim || null }); },
+  tip(R) { const S = this.S; if (S.ph !== 'play') return ''; if (S.aim) return '松手射出;它在飘,往前留一点'; return S.arrows.length ? '箭飞出去了…' : '按住瞄准它,松手射'; },
+};
+</script>
+<script src="jar.js"></script>
+</body></html>

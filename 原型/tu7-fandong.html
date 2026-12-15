@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="zh"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>看冒耳翻洞</title>
+<style>
+html,body{margin:0;height:100%;background:#1d2a24;font-family:"Microsoft YaHei","PingFang SC",sans-serif}
+body{display:flex;align-items:center;justify-content:center}
+canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*740/420));aspect-ratio:420/740}
+</style></head><body>
+<canvas id="c" width="420" height="740"></canvas>
+<script>
+// 土系 · 看冒耳翻洞。12-15 用户逐项看实录后选定,照 clips/mini_看冒耳翻洞.mp4 做。数都是自拟。
+// 实录:第 0~1 秒地上土包拱起、它钻出来露个头;第 2~7 秒它在地下拱出一道土痕,角色跟着土痕走;第 8~10 秒在土堆处翻出来。
+// 这里:开局它冒一下耳朵就钻下去,地上留一道土痕;按住拖着沿土痕跟;它停下会拱起一个土堆、露出两只耳朵约 2 秒,
+//   你在土堆跟前时右下出"翻"键,翻到 = 扔罐子;没赶到它就再钻走一段(土痕留 3 秒就淡掉,别跟丢)。
+window.GAME = {
+  sys: '土系', name: '看冒耳翻洞', beat: '沿土痕跟住,土堆冒耳朵时赶到跟前翻', color: '#b9875a', bg: '#4d6b45',
+  limit: 15,      // 时限(秒,自拟)= 正常一局(约 8~10 秒,实录 10 秒)+ 约 5 秒;到点算逃走,见 jar.js
+  flashColor: '#ffd54a',
+  how: ['它冒一下耳朵就钻进土里,地上留一道土痕', '按住往哪拖,你就往哪跑,沿土痕跟住它', '土堆冒耳朵时你在跟前,点右下"翻"扔罐子'],
+  C: { run: 200, dig: 105, pop: 1.0, first: [4, 5], again: [2, 3], ears: 2.0, trail: 3.0, near: 70 },
+  BTN: [290, 560, 120, 70],
+  me: { x: 210, y: 600 },
+  init(R) { this.S = { ph: 'play', t: 0, x: R.rnd(120, 300), y: 300, a: Math.random() * 6.28, mode: 'pop', mt: this.C.pop, turn: 0.8, trail: [], tt: 0, px: 210, py: 600, fx: null, mov: 0 }; },
+  near() { const S = this.S; return R.dist(S.px, S.py - 10, S.x, S.y) <= this.C.near; },
+  down(x, y, R) { const S = this.S, b = this.BTN; if (S.ph !== 'play') return;
+    if (S.mode === 'ears' && this.near() && x > b[0] && x < b[0] + b[2] && y > b[1] && y < b[1] + b[3]) {
+      if (!R.throwJar(S.x, S.y)) return; S.ph = 'gone'; R.bump(S.x, S.y, 1.12); R.quake = 0.08; R.result([{ x: S.x, y: S.y - 6, ok: true }]); return; }
+    S.fx = [x, y]; },
+  move(x, y, R, d) { if (d && this.S.fx) this.S.fx = [x, y]; },
+  up() { this.S.fx = null; },
+  update(dt, R) { const S = this.S, C = this.C; S.t += dt;
+    for (const p of S.trail) p.l -= dt; S.trail = S.trail.filter(p => p.l > 0);
+    if (S.ph !== 'play') return;
+    S.mov = Math.max(0, S.mov - dt);
+    if (S.fx) { const d = R.dist(S.px, S.py, S.fx[0], S.fx[1]); if (d > 3) { const st = Math.min(d, C.run * dt); S.px += (S.fx[0] - S.px) / d * st; S.py += (S.fx[1] - S.py) / d * st; S.mov = 0.1;
+      S.px = R.clamp(S.px, 30, 390); S.py = R.clamp(S.py, 170, 630); S.stp = (S.stp || 0) - dt; if (S.stp <= 0) { S.stp = 0.25; R.sfx.step(); } } }
+    S.mt -= dt;
+    if (S.mode === 'pop') { if (S.mt <= 0) { S.mode = 'dig'; S.mt = R.rnd(C.first[0], C.first[1]); R.sfx.pu(); } }
+    else if (S.mode === 'dig') { S.turn -= dt; if (S.turn <= 0) { S.a += (Math.random() < 0.5 ? -1 : 1) * R.rnd(0.5, 1.3); S.turn = R.rnd(0.7, 1.3); }
+      S.x += Math.cos(S.a) * C.dig * dt; S.y += Math.sin(S.a) * C.dig * dt;
+      if (S.x < 50 || S.x > 370) { S.a = Math.PI - S.a; S.x = R.clamp(S.x, 50, 370); } if (S.y < 190 || S.y > 580) { S.a = -S.a; S.y = R.clamp(S.y, 190, 580); }
+      S.tt -= dt; if (S.tt <= 0) { S.tt = 0.05; S.trail.push({ x: S.x + R.rnd(-3, 3), y: S.y + R.rnd(-3, 3), l: C.trail }); }
+      if (S.mt <= 0) { S.mode = 'ears'; S.mt = C.ears; R.quake = 0.06; R.sfx.pu(); } }
+    else if (S.mode === 'ears') { if (S.mt <= 0) { S.mode = 'dig'; S.mt = R.rnd(C.again[0], C.again[1]); R.sfx.pu(); R.say('没赶上,它又钻走了', '#ffd0c8'); } } },
+  draw(g, R) { const S = this.S; if (!S) return;
+    for (const p of S.trail) { g.fillStyle = 'rgba(110,80,45,' + Math.min(0.85, p.l / this.C.trail) + ')'; g.beginPath(); g.ellipse(p.x, p.y, 9, 6, 0, 0, 7); g.fill(); }      // 土痕
+    if (S.ph === 'play') {
+      if (S.mode === 'dig') { g.fillStyle = '#7a5a30'; g.beginPath(); g.ellipse(S.x, S.y, 13, 8, 0, 0, 7); g.fill(); }
+      else { const k = S.mode === 'pop' ? Math.min(1, (this.C.pop - S.mt) / 0.2) : 1, sh = Math.sin(S.t * 30) * 1.5;
+        g.fillStyle = '#7a5a30'; g.beginPath(); g.ellipse(S.x + sh, S.y + 6, 30, 14, 0, 0, 7); g.fill();      // 土堆
+        g.fillStyle = this.color; g.beginPath(); g.ellipse(S.x - 9, S.y - 8 * k, 6, 11 * k, -0.2, 0, 7); g.ellipse(S.x + 9, S.y - 8 * k, 6, 11 * k, 0.2, 0, 7); g.fill();      // 两只耳朵
+        if (S.mode === 'ears') { g.strokeStyle = this.near() ? 'rgba(255,224,102,.85)' : 'rgba(255,255,255,.35)'; g.setLineDash([5, 6]); g.lineWidth = 2; g.beginPath(); g.arc(S.x, S.y, this.C.near, 0, 7); g.stroke(); g.setLineDash([]);
+          g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(S.x - 26, S.y + 26, 52, 5); g.fillStyle = '#ffe066'; g.fillRect(S.x - 26, S.y + 26, 52 * S.mt / this.C.ears, 5); } } }
+    R.person(S.px, S.py, { walk: S.mov > 0 });
+    if (S.ph === 'play' && S.mode === 'ears' && this.near()) { const b = this.BTN, p = 1 + 0.06 * Math.sin(S.t * 20);
+      g.fillStyle = '#ffb703'; g.beginPath(); g.roundRect(b[0] - (p - 1) * 50, b[1] - (p - 1) * 30, b[2] * p, b[3] * p, 20); g.fill(); R.label('翻!', b[0] + b[2] / 2, b[1] + b[3] / 2, 30, '#222', false); } },
+  tip(R) { const S = this.S; if (S.ph !== 'play') return ''; if (S.mode === 'pop') return '它冒耳朵了,看它往哪钻';
+    if (S.mode === 'ears') return this.near() ? '点右下角"翻"' : '土堆冒耳朵了!快过去'; return '按住拖着跑,沿土痕跟住'; },
+};
+</script>
+<script src="jar.js"></script>
+</body></html>

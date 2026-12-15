@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="zh"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>绕后挥一下</title>
+<style>
+html,body{margin:0;height:100%;background:#1d2a24;font-family:"Microsoft YaHei","PingFang SC",sans-serif}
+body{display:flex;align-items:center;justify-content:center}
+canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*740/420));aspect-ratio:420/740}
+</style></head><body>
+<canvas id="c" width="420" height="740"></canvas>
+<script>
+// 土系 · 绕后挥一下。12-15 用户逐项看实录后选定,照 clips/mini_绕后挥一下.mp4 做。数都是自拟。
+// 实录:第 0~5 秒镜头在身后,角色沿一条街正面跑向前方的小怪(实录里没有绕后);第 6 秒挥武器打中,弹出"对决"特效。
+// 这里:一条竖着的街,它在前方来回晃;按住拖着跑过去,贴近时右下出"挥"键,挥中 = 扔罐子。
+//   贴得太久它会察觉(头上"?"变"!")往后一跳,所以要一口气冲到跟前就挥;挥空有 0.6 秒收招。
+window.GAME = {
+  sys: '土系', name: '绕后挥一下', beat: '一口气冲到它跟前,趁它没察觉挥一下', color: '#b9875a', bg: '#5b6170',
+  limit: 11,      // 时限(秒,自拟)= 正常一局(约 5~6 秒,实录 6 秒挥中)+ 约 5 秒;到点算逃走,见 jar.js
+  flashColor: '#7fd6ff',
+  how: ['街道前方有一只帕萌在晃', '按住往哪拖,你就往哪跑,冲到它跟前', '右下出"挥"键就点;在它跟前待久了它会往后跳开'],
+  C: { run: 180, sway: 50, reach: 72, notice: 110, sense: 0.6, hop: 90, wind: 0.15, recover: 0.6 },
+  ST: [90, 330],      // 街两边墙的 x
+  BTN: [290, 560, 120, 70],
+  me: { x: 210, y: 610 },
+  init(R) { this.S = { ph: 'play', t: 0, x: 210, y: 270, vx: 1, aware: 0, hopT: 0, hy0: 0, hy1: 0, px: 210, py: 610, fx: null, mov: 0, sw: 0, rec: 0, slash: 0 }; },
+  near() { const S = this.S; return R.dist(S.px, S.py - 20, S.x, S.y) <= this.C.reach; },
+  down(x, y, R) { const S = this.S, b = this.BTN; if (S.ph !== 'play') return;
+    if (this.near() && S.sw <= 0 && S.rec <= 0 && x > b[0] && x < b[0] + b[2] && y > b[1] && y < b[1] + b[3]) { S.sw = this.C.wind; R.arm = 0.3; R.armTo = [S.x, S.y]; R.sfx.whoosh(); return; }
+    S.fx = [x, y]; },
+  move(x, y, R, d) { if (d && this.S.fx) this.S.fx = [x, y]; },
+  up() { this.S.fx = null; },
+  update(dt, R) { const S = this.S, C = this.C, [L, Rt] = this.ST; S.t += dt; S.slash = Math.max(0, S.slash - dt);
+    if (S.ph !== 'play') return;
+    S.mov = Math.max(0, S.mov - dt); S.rec = Math.max(0, S.rec - dt);
+    if (S.fx && S.sw <= 0) { const d = R.dist(S.px, S.py, S.fx[0], S.fx[1]); if (d > 3) { const st = Math.min(d, C.run * dt); S.px += (S.fx[0] - S.px) / d * st; S.py += (S.fx[1] - S.py) / d * st; S.mov = 0.1;
+      S.px = R.clamp(S.px, L + 14, Rt - 14); S.py = R.clamp(S.py, 170, 630); S.stp = (S.stp || 0) - dt; if (S.stp <= 0) { S.stp = 0.22; R.sfx.step(); } } }
+    // 它:左右晃;你进了察觉圈就开始攒"察觉",满了往后(上)跳开
+    if (S.hopT > 0) { S.hopT -= dt; const k = 1 - S.hopT / 0.2; S.y = S.hy0 + (S.hy1 - S.hy0) * k; }
+    else { S.x += S.vx * C.sway * dt; if (S.x < L + 30 || S.x > Rt - 30) S.vx = -S.vx;
+      if (R.dist(S.px, S.py, S.x, S.y) < C.notice) { S.aware += dt; if (S.aware >= C.sense) { S.aware = 0; S.hopT = 0.2; S.hy0 = S.y; S.hy1 = Math.max(170, S.y - C.hop); if (S.hy1 > S.hy0 - 20) S.hy1 = Math.min(560, S.y + C.hop * 0.6); R.sfx.pop(); R.say('它察觉了,跳开了', '#ffd0c8'); } }
+      else S.aware = Math.max(0, S.aware - dt); }
+    if (S.sw > 0) { S.sw -= dt; if (S.sw <= 0) { S.slash = 0.25;
+      if (this.near()) { if (!R.throwJar(S.x, S.y)) return; S.ph = 'gone'; R.bump(S.x, S.y, 1.15); R.quake = 0.12; R.result([{ x: S.x, y: S.y, ok: true }]); }
+      else { S.rec = C.recover; R.say('挥空了', '#ffd0c8'); } } } },
+  draw(g, R) { const S = this.S; if (!S) return; const [L, Rt] = this.ST;
+    g.fillStyle = '#3c4250'; g.fillRect(0, 130, L, 520); g.fillRect(Rt, 130, 420 - Rt, 520);      // 两边墙
+    g.strokeStyle = 'rgba(255,255,255,.08)'; g.lineWidth = 1; for (let y = 150; y < 650; y += 26) { g.beginPath(); g.moveTo(L, y); g.lineTo(Rt, y); g.stroke(); }      // 石板路
+    if (S.ph === 'play') { R.blob(S.x, S.y, 20, '#a678d8');
+      if (S.aware > 0) R.label(S.aware > this.C.sense * 0.6 ? '!' : '?', S.x, S.y - 40, 22, S.aware > this.C.sense * 0.6 ? '#ff8a80' : '#ffe066');
+      g.strokeStyle = this.near() ? 'rgba(127,214,255,.85)' : 'rgba(255,255,255,.3)'; g.setLineDash([5, 6]); g.lineWidth = 2; g.beginPath(); g.arc(S.x, S.y, this.C.reach, 0, 7); g.stroke(); g.setLineDash([]); }
+    R.person(S.px, S.py, { walk: S.mov > 0, aim: S.sw > 0 ? [S.x, S.y] : null });
+    if (S.slash > 0) { g.strokeStyle = 'rgba(127,214,255,' + S.slash * 4 + ')'; g.lineWidth = 6; g.beginPath(); g.arc(S.px, S.py - 26, this.C.reach * 0.9, -Math.PI * 0.9, -Math.PI * 0.1); g.stroke(); }
+    if (S.ph === 'play' && this.near() && S.rec <= 0) { const b = this.BTN, p = 1 + 0.06 * Math.sin(S.t * 20);
+      g.fillStyle = '#ffb703'; g.beginPath(); g.roundRect(b[0] - (p - 1) * 50, b[1] - (p - 1) * 30, b[2] * p, b[3] * p, 20); g.fill(); R.label('挥!', b[0] + b[2] / 2, b[1] + b[3] / 2, 30, '#222', false); } },
+  tip(R) { const S = this.S; if (S.ph !== 'play') return ''; if (S.rec > 0) return '收招中…'; if (this.near()) return '点右下角"挥"'; return S.aware > 0 ? '它快察觉了,冲!' : '按住拖着跑,冲到它跟前'; },
+};
+</script>
+<script src="jar.js"></script>
+</body></html>

@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="zh"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>扔夹等它踩</title>
+<style>
+html,body{margin:0;height:100%;background:#1d2a24;font-family:"Microsoft YaHei","PingFang SC",sans-serif}
+body{display:flex;align-items:center;justify-content:center}
+canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*740/420));aspect-ratio:420/740}
+</style></head><body>
+<canvas id="c" width="420" height="740"></canvas>
+<script>
+// 基础 · 扔夹等它踩。12-15 用户逐项看实录后选定,照 clips/mini_扔夹等它踩.mp4 做。数都是自拟。
+// 实录:野猪在草地上溜达,人在场上放下罗网;它发现人就直冲过来,"就算没丢中,被发现后它也会自投罗网";第 7 秒罗网落地成圈,捕获数 +1。
+// 这里:点地面 = 扔一张罗网(= 一个罐子),落地成圈留在那;落下时罩住它、或它冲过来踩进圈,都算抓到。它撞到你就跑了。
+window.GAME = {
+  sys: '基础', name: '扔夹等它踩', beat: '它发现你直冲过来,网就铺在它必经的路上', color: '#a0745a', bg: '#4f7a45',
+  limit: 0,      // 12-15 用户"基础不限时":本抓法用户分在"基础",不限时(原 15 秒)
+  flashColor: '#ffd54a',
+  how: ['它在草地上溜达,过一会儿会发现你', '发现你后它会直冲过来', '点地面扔罗网:罩住它、或铺在它冲过来的路上'],
+  C: { walk: 50, notice: [2.5, 3.5], alert: 0.6, charge: 230, netR: 38, fly: 0.35 },
+  me: { x: 210, y: 610 },
+  init(R) { this.S = { ph: 'play', t: 0, x: R.rnd(90, 330), y: R.rnd(180, 300), a: Math.random() * 6.28, mode: 'roam', mt: R.rnd(this.C.notice[0], this.C.notice[1]), net: null, fly: [], turn: 1 }; },
+  catchAt(x, y, R) { const S = this.S; S.ph = 'gone'; S.x = x; S.y = y; R.sfx.net(); R.bump(x, y, 1.12); R.result([{ x, y, ok: true }]); },
+  down(x, y, R) { const S = this.S; if (S.ph !== 'play' || y < 140 || y > 580) return;
+    if (!R.throwJar(x, y)) return; S.fly.push({ x, y, t: 0 }); },
+  move() {}, up() {},
+  update(dt, R) { const S = this.S, C = this.C; S.t += dt;
+    for (const f of S.fly) f.t += dt;
+    if (S.ph !== 'play') return;
+    for (const f of S.fly) if (f.t >= C.fly && !f.done) { f.done = 1; S.net = { x: f.x, y: f.y }; R.sfx.net();
+      if (R.dist(f.x, f.y, S.x, S.y) <= C.netR) { this.catchAt(S.x, S.y, R); return; } else if (S.mode !== 'charge') R.say('没罩中,网铺在那了', '#ffe9a8'); }
+    S.fly = S.fly.filter(f => !f.done); S.mt -= dt;
+    if (S.mode === 'roam') { S.turn -= dt; if (S.turn <= 0) { S.a += R.rnd(-1.5, 1.5); S.turn = R.rnd(0.8, 1.5); }
+      S.x += Math.cos(S.a) * C.walk * dt; S.y += Math.sin(S.a) * C.walk * dt;
+      if (S.x < 50 || S.x > 370) { S.a = Math.PI - S.a; S.x = R.clamp(S.x, 50, 370); } if (S.y < 170 || S.y > 360) { S.a = -S.a; S.y = R.clamp(S.y, 170, 360); }
+      if (S.mt <= 0) { S.mode = 'alert'; S.mt = C.alert; R.sfx.pu(); R.say('它发现你了!', '#ffd0c8'); } }
+    else if (S.mode === 'alert') { if (S.mt <= 0) { S.mode = 'charge'; S.a = Math.atan2(R.me.y - 20 - S.y, R.me.x - S.x); R.quake = 0.08; } }
+    else if (S.mode === 'charge') { S.x += Math.cos(S.a) * C.charge * dt; S.y += Math.sin(S.a) * C.charge * dt;
+      S.st = (S.st || 0) - dt; if (S.st <= 0) { S.st = 0.15; R.sfx.step(); R.quake = Math.max(R.quake, 0.03); }
+      if (R.dist(S.x, S.y, R.me.x, R.me.y - 20) < 28) { S.ph = 'gone'; R.quake = 0.25; R.flee(S.x, S.y, '它撞翻你跑了'); return; } }
+    if (S.net && R.dist(S.net.x, S.net.y, S.x, S.y) <= C.netR * 0.8) { R.say('自投罗网!', '#c9ffcf'); this.catchAt(S.net.x, S.net.y, R); } },
+  draw(g, R) { const S = this.S, C = this.C; if (!S) return;
+    g.fillStyle = '#3f6a3a'; for (let i = 0; i < 14; i++) { g.beginPath(); g.ellipse((i * 67) % 420, 160 + (i * 113) % 420, 26, 10, 0, 0, 7); g.fill(); }      // 草丛
+    if (S.net) { g.strokeStyle = '#f2d36b'; g.lineWidth = 2; g.beginPath(); g.arc(S.net.x, S.net.y, C.netR, 0, 7); g.stroke();
+      g.save(); g.beginPath(); g.arc(S.net.x, S.net.y, C.netR, 0, 7); g.clip(); g.strokeStyle = 'rgba(242,211,107,.5)'; g.lineWidth = 1;
+      for (let k = -C.netR; k <= C.netR; k += 10) { g.beginPath(); g.moveTo(S.net.x + k, S.net.y - C.netR); g.lineTo(S.net.x + k, S.net.y + C.netR); g.moveTo(S.net.x - C.netR, S.net.y + k); g.lineTo(S.net.x + C.netR, S.net.y + k); g.stroke(); } g.restore(); }
+    for (const f of S.fly) { const k = Math.min(1, f.t / C.fly), x = R.me.x + (f.x - R.me.x) * k, y = R.me.y - 30 + (f.y - R.me.y + 30) * k - Math.sin(k * Math.PI) * 80;
+      g.strokeStyle = 'rgba(255,224,102,.6)'; g.setLineDash([4, 5]); g.beginPath(); g.moveTo(R.me.x, R.me.y - 30); g.quadraticCurveTo((R.me.x + f.x) / 2, Math.min(R.me.y, f.y) - 100, f.x, f.y); g.stroke(); g.setLineDash([]);
+      g.strokeStyle = '#f2d36b'; g.lineWidth = 2; g.beginPath(); g.arc(x, y, 8 + k * (C.netR - 8), 0, 7); g.stroke(); }
+    if (S.ph === 'play') { R.blob(S.x, S.y, 22, this.color);
+      if (S.mode === 'alert') R.label('!', S.x, S.y - 40, 30, '#ffe066');
+      if (S.mode === 'charge') { g.strokeStyle = 'rgba(255,120,100,.5)'; g.lineWidth = 6; g.beginPath(); g.moveTo(S.x, S.y); g.lineTo(R.me.x, R.me.y - 20); g.stroke(); } }
+    R.person(R.me.x, R.me.y); },
+  tip(R) { const S = this.S; if (S.ph !== 'play') return ''; return { roam: S.net ? '网铺好了,等它冲过来' : '点地面扔罗网,罩它或铺在它和你之间', alert: '它要冲过来了!', charge: '冲过来了…' }[S.mode]; },
+};
+</script>
+<script src="jar.js"></script>
+</body></html>
