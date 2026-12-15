@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>骑着追套上</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #1d2a24; color: #cfd8d3;
+    font-family: "Microsoft YaHei", "PingFang SC", sans-serif; }
+  body { display: flex; flex-direction: column; align-items: center; justify-content: center; justify-content: safe center; }
+  canvas { background: #6cbb3c; border-radius: 10px; touch-action: none;
+    height: min(calc(100vh - 130px), 740px, calc((100vw - 8px) * 740 / 420));
+    height: min(calc(100dvh - 130px), 740px, calc((100vw - 8px) * 740 / 420)); aspect-ratio: 420 / 740; }
+  p { margin: 6px 12px 0; font-size: 12px; line-height: 1.5; max-width: 520px; text-align: center; opacity: .8; }
+</style>
+</head>
+<body>
+<canvas id="c" width="420" height="740"></canvas>
+<p>操作:坐骑一直往前跑;按住左右拖(电脑上鼠标左右移、或方向键)转向,追到动物身边自动套上并骑上它;躲开树和石头骑到头顶心形圈转满就驯服,圈没满撞上障碍会被甩下、它逃走。</p>
+<script>
+// ===== 骑着追套上(2026-12-15,从 playable 母版复制起手;ty/5/catch/roblox 下的小样 rb-qizhui)=====
+// 来源:Roblox「Raise Animals」实机视频逐秒拆(数据/结果/卡片_视频/RB_RaiseAnimals.json 与 _核.json,原片 YouTube WFnnOxJZYNw 第 100~148 秒)。
+//   看到的:骑坐骑在峡谷沙地上往前跑追动物;靠近后脚下出白圈、自动套上(没看到按键提示),套上弹 +25 红宝石;
+//           套上后换骑到新动物上继续往前跑、躲树和石头;前方黑边圆圈里有粉色心,粉色弧沿圆环慢慢转满;
+//           撞障碍坐骑倒下、弹死亡界面(重试/原地复活/回大厅)。追到套住约 4 秒;驯服要骑多久没拍到(骑 20 多秒圈看似满了但没见成功提示)。
+//   推断:平时只控方向(身后视角一直左右修正);"靠近就自动套"另有旁白佐证。
+//   自拟(视频里没有或没拍清,为了做成一屏小样自己定的):
+//     - 画面改成俯视、竖屏往上跑;草地 + 方块树石(Roblox 方块风格),两边是方块崖壁。
+//     - 手机操作:按住左右拖,坐骑往手指那一列拐;电脑上鼠标左右移或方向键。
+//     - 驯服时间压到 4~6 秒(每只随机);骑野兽时它会左右乱窜(挣扎),要自己拉回来躲障碍。
+//     - 失败只算一种:套上后心形圈没满就撞上树石 = 被甩下,它逃走。没追上(被甩在身后)不算失败,换下一只再追。
+//     - 自己的坐骑撞到树石只是绊一下、慢一会,不死(原作是死亡重来)。驯服后回到自己的坐骑(原作是骑着新动物继续跑)。
+//     - 下面 CFG 里所有数都是自拟。
+// 这一版的三句话(开工约束):
+//   1. 要回答:"骑着追、靠近自动套、骑稳几秒才算收住"这种抓法,连抓几只还想不想玩(追的手感、被甩下烦不烦)。
+//   2. 做到哪:单个网页一屏,一个操作(左右转向);一局 90 秒或驯服满 6 只结束;不做背包、养成、红宝石、死亡复活。
+//   3. 怎么算回答了:电脑替人玩 30 局 0 报错 0 卡死,驯服率(驯服 ÷ 套上)在 30%~80%;再由人自己玩。
+
+// ================= 可调的数(改这里调手感;全部自拟) =================
+const CFG = {
+  time: 90,           // 一局几秒
+  goal: 6,            // 驯服满几只提前结束
+  rideSpeed: 230,     // 自己的坐骑每秒往前跑多少像素
+  steer: 280,         // 左右转向每秒最多挪多少像素
+  petSpeed: 160,      // 野生动物每秒往前跑多少像素(比坐骑慢才追得上)
+  petDodge: 150,      // 动物发现你靠近时往旁边躲,每秒多少像素
+  fleeR: 120,         // 离多近动物开始躲(像素)
+  lassoR: 40,         // 离多近自动套上(像素),追的时候脚下白虚线圈就画这么大
+  tameMin: 4,         // 驯服最少要骑几秒(心形圈转满)
+  tameMax: 6,         // 驯服最多要骑几秒
+  wildSpeed: 250,     // 骑在野兽上每秒往前跑多少像素
+  buck: 190,          // 野兽挣扎时一下把你往旁边甩多快(像素/秒)
+  buckEvery: 0.9,     // 野兽平均几秒挣扎一下
+  obsGap: 95,         // 树石平均隔多远一个(像素,越小越密)
+  stumble: 0.7,       // 自己的坐骑撞树石后慢几秒
+  pets: 2,            // 前方同时有几只野生动物
+};
+// 工作台上点"几组数"时,数放在网址后缀 #cfg={...} 里带进来
+try { const m = location.hash.match(/cfg=([^&]*)/); if (m) Object.assign(CFG, JSON.parse(decodeURIComponent(m[1]))); } catch (e) {}
+
+// ================= 声音(WebAudio,打不开就不响) =================
+let AC = null;
+function audioOn() { try { if (!AC) { const A = window.AudioContext || window.webkitAudioContext; if (A) AC = new A(); } if (AC && AC.resume) AC.resume(); } catch (e) { AC = null; } }
+function tone(f0, f1, dur, type, vol, delay) {
+  try {
+    if (!AC) return; const t = AC.currentTime + (delay || 0), o = AC.createOscillator(), v = AC.createGain();
+    o.type = type || 'sine'; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    v.gain.setValueAtTime(vol || 0.2, t); v.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(v); v.connect(AC.destination); o.start(t); o.stop(t + dur + 0.02);
+  } catch (e) {}
+}
+function sfx(k) {
+  try {
+    if (k === 'lasso') { tone(260, 900, 0.18, 'triangle', 0.22); tone(900, 500, 0.12, 'square', 0.08, 0.18); }       // 甩绳"嗖—啪"
+    if (k === 'tame') { [523, 659, 784, 1047].forEach((f, i) => tone(f, f, 0.16, 'triangle', 0.2, i * 0.09)); }       // 驯服:上行四音
+    if (k === 'fail') { tone(220, 70, 0.35, 'sawtooth', 0.18); }                                                          // 被甩下:往下一沉
+    if (k === 'bump') { tone(140, 90, 0.12, 'square', 0.12); }                                                            // 绊一下
+  } catch (e) {}
+}
+
+// ================= 规则(不碰画布) =================
+const W = 420, H = 740, L = 34, R = W - 34, PSY = 560;      // 左右能跑的边;主角固定画在屏幕 PSY 高度,世界往下滚
+const KINDS = [ { n: '小羊', c: '#f4f1e8', d: '#c9c2b0' }, { n: '斑马', c: '#f2f2f2', d: '#222', stripe: 1 },
+  { n: '北极熊', c: '#e9f3f7', d: '#a9c4cf' }, { n: '小猪', c: '#f5a7b8', d: '#d77a8f' }, { n: '鹿', c: '#c08a52', d: '#7a5230' } ];
+let S;
+function rnd(a, b) { return a + Math.random() * (b - a); }
+function clampX(x) { return Math.max(L, Math.min(R, x)); }
+function reset() {
+  S = { state: 'ready', t: 0, x: W / 2, y: 0, tx: W / 2, vx: 0, mode: 'chase', slow: 0, safe: 0,
+    pets: [], obs: [], genY: 320, ride: null, fx: [], msg: null, runners: [],
+    hooks: 0, tamed: 0, thrown: 0, lost: 0, bumps: 0, tameT: [], lastHook: 0, chaseT: [] };
+  for (let i = 0; i < CFG.pets; i++) S.pets.push(newPet(rnd(260, 520)));
+  genObs();
+}
+function newPet(ahead) { const k = KINDS[Math.floor(Math.random() * KINDS.length)];
+  return { k, x: rnd(L + 20, R - 20), y: S.y + ahead, vx: 0, turn: rnd(0.5, 1.2), born: S.t }; }
+function genObs() {
+  while (S.genY < S.y + 820) {
+    S.genY += rnd(CFG.obsGap * 0.5, CFG.obsGap * 1.5);
+    const tree = Math.random() < 0.55; S.obs.push({ x: rnd(L + 6, R - 6), y: S.genY, r: tree ? 20 : 15, tree });
+  }
+  S.obs = S.obs.filter(o => o.y > S.y - 260);
+}
+function say(x, sy, s, color) { S.msg = { x, sy, s, color: color || '#fff', life: 1.2 }; }      // 飘字只留一条
+function start() { audioOn(); reset(); S.state = 'play'; S.chaseStart = 0; }
+function hook(p) {      // 靠近自动套上:换骑到它身上,开始驯服
+  S.hooks++; S.lastHook = S.t; S.chaseT.push(+(S.t - S.chaseStart).toFixed(2));
+  S.ride = { k: p.k, need: rnd(CFG.tameMin, CFG.tameMax), got: 0, next: rnd(0.3, CFG.buckEvery * 1.6), push: 0 };
+  S.mode = 'ride'; S.x = p.x; S.tx = p.x; S.safe = 0.4;
+  S.fx.push({ x: p.x, y: p.y, life: 0.6, kind: 'ring' });
+  S.pets = S.pets.filter(q => q !== p);
+  say(p.x, PSY - 90, '套上了!骑稳别撞', '#ffffff'); sfx('lasso');
+}
+function endRide(ok) {
+  const r = S.ride;
+  if (ok) { S.tamed++; S.tameT.push(+r.need.toFixed(2)); say(S.x, PSY - 90, '驯服了 ' + r.k.n + '!', '#ffe066'); sfx('tame');
+    S.fx.push({ x: S.x, y: S.y, life: 1.0, kind: 'hearts' }); }
+  else { S.thrown++; say(S.x, PSY - 90, '没收住,被甩下,' + r.k.n + '跑了', '#ff9a76'); sfx('fail');
+    S.runners.push({ k: r.k, x: S.x, y: S.y + 10, vx: S.x < W / 2 ? 260 : -260, life: 1.4 }); S.slow = CFG.stumble; }
+  S.ride = null; S.mode = 'chase'; S.safe = 1.0; S.chaseStart = S.t;
+  if (S.tamed >= CFG.goal) S.state = 'over';
+}
+function update(dt) {
+  if (S.msg) { S.msg.life -= dt; S.msg.sy -= 18 * dt; if (S.msg.life <= 0) S.msg = null; }
+  for (const f of S.fx) f.life -= dt; S.fx = S.fx.filter(f => f.life > 0);
+  for (const r of S.runners) { r.life -= dt; r.x += r.vx * dt; r.y += CFG.rideSpeed * 1.3 * dt; } S.runners = S.runners.filter(r => r.life > 0);
+  if (S.state !== 'play') return;
+  S.t += dt; S.slow = Math.max(0, S.slow - dt); S.safe = Math.max(0, S.safe - dt);
+  const ride = S.ride;
+  // 往前跑 + 左右转向(野兽挣扎会额外把你往旁边推)
+  const fwd = ride ? CFG.wildSpeed : CFG.rideSpeed * (S.slow > 0 ? 0.4 : 1);
+  S.y += fwd * dt;
+  const dx = S.tx - S.x, st = CFG.steer * dt; S.x += Math.abs(dx) > st ? Math.sign(dx) * st : dx;
+  if (ride) {
+    ride.next -= dt; if (ride.next <= 0) { ride.push = (Math.random() < 0.5 ? -1 : 1) * CFG.buck; ride.next = rnd(CFG.buckEvery * 0.5, CFG.buckEvery * 1.5); }
+    S.x += ride.push * dt; ride.push *= Math.exp(-2.2 * dt);
+  }
+  S.x = clampX(S.x);
+  genObs();
+  // 撞树石
+  if (S.safe <= 0) for (const o of S.obs) if (Math.hypot(o.x - S.x, (o.y - S.y) * 1.2) < o.r + 13) {
+    if (ride) { endRide(false); } else { S.bumps++; S.slow = CFG.stumble; S.safe = 0.9; say(S.x, PSY - 70, '绊了一下', '#ffd0d0'); sfx('bump'); }
+    break;
+  }
+  if (S.state !== 'play') return;
+  if (S.ride) { S.ride.got += dt; if (S.ride.got >= S.ride.need) endRide(true); }
+  // 野生动物:往前跑,左右换方向;你靠近就往旁边躲
+  for (const p of S.pets) {
+    p.y += CFG.petSpeed * dt; p.turn -= dt;
+    if (p.turn <= 0) { p.vx = rnd(-70, 70); p.turn = rnd(0.5, 1.2); }
+    let vx = p.vx; const d = Math.hypot(p.x - S.x, p.y - S.y);
+    if (!S.ride && d < CFG.fleeR && p.y > S.y - 10) vx += (p.x >= S.x ? 1 : -1) * CFG.petDodge;
+    p.x += vx * dt; if (p.x < L + 10 || p.x > R - 10) { p.vx = -p.vx; p.x = Math.max(L + 10, Math.min(R - 10, p.x)); }
+  }
+  if (!S.ride && S.state === 'play' && S.t < CFG.time) { const p = S.pets.find(q => Math.hypot(q.x - S.x, q.y - S.y) < CFG.lassoR); if (p) hook(p); }
+  // 被甩在身后的算跟丢(不算失败),补一只新的
+  for (let i = S.pets.length - 1; i >= 0; i--) if (S.pets[i].y < S.y - 200) { S.pets.splice(i, 1); if (!S.ride) S.lost++; }      // 骑乘中被超过的不算跟丢
+  while (S.pets.length < CFG.pets) S.pets.push(newPet(rnd(380, 560)));
+  if (S.t >= CFG.time && !S.ride) S.state = 'over';      // 时间到时正骑着的,等这一只驯服或甩下再结算(驯服+甩下=套上)
+}
+
+// ================= 画面(只读 S) =================
+const cv = document.getElementById('c'), g = cv.getContext('2d'); cv.width = W; cv.height = H;
+const sy = wy => PSY - (wy - S.y);      // 世界坐标换屏幕高度
+function label(s, x, y, size, color, stroke) {      // 写字,默认带黑边
+  g.font = 'bold ' + size + 'px "Microsoft YaHei", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  if (stroke !== false) { g.lineWidth = 5; g.lineJoin = 'round'; g.strokeStyle = 'rgba(0,0,0,.75)'; g.strokeText(s, x, y); }
+  g.fillStyle = color || '#fff'; g.fillText(s, x, y);
+}
+function box(x, y, w, h, c, edge) { g.fillStyle = c; g.fillRect(x - w / 2, y - h / 2, w, h); if (edge) { g.strokeStyle = edge; g.lineWidth = 2; g.strokeRect(x - w / 2, y - h / 2, w, h); } }
+function beast(x, y, k, s, t) {      // 方块动物(俯视,头朝上):身子、头、四条腿
+  s = s || 1; const leg = Math.sin(t * 18) * 4 * s;
+  g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(x - 15 * s, y - 14 * s, 32 * s, 40 * s);
+  box(x - 10 * s, y - 10 * s + leg, 7 * s, 9 * s, k.d); box(x + 10 * s, y - 10 * s - leg, 7 * s, 9 * s, k.d);
+  box(x - 10 * s, y + 14 * s - leg, 7 * s, 9 * s, k.d); box(x + 10 * s, y + 14 * s + leg, 7 * s, 9 * s, k.d);
+  box(x, y + 2 * s, 22 * s, 30 * s, k.c, k.d);
+  if (k.stripe) { g.fillStyle = '#222'; for (let i = 0; i < 3; i++) g.fillRect(x - 11 * s, y - 6 * s + i * 8 * s, 22 * s, 3 * s); }
+  box(x, y - 18 * s, 16 * s, 14 * s, k.c, k.d);
+  g.fillStyle = '#222'; g.fillRect(x - 5 * s, y - 21 * s, 3 * s, 3 * s); g.fillRect(x + 2 * s, y - 21 * s, 3 * s, 3 * s);
+}
+function rider(x, y) {      // 骑手:方块小人(黄头、蓝身)
+  box(x, y + 2, 16, 12, '#2f6fd6', '#1b3f80'); box(x, y - 6, 11, 11, '#f7d33e', '#a8891c');
+  g.fillStyle = '#222'; g.fillRect(x - 3, y - 8, 2, 2); g.fillRect(x + 2, y - 8, 2, 2);
+}
+const MOUNT = { n: '坐骑', c: '#4a4a5a', d: '#22222c' };      // 自己的坐骑:深灰,和野生动物分得开
+function heartRing(x, y, f) {      // 黑边圆圈 + 粉色心 + 粉弧转满(视频里看到的样子)
+  g.fillStyle = 'rgba(0,0,0,.45)'; g.beginPath(); g.arc(x, y, 18, 0, 7); g.fill();
+  g.lineWidth = 3; g.strokeStyle = '#111'; g.beginPath(); g.arc(x, y, 18, 0, 7); g.stroke();
+  g.lineWidth = 5; g.strokeStyle = '#ff5fa2'; g.beginPath(); g.arc(x, y, 18, -Math.PI / 2, -Math.PI / 2 + f * Math.PI * 2); g.stroke();
+  g.fillStyle = '#ff5fa2'; g.beginPath(); g.moveTo(x, y + 7); g.bezierCurveTo(x - 12, y - 2, x - 6, y - 11, x, y - 4); g.bezierCurveTo(x + 6, y - 11, x + 12, y - 2, x, y + 7); g.fill();
+}
+function draw() {
+  // 草地:方块格子(Roblox 草地)跟着世界滚
+  g.fillStyle = '#6cbb3c'; g.fillRect(0, 0, W, H);
+  const off = (S.y % 40 + 40) % 40;
+  for (let r = -1; r < 20; r++) for (let c = 0; c < 11; c++) if ((r + c + Math.floor(S.y / 40)) % 2 === 0) { g.fillStyle = '#64b236'; g.fillRect(c * 40, r * 40 + off, 40, 40); }
+  g.strokeStyle = 'rgba(0,0,0,.06)'; g.lineWidth = 1; for (let r = -1; r < 20; r++) { g.beginPath(); g.moveTo(0, r * 40 + off); g.lineTo(W, r * 40 + off); g.stroke(); }
+  // 两边方块崖壁
+  for (const side of [0, 1]) { const x0 = side ? R + 4 : 0; g.fillStyle = '#8a5a3a'; g.fillRect(x0, 0, 30, H);
+    g.fillStyle = '#6e4529'; for (let r = -1; r < 20; r++) g.fillRect(x0 + (r % 2 ? 0 : 15), r * 40 + off, 15, 20); }
+  // 树石
+  for (const o of S.obs) { const y = sy(o.y); if (y < -40 || y > H + 40) continue;
+    if (o.tree) { box(o.x, y + 4, 10, 12, '#6b4426'); box(o.x, y - 4, 40, 34, '#3f8f2a', '#2c6a1c'); box(o.x - 6, y - 8, 14, 12, '#4fa634'); }
+    else { box(o.x, y, 30, 24, '#8d939a', '#5f646a'); box(o.x - 5, y - 4, 12, 9, '#a5abb2'); } }
+  // 野生动物
+  for (const p of S.pets) { const y = sy(p.y); if (y < -40) { label('▲', p.x, 74, 16, '#fff'); continue; } beast(p.x, y, p.k, 0.9, S.t + p.born); }
+  for (const r of S.runners) beast(r.x, sy(r.y), r.k, 0.9, S.t * 1.5);
+  // 主角
+  const my = PSY;
+  if (S.mode === 'chase' && S.state === 'play') { g.setLineDash([5, 5]); g.lineWidth = 2; g.strokeStyle = 'rgba(255,255,255,.55)'; g.beginPath(); g.arc(S.x, my, CFG.lassoR, 0, 7); g.stroke(); g.setLineDash([]); }
+  const blink = S.safe > 0 && S.mode === 'chase' && Math.floor(S.t * 12) % 2;
+  if (!blink) { beast(S.x, my, S.ride ? S.ride.k : MOUNT, 1.05, S.t); rider(S.x, my - 2); }
+  for (const f of S.fx) { const y = sy(f.y);
+    if (f.kind === 'ring') { g.lineWidth = 4; g.strokeStyle = 'rgba(255,255,255,' + (f.life / 0.6).toFixed(2) + ')'; g.beginPath(); g.arc(f.x, y, 18 + (0.6 - f.life) * 60, 0, 7); g.stroke(); }
+    else for (let i = 0; i < 5; i++) { g.fillStyle = 'rgba(255,95,162,' + f.life.toFixed(2) + ')'; g.font = 'bold 18px sans-serif'; g.fillText('♥', S.x - 30 + i * 15, my - 40 - (1 - f.life) * 50 - (i % 2) * 10); } }
+  if (S.ride) heartRing(S.x, my - 52, Math.min(1, S.ride.got / S.ride.need));
+  if (S.slow > 0 && !S.ride && S.state === 'play') label('慢', S.x + 24, my - 22, 13, '#ffd0d0');
+  // 顶栏
+  g.fillStyle = 'rgba(0,0,0,.28)'; g.fillRect(0, 0, W, 60);
+  label('驯服 ' + S.tamed + '/' + CFG.goal + '   套上 ' + S.hooks + '   甩下 ' + S.thrown + '   剩 ' + Math.max(0, Math.ceil(CFG.time - S.t)) + ' 秒', W / 2, 22, 16);
+  label(S.ride ? '骑稳!躲开树石,等心形圈转满' : '追上去,靠近就自动套', W / 2, 46, 13, S.ride ? '#ffb3d1' : '#e6f5d0');
+  label(Math.floor(S.y / 20) + 'm', W - 30, 46, 13, '#fff');
+  if (S.msg) { g.font = 'bold 18px "Microsoft YaHei", sans-serif'; const w = g.measureText(S.msg.s).width + 10;
+    label(S.msg.s, Math.min(W - w / 2 - 6, Math.max(w / 2 + 6, S.msg.x)), Math.max(84, S.msg.sy), 18, S.msg.color); }
+  if (S.state !== 'play') { g.fillStyle = 'rgba(15,20,25,.72)'; g.fillRect(0, 0, W, H); }
+  if (S.state === 'ready') { label('骑着追,靠近自动套上', W / 2, 330, 24); label('套上后躲开树石,心形圈转满 = 驯服', W / 2, 370, 16, '#ffb3d1');
+    label('圈没满就撞上 = 被甩下,它逃走', W / 2, 398, 15, '#ff9a76'); label('按住左右拖转向', W / 2, 426, 15, '#ddd'); button('开始'); }
+  if (S.state === 'over') { label(S.tamed >= CFG.goal ? '驯服满了!' : '时间到', W / 2, 320, 28, '#ffe066');
+    label('驯服 ' + S.tamed + ' 只 / 套上 ' + S.hooks + ' 次', W / 2, 365, 20);
+    label('被甩下 ' + S.thrown + '   跟丢 ' + S.lost + '   绊倒 ' + S.bumps, W / 2, 400, 16, '#ddd'); button('再来一局'); }
+}
+const BTN = [120, 470, 180, 56];      // 开始按钮的位置和大小
+function button(s) { g.fillStyle = '#ffb703'; g.beginPath(); if (g.roundRect) g.roundRect(...BTN, 14); else g.rect(...BTN); g.fill(); /* 老浏览器没有 roundRect 就画直角 */ label(s, BTN[0] + BTN[2] / 2, BTN[1] + BTN[3] / 2, 22, '#222', false); }
+
+// ================= 操作 =================
+function pos(ev) { const r = cv.getBoundingClientRect(); return [(ev.clientX - r.left) / r.width * W, (ev.clientY - r.top) / r.height * H]; }
+const onBtn = (x, y) => x > BTN[0] && x < BTN[0] + BTN[2] && y > BTN[1] && y < BTN[1] + BTN[3];
+cv.addEventListener('pointermove', ev => { if (S.state === 'play') S.tx = clampX(pos(ev)[0]); });
+cv.addEventListener('pointerdown', ev => { const [x, y] = pos(ev); if (S.state !== 'play') { if (onBtn(x, y)) start(); return; } S.tx = clampX(x); });
+const keys = {};
+addEventListener('keydown', ev => { keys[ev.key] = true; if ((ev.key === ' ' || ev.key === 'Enter') && S.state !== 'play') start(); });
+addEventListener('keyup', ev => { keys[ev.key] = false; });
+
+// ================= 主循环 =================
+reset();
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  const kx = (keys.ArrowRight ? 1 : 0) - (keys.ArrowLeft ? 1 : 0);
+  if (kx && S.state === 'play') S.tx = clampX(S.x + kx * 60);
+  update(dt); draw(); requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+// ================= 试玩接口(给自动玩、调数面板、工作台用) =================
+function pathRisk(x) {      // 从现在往 x 那一列拐,往后 1.2 秒会离树石多近(越大越安全)
+  const sp = S.ride ? CFG.wildSpeed : CFG.rideSpeed; let px = S.x, best = 999;
+  for (let t = 0.05; t <= 1.2; t += 0.05) { const d = x - px; px += Math.abs(d) > CFG.steer * 0.05 ? Math.sign(d) * CFG.steer * 0.05 : d;
+    const wy = S.y + sp * t; for (const o of S.obs) { const dy = Math.abs(o.y - wy); if (dy > 40) continue; best = Math.min(best, Math.hypot(o.x - px, dy * 1.2) - o.r - 13 + t * 4); } }
+  return best;
+}
+function dodgeX(noise) {      // 挑一列拐过去不会撞的(带一点手抖)
+  let bx = S.x, bv = -1e9;
+  for (let x = L + 8; x <= R - 8; x += 16) { const v = Math.min(pathRisk(x), 40) - Math.abs(x - S.x) * 0.02; if (v > bv) { bv = v; bx = x; } }
+  return clampX(bx + rnd(-noise, noise));
+}
+function swipe(name, x) { return { name, drag: [S.tx, 640, clampX(x), 640], secs: 0.12 }; }
+window.PROTO = {
+  name: 'rb-qizhui', cfg: CFG,
+  params: [      // 调数面板里出滑杆的数
+    { key: 'tameMax', label: '驯服最多骑几秒', min: 2, max: 12, step: 0.5 },
+    { key: 'tameMin', label: '驯服最少骑几秒', min: 1, max: 10, step: 0.5 },
+    { key: 'obsGap', label: '树石平均隔多远(越小越密)', min: 50, max: 200, step: 5 },
+    { key: 'buck', label: '野兽挣扎甩多狠', min: 0, max: 400, step: 10 },
+    { key: 'petSpeed', label: '野生动物跑多快', min: 60, max: 240, step: 10 },
+    { key: 'lassoR', label: '离多近自动套上', min: 20, max: 80, step: 2 },
+  ],
+  state() { return S.state; },
+  done() { return S.state === 'over'; },
+  stats() { const n = S.chaseT.length;
+    return { 套上: S.hooks, 驯服: S.tamed, 驯服率: S.hooks ? +(S.tamed / S.hooks).toFixed(3) : 0, 被甩下: S.thrown, 跟丢: S.lost, 绊倒: S.bumps,
+      追到套上平均秒: n ? +(S.chaseT.reduce((a, b) => a + b, 0) / n).toFixed(2) : 0, 用时秒: Math.round(S.t) }; },
+  moveEvery: 0.25,
+  moves() {      // 像"随手但会看路"的人:追的时候往动物那一列拖;骑野兽时多半挑空的一列躲,偶尔手慢或拖偏
+    if (S.state === 'ready') return [{ name: '开始', tap: [BTN[0] + BTN[2] / 2, BTN[1] + BTN[3] / 2] }];
+    if (S.state !== 'play') return [];
+    const wait = { name: '手不动', do() {} };
+    if (S.ride) return [swipe('躲树石', dodgeX(12)), swipe('躲树石', dodgeX(12)), swipe('躲树石', dodgeX(12)), swipe('拖偏了', dodgeX(60)), wait, wait];
+    const ahead = S.pets.filter(p => p.y > S.y - 20).sort((a, b) => a.y - b.y)[0];
+    if (!ahead) return [wait];
+    const aimX = ahead.x + ahead.vx * 0.3;
+    return [swipe('往动物那拖', aimX + rnd(-15, 15)), swipe('往动物那拖', aimX + rnd(-15, 15)), swipe('往动物那拖', aimX + rnd(-15, 15)), swipe('躲树石', dodgeX(20)), wait];
+  },
+  restart() { start(); },
+};
+
+// ================= 调数面板(通用片段,同 调数面板_片段.js) =================
+(function () {
+  if (window.PROTO_HEADLESS || !window.PROTO || !document.body || !document.body.appendChild) return;
+  const P = window.PROTO, KEY = 'proto_preset_' + (P.name || 'x'), base = { ...P.cfg };
+  // 在工作台里打开时:不出右上角按钮,滑杆放在工作台右边的"调数"格子里,两边用 postMessage 传话
+  if (window.parent !== window) {
+    const say = () => parent.postMessage({ proto: 'hello', params: P.params, cfg: { ...P.cfg }, base }, '*');
+    addEventListener('message', e => {
+      if (e.source !== parent || !e.data) return; const d = e.data;
+      if (d.proto === 'set' && d.key in P.cfg) P.cfg[d.key] = +d.value;
+      if (d.proto === 'reset') { Object.assign(P.cfg, base); say(); }
+      if (d.proto === 'restart' && P.restart) P.restart();
+    });
+    say(); return;
+  }
+  const box = document.createElement('div');
+  box.style.cssText = 'position:fixed;right:8px;top:8px;z-index:99;font:13px/1.5 "Microsoft YaHei",sans-serif;color:#222';
+  box.innerHTML = '<button id="pk_t" style="padding:4px 10px">调数</button><div id="pk_p" style="display:none;background:#fffd;border:1px solid #999;border-radius:6px;padding:8px 10px;margin-top:4px;width:270px;max-height:80vh;overflow:auto"></div>';
+  document.body.appendChild(box);
+  const pane = box.querySelector('#pk_p'); box.querySelector('#pk_t').onclick = () => { pane.style.display = pane.style.display === 'none' ? 'block' : 'none'; };
+  const load = () => { try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) { return {}; } };
+  function draw() {
+    const sv = load();
+    pane.innerHTML = P.params.map(p => `<div>${p.label}:<b id="pk_v_${p.key}">${P.cfg[p.key]}</b><span style="color:#888">(原来 ${base[p.key]})</span><br><input type="range" data-k="${p.key}" min="${p.min}" max="${p.max}" step="${p.step}" value="${P.cfg[p.key]}" style="width:100%"></div>`).join('') +
+      `<div style="margin-top:6px">${['A', 'B'].map(n => `<button data-save="${n}">存成 ${n}</button> <button data-use="${n}" ${sv[n] ? '' : 'disabled'}>用 ${n}</button>`).join(' ')}</div>` +
+      '<div style="margin-top:6px"><button data-reset="1">回到原来的数</button> <button data-go="1">重开</button></div><div id="pk_n" style="color:#666;margin-top:4px"></div>';
+    pane.querySelectorAll('input').forEach(i => i.oninput = () => { P.cfg[i.dataset.k] = +i.value; pane.querySelector('#pk_v_' + i.dataset.k).textContent = i.value; });
+    pane.querySelectorAll('[data-save]').forEach(b => b.onclick = () => { const s = load(); s[b.dataset.save] = { ...P.cfg }; localStorage.setItem(KEY, JSON.stringify(s)); draw(); pane.querySelector('#pk_n').textContent = '已存成 ' + b.dataset.save; });
+    pane.querySelectorAll('[data-use]').forEach(b => b.onclick = () => { Object.assign(P.cfg, load()[b.dataset.use]); draw(); if (P.restart) P.restart(); pane.querySelector('#pk_n').textContent = '现在用的是 ' + b.dataset.use + ' 组,已重开'; });
+    pane.querySelector('[data-reset]').onclick = () => { Object.assign(P.cfg, base); draw(); };
+    pane.querySelector('[data-go]').onclick = () => { if (P.restart) P.restart(); };
+  }
+  draw();
+})();
+</script>
+</body>
+</html>

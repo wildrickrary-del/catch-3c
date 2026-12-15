@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>按住跟虫填条</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #1d2a24; color: #cfd8d3;
+    font-family: "Microsoft YaHei", "PingFang SC", sans-serif; }
+  body { display: flex; flex-direction: column; align-items: center; justify-content: safe center; }
+  canvas { background: #45c845; border-radius: 10px; touch-action: none;
+    height: min(calc(100vh - 130px), 740px, calc((100vw - 8px) * 740 / 420));
+    height: min(calc(100dvh - 130px), 740px, calc((100vw - 8px) * 740 / 420)); aspect-ratio: 420 / 740; }
+  p { margin: 6px 12px 0; font-size: 12px; line-height: 1.5; max-width: 520px; text-align: center; opacity: .8; }
+</style>
+</head>
+<body>
+<canvas id="c" width="420" height="740"></canvas>
+<p>操作:① 按住画面一下出网;② 点草地上冒出的白圈"拍",拍 3 下把帕萌引出来;③ 按住=白框往右推、松开=白框往左回,让白框罩住条上的帕萌,绿条涨满就抓到,绿条掉空它就跑了。</p>
+<script>
+// ===== 按住跟虫填条(2026-12-15,从 playable 母版复制起手;ty/5/catch/roblox 下的一屏小样)=====
+// 来源:Roblox「Catch Bugs!」实机视频(ItsChalls《Catch Bugs Guide》0:20-0:31,卡片 数据/结果/卡片_视频/RB_CatchBugs.json,核过的 _核.json)。
+//   看到的:按住出网(提示 Hold click to cast your net);点屏幕上的 SWAT 圈把虫引出来(同屏一个圈,换了 4 次位置);
+//   提示"按住并跟着虫直到条满",横条上虫图标左右移,下面一条绿条慢慢涨满,31.2 秒弹出虫名和重量;一只约 11 秒;
+//   第三人称在主角身后,草地是亮绿方块风格、蓝天。
+// 推断(画面里看到横条上有白色小框和虫,但看不到手怎么按):按住=白框往右推,松开=白框往左回(同类钓鱼玩法的常见做法);
+//   白框罩住虫时绿条涨,罩不住时掉;掉空=虫跑掉。视频里没拍到失败画面,"掉空就跑"是自拟。
+// 自拟:下面 CFG 里所有数(出网按多久、拍几下、白框多宽、涨掉多快、一局几只);一只压到约 4~6 秒(视频 11 秒)。
+//   失败只在进了填条以后:没收住才算失败、它跑掉;出网和拍圈阶段没有失败,没拍中圈会换位置再来。
+// 不用原游戏的名字、文字、美术;画面只取"方块草地 + 蓝天"的风格。
+// 这一版的三句话(开工约束):
+//   1. 要回答:"按住跟虫填条"放进抓宠里,连抓 8 只还想不想抓(手感、失败烦不烦)。
+//   2. 做到哪:单个网页、一屏、一种抓法;一局遇到 8 只帕萌或 90 秒结束;不做背包、卖虫、幸运值、养成。
+//   3. 怎么算回答了:电脑替人玩 30 局 0 报错 0 卡死,抓中率(抓到 ÷ 进了填条的只数)在 30%~85%;用户自己玩。
+
+// ================= 可调的数(改这里调手感,全部自拟) =================
+const CFG = {
+  bugs: 8,            // 一局遇到几只帕萌(进了填条才算一只)
+  time: 90,           // 一局最多几秒
+  castHold: 0.35,     // 出网要按住几秒
+  swatN: 3,           // 要拍中几下白圈才把帕萌引出来(视频里圈换了 4 次位置)
+  swatLife: 1.1,      // 白圈不拍的话几秒后换个位置
+  swatR: 34,          // 白圈多大(像素,点进圈里算拍中)
+  zoneW: 0.24,        // 白框占横条多宽(0~1)
+  pushAcc: 2.6,       // 按住时白框往右加速多快(横条宽 / 秒²)
+  fallAcc: 2.6,       // 松开时白框往左加速多快
+  maxV: 1.0,          // 白框最快每秒走多少(横条宽)
+  bugSpd: 0.3,        // 帕萌在横条上每秒挪多少(横条宽),每只随机 0.7~1.4 倍
+  fillStart: 0.35,    // 进填条时绿条已有多少(0~1)
+  fillRate: 0.6,      // 罩住时绿条每秒涨多少
+  drainRate: 0.3,     // 没罩住时绿条每秒掉多少
+  gap: 0.8,           // 抓到或跑掉后几秒来下一只
+};
+// 工作台上点"几组数"时,数放在网址后缀 #cfg={...} 里带进来
+try { const m = location.hash.match(/cfg=([^&]*)/); if (m) Object.assign(CFG, JSON.parse(decodeURIComponent(m[1]))); } catch (e) {}
+
+// ================= 规则(不碰画布) =================
+const W = 420, H = 740;
+const FIELD = [40, 250, 380, 500];      // 白圈会冒出来的草地范围 x1,y1,x2,y2
+const BAR = [40, 560, 340, 30];          // 横条位置 x,y,宽,高(只给画面和自动玩用,规则里用 0~1)
+let S;
+function rnd(a, b) { return a + Math.random() * (b - a); }
+function reset() {
+  S = { state: 'ready', t: 0, phase: 'cast', hold: false, charge: 0, wait: 0.3,
+    swat: null, swatGot: 0, bug: null, texts: [], swing: 0, flash: 0, fx: null,
+    casts: 0, swatTaps: 0, swatMiss: 0, met: 0, got: 0, lost: 0, catchT: [], fillT: [], tCast: 0, tFill: 0 };
+}
+function say(x, y, s, color) { S.texts.push({ x, y, s, color: color || '#fff', life: 1.1 }); }
+function start() { reset(); S.state = 'play'; sound('start'); }
+function newSwat() { S.swat = { x: rnd(FIELD[0], FIELD[2]), y: rnd(FIELD[1], FIELD[3]), life: CFG.swatLife }; }
+function press(x, y) {      // 按下
+  if (S.state !== 'play') return;
+  S.hold = true;
+  if (S.phase === 'swat' && S.swat) {
+    S.swatTaps++;
+    if (Math.hypot(x - S.swat.x, y - S.swat.y) <= CFG.swatR) {
+      S.swatGot++; sound('swat'); say(S.swat.x, S.swat.y - 40, '拍!', '#fff6a0');
+      if (S.swatGot >= CFG.swatN) toFill(S.swat.x, S.swat.y); else newSwat();
+    } else { S.swatMiss++; say(x, y - 30, '没拍中', '#ffd0d0'); }
+  }
+}
+function release() { S.hold = false; if (S.phase === 'cast') S.charge = 0; }
+function toFill(x, y) {
+  S.phase = 'fill'; S.swat = null; S.met++; S.tFill = S.t; sound('pop');
+  S.bug = { x: rnd(0.15, 0.85), to: rnd(0.1, 0.9), turn: rnd(0.6, 1.4), spd: CFG.bugSpd * rnd(0.7, 1.4),
+    m: 0.05, v: 0, fill: CFG.fillStart, wx: x, wy: y };
+  say(W / 2, 230, '帕萌出来了!按住框往右、松开往左', '#ff6b6b');
+}
+function endBug(ok) {
+  const b = S.bug; S.fx = { ok, x: b.wx, y: b.wy, life: 1 };
+  if (ok) { S.got++; S.catchT.push(+(S.t - S.tCast).toFixed(2)); S.flash = 0.35; sound('catch'); say(W / 2, 300, '抓到了!', '#ffe066'); }
+  else { S.lost++; sound('lost'); say(W / 2, 300, '没收住,跑掉了', '#ff9a76'); }
+  S.fillT.push(+(S.t - S.tFill).toFixed(2));
+  S.bug = null; S.phase = 'cast'; S.wait = CFG.gap; S.charge = 0;
+  if (S.met >= CFG.bugs) S.state = 'over';
+}
+function update(dt) {
+  for (const t of S.texts) { t.life -= dt; t.y -= 26 * dt; }
+  S.texts = S.texts.filter(t => t.life > 0);
+  S.swing = Math.max(0, S.swing - dt); S.flash = Math.max(0, S.flash - dt);
+  if (S.fx) { S.fx.life -= dt; if (S.fx.life <= 0) S.fx = null; }
+  if (S.state !== 'play') return;
+  S.t += dt;
+  if (S.phase === 'cast') {
+    if (S.wait > 0) { S.wait -= dt; S.charge = 0; }
+    else if (S.hold) { S.charge += dt; if (S.charge >= CFG.castHold) {
+      S.phase = 'swat'; S.casts++; S.swatGot = 0; S.swing = 0.4; S.tCast = S.t; S.hold = false; newSwat(); sound('cast'); } }
+  } else if (S.phase === 'swat') {
+    S.swat.life -= dt; if (S.swat.life <= 0) newSwat();
+  } else if (S.phase === 'fill') {
+    const b = S.bug;
+    b.turn -= dt; if (b.turn <= 0 || Math.abs(b.to - b.x) < 0.01) { b.to = rnd(0.05, 0.95); b.turn = rnd(0.6, 1.4); }
+    const st = b.spd * dt; b.x += Math.sign(b.to - b.x) * Math.min(st, Math.abs(b.to - b.x));
+    b.v += (S.hold ? CFG.pushAcc : -CFG.fallAcc) * dt; b.v = Math.max(-CFG.maxV, Math.min(CFG.maxV, b.v));
+    b.m += b.v * dt;
+    if (b.m < 0) { b.m = 0; b.v = Math.max(0, b.v); } if (b.m > 1 - CFG.zoneW) { b.m = 1 - CFG.zoneW; b.v = Math.min(0, b.v); }
+    b.in = b.x >= b.m && b.x <= b.m + CFG.zoneW;
+    b.fill += (b.in ? CFG.fillRate : -CFG.drainRate) * dt;
+    if (b.fill >= 1) endBug(true); else if (b.fill <= 0) endBug(false);
+  }
+  if (S.state === 'play' && S.t >= CFG.time && S.phase !== 'fill') S.state = 'over';      // 时间到时正在填条,等这一只收完再结算
+}
+
+// ================= 声音(WebAudio,出不了声也不影响玩) =================
+let AC = null;
+function sound(k) {
+  try {
+    if (window.PROTO_HEADLESS) return;
+    AC = AC || new (window.AudioContext || window.webkitAudioContext)();
+    const t = AC.currentTime, o = AC.createOscillator(), v = AC.createGain(); o.connect(v); v.connect(AC.destination);
+    const P = { start: ['triangle', 520, 780, 0.15], cast: ['sawtooth', 900, 160, 0.22], swat: ['square', 700, 500, 0.07], pop: ['triangle', 400, 900, 0.18],
+      catch: ['triangle', 660, 1320, 0.35], lost: ['sine', 380, 120, 0.4] }[k];
+    o.type = P[0]; o.frequency.setValueAtTime(P[1], t); o.frequency.exponentialRampToValueAtTime(P[2], t + P[3]);
+    v.gain.setValueAtTime(0.14, t); v.gain.exponentialRampToValueAtTime(0.001, t + P[3] + 0.05);
+    o.start(t); o.stop(t + P[3] + 0.06);
+    if (k === 'catch') { const o2 = AC.createOscillator(), v2 = AC.createGain(); o2.connect(v2); v2.connect(AC.destination);
+      o2.type = 'triangle'; o2.frequency.setValueAtTime(1320, t + 0.12); v2.gain.setValueAtTime(0.0001, t); v2.gain.setValueAtTime(0.12, t + 0.12);
+      v2.gain.exponentialRampToValueAtTime(0.001, t + 0.45); o2.start(t); o2.stop(t + 0.5); }
+  } catch (e) {}
+}
+
+// ================= 画面(只读 S) =================
+const cv = document.getElementById('c'), g = cv.getContext('2d'); cv.width = W; cv.height = H;
+const TUFTS = []; { let a = 12345; const r = () => (a = (a * 16807) % 2147483647) / 2147483647;      // 草丛位置用固定的数,不动规则的随机
+  for (let i = 0; i < 46; i++) TUFTS.push([r() * W, 215 + r() * 520, 8 + r() * 8]); TUFTS.sort((p, q) => p[1] - q[1]); }
+function label(s, x, y, size, color, stroke) {      // 写字,默认带黑边
+  g.font = 'bold ' + size + 'px "Microsoft YaHei", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  if (stroke !== false) { g.lineWidth = 5; g.lineJoin = 'round'; g.strokeStyle = 'rgba(0,0,0,.7)'; g.strokeText(s, x, y); }
+  g.fillStyle = color || '#fff'; g.fillText(s, x, y);
+}
+function cube(x, y, s, top, side) {      // 一块方块草:顶面亮、正面暗
+  g.fillStyle = side; g.fillRect(x - s / 2, y - s / 2, s, s);
+  g.fillStyle = top; g.fillRect(x - s / 2, y - s / 2 - s * 0.35, s, s * 0.45);
+}
+function bugShape(x, y, s, wig) {      // 帕萌:三节方块小虫,两根触角
+  for (let i = 2; i >= 0; i--) { const yy = y + Math.sin(wig + i) * s * 0.12;
+    g.fillStyle = i === 0 ? '#ffd23f' : '#9be564'; g.fillRect(x - s / 2 + i * s * 0.62 - s * 0.6, yy - s / 2, s * 0.7, s * 0.7);
+    g.strokeStyle = '#2b4d1a'; g.lineWidth = 1.5; g.strokeRect(x - s / 2 + i * s * 0.62 - s * 0.6, yy - s / 2, s * 0.7, s * 0.7); }
+  g.fillStyle = '#222'; g.fillRect(x - s * 0.95, y - s * 0.3, s * 0.12, s * 0.12); g.fillRect(x - s * 0.7, y - s * 0.3, s * 0.12, s * 0.12);
+  g.strokeStyle = '#222'; g.lineWidth = 2; g.beginPath(); g.moveTo(x - s * 0.95, y - s * 0.5); g.lineTo(x - s * 1.1, y - s * 0.85);
+  g.moveTo(x - s * 0.6, y - s * 0.5); g.lineTo(x - s * 0.5, y - s * 0.85); g.stroke();
+}
+function avatar(x, y) {      // 方块小人背影,手里一张网
+  const sw = S.swing > 0 ? Math.sin((0.4 - S.swing) / 0.4 * Math.PI) : 0, ch = S.phase === 'cast' && S.hold && S.wait <= 0;
+  const ang = -0.9 + sw * 1.6 - (ch ? 0.4 : 0);
+  g.save(); g.translate(x + 22, y - 30); g.rotate(ang);
+  g.strokeStyle = '#8b5a2b'; g.lineWidth = 5; g.beginPath(); g.moveTo(0, 0); g.lineTo(0, -70); g.stroke();
+  g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.ellipse(0, -86, 16, 18, 0, 0, 7); g.stroke();
+  g.fillStyle = 'rgba(255,255,255,.35)'; g.fill(); g.restore();
+  g.fillStyle = '#2f6fd6'; g.fillRect(x - 14, y + 10, 12, 34); g.fillRect(x + 2, y + 10, 12, 34);      // 腿
+  g.fillStyle = '#f2f2f2'; g.fillRect(x - 18, y - 32, 36, 44);      // 身子(白衣)
+  g.fillStyle = '#ffd23f'; g.fillRect(x - 28, y - 30, 10, 36); g.fillRect(x + 18, y - 30, 10, 36);      // 手
+  g.fillStyle = '#6b3e1f'; g.fillRect(x - 14, y - 60, 28, 28);      // 头(后脑勺)
+}
+function draw() {
+  const sky = g.createLinearGradient(0, 0, 0, 220); sky.addColorStop(0, '#4aa8ff'); sky.addColorStop(1, '#a8dcff');
+  g.fillStyle = sky; g.fillRect(0, 0, W, 220);
+  g.fillStyle = '#fff'; for (const [cx, cy] of [[70, 110], [300, 80], [220, 150]]) { g.fillRect(cx, cy, 70, 18); g.fillRect(cx + 14, cy - 12, 40, 14); }
+  g.fillStyle = '#5c3b1e'; g.fillRect(0, 196, W, 10); g.fillStyle = '#3a9a3a'; g.fillRect(0, 200, W, 10);      // 远处的方块边
+  g.fillStyle = S.flash > 0 ? '#6be36b' : '#45c845'; g.fillRect(0, 210, W, H - 210);
+  g.strokeStyle = 'rgba(0,0,0,.06)'; g.lineWidth = 1;
+  for (let y = 210; y < H; y += 30) { g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
+  for (let x = 0; x < W; x += 30) { g.beginPath(); g.moveTo(x, 210); g.lineTo(x, H); g.stroke(); }
+  const swarm = S.state === 'play' && S.phase !== 'cast';
+  for (const [x, y, s] of TUFTS) { const sh = swarm && y > FIELD[1] - 30 && y < FIELD[3] + 30 ? Math.sin(S.t * 18 + x) * 2 : 0; cube(x + sh, y, s, '#6fe36f', '#2f9e2f'); }
+  avatar(W / 2, S.phase === 'fill' && S.state === 'play' ? 700 : 668);      // 先画主角,填条时再往下挪,不挡横条和字
+  label('抓到 ' + S.got + '   跑掉 ' + S.lost + '   还有 ' + Math.max(0, CFG.bugs - S.met) + ' 只   剩 ' + Math.max(0, Math.ceil(CFG.time - S.t)) + ' 秒', W / 2, 26, 16);
+  if (S.state === 'play') {
+    if (S.phase === 'cast') {
+      if (S.wait > 0) label('……', W / 2, 60, 18);
+      else { label('按住画面出网', W / 2, 60, 20, '#fff6a0');
+        g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(W / 2 - 80, 80, 160, 12);
+        g.fillStyle = '#ffd23f'; g.fillRect(W / 2 - 80, 80, 160 * Math.min(1, S.charge / CFG.castHold), 12); }
+    } else if (S.phase === 'swat') {
+      label('点白圈把帕萌拍出来 ' + S.swatGot + '/' + CFG.swatN, W / 2, 60, 20, '#fff6a0');
+      const s = S.swat, p = 1 + Math.sin(S.t * 10) * 0.05;
+      g.fillStyle = '#fff'; g.beginPath(); g.arc(s.x, s.y, CFG.swatR * p, 0, 7); g.fill();
+      g.strokeStyle = '#222'; g.lineWidth = 3; g.stroke(); label('拍', s.x, s.y, 20, '#222', false);
+      g.strokeStyle = '#ff6b6b'; g.lineWidth = 3; g.beginPath(); g.arc(s.x, s.y, CFG.swatR + 6, -Math.PI / 2, -Math.PI / 2 + Math.max(0, s.life / CFG.swatLife) * Math.PI * 2); g.stroke();
+    } else if (S.phase === 'fill') {
+      const b = S.bug;
+      label('按住往右推、松开往左回,框住帕萌', W / 2, 60, 18, '#fff6a0');
+      const fx = b.wx + (b.x - 0.5) * 60; bugShape(fx, b.wy, 22, S.t * 12); label('!', fx - 10, b.wy - 34, 24, '#ff4040');
+      const [bx, by, bw, bh] = BAR;
+      g.fillStyle = 'rgba(20,20,30,.8)'; g.fillRect(bx - 4, by - 4, bw + 8, bh + 8);
+      g.fillStyle = b.in ? 'rgba(120,255,140,.55)' : 'rgba(255,255,255,.4)'; g.fillRect(bx + b.m * bw, by, CFG.zoneW * bw, bh);
+      g.strokeStyle = '#fff'; g.lineWidth = 2; g.strokeRect(bx + b.m * bw, by, CFG.zoneW * bw, bh);
+      bugShape(bx + b.x * bw + 8, by + bh / 2 + 2, 12, S.t * 12);
+      g.fillStyle = 'rgba(20,20,30,.8)'; g.fillRect(bx - 4, by + bh + 10, bw + 8, 16);
+      g.fillStyle = b.fill > 0.25 ? '#5de35d' : '#ff6b4a'; g.fillRect(bx, by + bh + 13, bw * Math.max(0, b.fill), 10);
+      label(S.hold ? '按住中 →' : '← 松开', W / 2, by + bh + 44, 14, '#fff');
+    }
+  }
+  if (S.fx) { const f = S.fx;
+    if (f.ok) { g.strokeStyle = 'rgba(255,255,255,' + f.life.toFixed(2) + ')'; g.lineWidth = 3; g.beginPath(); g.arc(f.x, f.y, 30 + (1 - f.life) * 40, 0, 7); g.stroke(); }
+    else bugShape(f.x + (1 - f.life) * 160, f.y - (1 - f.life) * 120, 18, S.t * 20); }
+  for (const t of S.texts) label(t.s, t.x, t.y, 20, t.color);
+  if (S.state !== 'play') { g.fillStyle = 'rgba(10,30,60,.6)'; g.fillRect(0, 0, W, H); }
+  const BTNc = BTN;
+  if (S.state === 'ready') { label('按住跟虫填条', W / 2, 300, 28, '#ffe066');
+    label('按住出网 → 点白圈拍 → 按住跟住帕萌', W / 2, 345, 17); label('进了绿条后没收住,它就跑了', W / 2, 375, 15, '#ffb08a'); button('开始', BTNc); }
+  if (S.state === 'over') { label('这一局结束', W / 2, 300, 28, '#ffe066');
+    label('抓到 ' + S.got + ' 只 / 遇到 ' + S.met + ' 只', W / 2, 345, 20); label('跑掉 ' + S.lost + ' 只', W / 2, 378, 16, '#ffb08a'); button('再来一局', BTNc); }
+}
+const BTN = [120, 430, 180, 56];      // 开始按钮的位置和大小
+function button(s, b) { g.fillStyle = '#ffb703'; g.fillRect(b[0], b[1], b[2], b[3]); g.strokeStyle = '#7a4a00'; g.lineWidth = 3; g.strokeRect(b[0], b[1], b[2], b[3]); label(s, b[0] + b[2] / 2, b[1] + b[3] / 2, 22, '#222', false); }
+
+// ================= 操作 =================
+function pos(ev) { const r = cv.getBoundingClientRect(); return [(ev.clientX - r.left) / r.width * W, (ev.clientY - r.top) / r.height * H]; }
+const onBtn = (x, y) => x > BTN[0] && x < BTN[0] + BTN[2] && y > BTN[1] && y < BTN[1] + BTN[3];
+cv.addEventListener('pointerdown', ev => { const [x, y] = pos(ev); if (S.state !== 'play') { if (onBtn(x, y)) start(); return; }
+  try { cv.setPointerCapture && cv.setPointerCapture(ev.pointerId); } catch (e) {} press(x, y); });
+cv.addEventListener('pointerup', () => release());
+cv.addEventListener('pointercancel', () => release());
+addEventListener('keydown', ev => { if (ev.repeat) return; if ((ev.key === ' ' || ev.key === 'Enter') && S.state !== 'play') start(); else if (ev.key === ' ') { S.hold = true; } });
+addEventListener('keyup', ev => { if (ev.key === ' ') release(); });
+addEventListener('blur', () => { if (S) release(); });
+
+// ================= 主循环 =================
+reset();
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  update(dt); draw(); requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+// ================= 试玩接口(给自动玩、调数面板、工作台用) =================
+function gauss() { return (Math.random() + Math.random() + Math.random() - 1.5) * 2; }
+window.PROTO = {
+  name: 'rb-zhuchong', cfg: CFG,
+  params: [      // 调数面板里出滑杆的数
+    { key: 'zoneW', label: '白框多宽(占横条)', min: 0.1, max: 0.4, step: 0.02 },
+    { key: 'bugSpd', label: '帕萌在条上挪多快', min: 0.1, max: 0.8, step: 0.02 },
+    { key: 'fillRate', label: '罩住时绿条每秒涨', min: 0.1, max: 0.8, step: 0.02 },
+    { key: 'drainRate', label: '没罩住时绿条每秒掉', min: 0.05, max: 0.6, step: 0.01 },
+    { key: 'fillStart', label: '进填条时绿条已有', min: 0.1, max: 0.6, step: 0.05 },
+    { key: 'swatN', label: '要拍中几下白圈', min: 1, max: 5, step: 1 },
+  ],
+  state() { return S.state; },
+  done() { return S.state === 'over'; },
+  stats() { const n = S.catchT.length, f = S.fillT;
+    return { 遇到: S.met, 抓到: S.got, 跑掉: S.lost, 抓中率: S.met ? +(S.got / S.met).toFixed(3) : 0, 出网次数: S.casts,
+      拍圈次数: S.swatTaps, 没拍中: S.swatMiss, 每只平均秒: n ? +(S.catchT.reduce((a, b) => a + b, 0) / n).toFixed(2) : 0,
+      每只最长秒: n ? Math.max(...S.catchT) : 0, 填条平均秒: f.length ? +(f.reduce((a, b) => a + b, 0) / f.length).toFixed(2) : 0, 用时秒: Math.round(S.t) }; },
+  moveEvery: 0.08,
+  moves() {      // 像"会看但手不准"的人:拍圈瞄着点偶尔点偏;填条时看白框中心落后于帕萌就按一下,反应和判断带误差
+    if (S.state === 'ready') return [{ name: '开始', tap: [BTN[0] + BTN[2] / 2, BTN[1] + BTN[3] / 2] }];
+    if (S.state !== 'play') return [];
+    const wait = { name: '等一等', do() {} };
+    if (S.phase === 'cast') return S.wait > 0 ? [wait] : [{ name: '按住出网', drag: [210, 600, 210, 600], secs: CFG.castHold + 0.1 }, wait];
+    if (S.phase === 'swat') { const s = S.swat; return [wait, wait, wait, { name: '拍白圈', tap: [s.x + gauss() * 16, s.y + gauss() * 16] }, { name: '拍白圈', tap: [s.x + gauss() * 16, s.y + gauss() * 16] }]; }
+    const b = S.bug, see = b.x + gauss() * 0.06, mid = b.m + CFG.zoneW / 2 + b.v * 0.25;
+    const hold = { name: '按住推框', drag: [210, 600, 210, 600], secs: rnd(0.08, 0.2) };
+    if (Math.random() < 0.15) return [hold, wait];      // 偶尔走神,乱按或不按
+    return see > mid ? [hold] : [wait];
+  },
+  restart() { start(); },
+};
+
+// ================= 调数面板(通用片段,同 调数面板_片段.js) =================
+(function () {
+  if (window.PROTO_HEADLESS || !window.PROTO || !document.body || !document.body.appendChild) return;
+  const P = window.PROTO, KEY = 'proto_preset_' + (P.name || 'x'), base = { ...P.cfg };
+  // 在工作台里打开时:不出右上角按钮,滑杆放在工作台右边的"调数"格子里,两边用 postMessage 传话
+  if (window.parent !== window) {
+    const say = () => parent.postMessage({ proto: 'hello', params: P.params, cfg: { ...P.cfg }, base }, '*');
+    addEventListener('message', e => {
+      if (e.source !== parent || !e.data) return; const d = e.data;
+      if (d.proto === 'set' && d.key in P.cfg) P.cfg[d.key] = +d.value;
+      if (d.proto === 'reset') { Object.assign(P.cfg, base); say(); }
+      if (d.proto === 'restart' && P.restart) P.restart();
+    });
+    say(); return;
+  }
+  const box = document.createElement('div');
+  box.style.cssText = 'position:fixed;right:8px;top:8px;z-index:99;font:13px/1.5 "Microsoft YaHei",sans-serif;color:#222';
+  box.innerHTML = '<button id="pk_t" style="padding:4px 10px">调数</button><div id="pk_p" style="display:none;background:#fffd;border:1px solid #999;border-radius:6px;padding:8px 10px;margin-top:4px;width:270px;max-height:80vh;overflow:auto"></div>';
+  document.body.appendChild(box);
+  const pane = box.querySelector('#pk_p'); box.querySelector('#pk_t').onclick = () => { pane.style.display = pane.style.display === 'none' ? 'block' : 'none'; };
+  const load = () => { try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) { return {}; } };
+  function draw() {
+    const sv = load();
+    pane.innerHTML = P.params.map(p => `<div>${p.label}:<b id="pk_v_${p.key}">${P.cfg[p.key]}</b><span style="color:#888">(原来 ${base[p.key]})</span><br><input type="range" data-k="${p.key}" min="${p.min}" max="${p.max}" step="${p.step}" value="${P.cfg[p.key]}" style="width:100%"></div>`).join('') +
+      `<div style="margin-top:6px">${['A', 'B'].map(n => `<button data-save="${n}">存成 ${n}</button> <button data-use="${n}" ${sv[n] ? '' : 'disabled'}>用 ${n}</button>`).join(' ')}</div>` +
+      '<div style="margin-top:6px"><button data-reset="1">回到原来的数</button> <button data-go="1">重开</button></div><div id="pk_n" style="color:#666;margin-top:4px"></div>';
+    pane.querySelectorAll('input').forEach(i => i.oninput = () => { P.cfg[i.dataset.k] = +i.value; pane.querySelector('#pk_v_' + i.dataset.k).textContent = i.value; });
+    pane.querySelectorAll('[data-save]').forEach(b => b.onclick = () => { const s = load(); s[b.dataset.save] = { ...P.cfg }; localStorage.setItem(KEY, JSON.stringify(s)); draw(); pane.querySelector('#pk_n').textContent = '已存成 ' + b.dataset.save; });
+    pane.querySelectorAll('[data-use]').forEach(b => b.onclick = () => { Object.assign(P.cfg, load()[b.dataset.use]); draw(); if (P.restart) P.restart(); pane.querySelector('#pk_n').textContent = '现在用的是 ' + b.dataset.use + ' 组,已重开'; });
+    pane.querySelector('[data-reset]').onclick = () => { Object.assign(P.cfg, base); draw(); };
+    pane.querySelector('[data-go]').onclick = () => { if (P.restart) P.restart(); };
+  }
+  draw();
+})();
+</script>
+</body>
+</html>

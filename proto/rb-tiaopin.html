@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>调频演奏收兽</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #1d2a24; color: #cfd8d3;
+    font-family: "Microsoft YaHei", "PingFang SC", sans-serif; }
+  body { display: flex; flex-direction: column; align-items: center; justify-content: center; justify-content: safe center; }
+  canvas { background: #2b2440; border-radius: 10px; touch-action: none;
+    height: min(calc(100vh - 130px), 740px, calc((100vw - 8px) * 740 / 420));
+    height: min(calc(100dvh - 130px), 740px, calc((100vw - 8px) * 740 / 420)); aspect-ratio: 420 / 740; }
+  p { margin: 6px 12px 0; font-size: 12px; line-height: 1.5; max-width: 520px; text-align: center; opacity: .8; }
+</style>
+</head>
+<body>
+<canvas id="c" width="420" height="740"></canvas>
+<p>操作:看到草地上发光的音符就点"弹琴",连过三关才收到蘑菇兽:① 圆环上指针转到绿段时点一下;② 按住拖下方滑块,把红色乱波调成白色平滑波并停住;③ 按住让框往右、松开往左,让蘑菇标记一直留在框里。任一关没过,蘑菇兽逃走。</p>
+<script>
+// ===== 调频演奏收兽(2026-12-15,从 playable 母版复制起手;ty/5/catch/roblox 原型)=====
+// 来源:Roblox「Scrooms」(DoniDevs)实机视频逐秒拆,见 数据/结果/卡片_视频/RB_Scrooms.json 与 RB_Scrooms_核.json(核过版为准)。
+//   看到的:主角原地拿吉他演奏,三段小游戏连着做:点转圈圆环(点中绿段出 Good)→ 按住拖滑块调频(红色乱波变白色平滑波)
+//   → 节奏条让蘑菇标记留在框里(出框时框变红);对着空地弹,节奏条阶段白光一闪蘑菇才现身;成功光圈音符爆开、报频率(如 55.8 Hz)。
+//   原作单只约 21 秒(圆环约 2 秒、调频约 6 秒、节奏条约 9.5 秒);小样压到约 8 秒,三段各 2~3 秒(用户定)。
+// 推断(视频里没有或看不清,自己定的规则):
+//   - 节奏条怎么操作看不清(解说只说 left click 守框):这里定成"按住框往右、松开框往左"。
+//   - 失败视频里没看到:这里定成开始演奏后任一关没过,蘑菇兽逃走;没点"弹琴"之前不算失败。
+//   - 圆环:点在绿段外或整段时间没点都算没过。调频:时限内要在对的频率上停够一会儿才算过。节奏条:出框累计超过一定秒数算没过。
+//   - 一局连遇 8 只;下面 CFG 里所有数都是自拟。
+// 这一版的三句话:
+//   1. 要回答:把"抓"换成三段演奏小游戏放进抓宠里,连抓 8 只还想不想玩(手感、失败烦不烦)。
+//   2. 做到哪:单个网页一屏,一局 8 只,只有这一种抓法;不做背包、养成、乐器升级;画面用色块仿视频,不用原作美术和名字。
+//   3. 怎么算回答了:电脑替人玩 30 局 0 报错 0 卡死;用户自己玩。
+
+// ================= 可调的数(改这里调手感,全部自拟) =================
+const CFG = {
+  total: 8,           // 一局遇到几只蘑菇兽
+  gap: 1.0,           // 收服或逃走后几秒出下一只
+  intro: 0.35,        // 每关开头几秒只显示关名、不收操作(防误点)
+  ringTime: 2.5,      // 圆环关限时几秒,到时没点算没过
+  ringTurn: 1.1,      // 圆环指针转一圈几秒
+  ringGreen: 70,      // 绿段占多少度
+  tuneTime: 3.0,      // 调频关限时几秒
+  tuneTol: 0.07,      // 滑块离对的频率多近算对(滑块全长=1)
+  tuneLock: 0.6,      // 要在对的频率上停够几秒才算过
+  beatTime: 2.6,      // 节奏条关要撑几秒
+  beatFrame: 0.28,    // 框占横条多宽(横条全长=1)
+  frameSpeed: 0.75,   // 框每秒移动横条的几分之几
+  markSpeed: 0.42,    // 蘑菇标记每秒移动横条的几分之几
+  beatMiss: 0.7,      // 标记在框外累计超过几秒算没过
+};
+// 工作台上点"几组数"时,数放在网址后缀 #cfg={...} 里带进来
+try { const m = location.hash.match(/cfg=([^&]*)/); if (m) Object.assign(CFG, JSON.parse(decodeURIComponent(m[1]))); } catch (e) {}
+
+// ================= 声音(WebAudio,出错就不响) =================
+let AC = null;
+function audio() { try { if (!AC) { const A = window.AudioContext || window.webkitAudioContext; if (A) AC = new A(); } if (AC && AC.state === 'suspended') AC.resume(); } catch (e) { AC = null; } }
+function tone(f, dur, type, vol, delay) {
+  try { if (!AC) return; const t = AC.currentTime + (delay || 0), o = AC.createOscillator(), v = AC.createGain();
+    o.type = type || 'triangle'; o.frequency.setValueAtTime(f, t); v.gain.setValueAtTime(vol || 0.15, t); v.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(v); v.connect(AC.destination); o.start(t); o.stop(t + dur + 0.02); } catch (e) {}
+}
+const SND = {
+  pluck() { tone(330, 0.25, 'triangle', 0.18); tone(495, 0.2, 'triangle', 0.08, 0.02); },      // 出手:拨一下琴弦
+  good() { tone(660, 0.12, 'sine', 0.15); tone(880, 0.18, 'sine', 0.15, 0.08); },
+  caught() { [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.3, 'triangle', 0.16, i * 0.08)); },
+  flee() { tone(220, 0.25, 'sawtooth', 0.08); tone(150, 0.35, 'sawtooth', 0.08, 0.12); },
+};
+
+// ================= 规则(不碰画布) =================
+const W = 420, H = 740;
+const SPOT = { x: 285, y: 395 }, HERO = { x: 135, y: 400 };      // 蘑菇藏身处、主角站位
+const BAR = { x: 40, y: 600, w: 340, h: 44 };                    // 节奏条
+const SLD = { x: 50, y: 665, w: 320 };                           // 调频滑块
+const RING = { x: 210, y: 605, r: 62 };                          // 圆环
+const BTN = [120, 590, 180, 56];                                 // 开始 / 弹琴 / 再来一局 按钮
+let S;
+function rnd(a, b) { return a + Math.random() * (b - a); }
+function reset() {
+  S = { state: 'ready', t: 0, phase: 'seek', pt: 0, idx: 0, hold: false, msg: null, flash: 0, notes: [],
+    shots: 0, got: 0, failRing: 0, failTune: 0, failBeat: 0, caught: [], hz: 0, lastPlay: 0, perCatch: [],
+    ringA: 0, greenA: 0, tgt: 0.5, knob: 0.5, lock: 0, fx: 0.36, fv: 0, mx: 0.5, mt: 0.5, mtLeft: 0, miss: 0, out: false, petX: SPOT.x };
+}
+function say(s, color) { S.msg = { s, color: color || '#fff', life: 1.2 }; }
+function start() { audio(); reset(); S.state = 'play'; S.phase = 'seek'; S.pt = 0; }
+function go(phase) { S.phase = phase; S.pt = 0; }
+function inIntro() { return S.pt < CFG.intro; }
+function play() {      // 点"弹琴":开始演奏,从这一刻起没过关就逃走
+  if (S.state !== 'play' || S.phase !== 'seek') return;
+  S.shots++; S.lastPlay = S.t; SND.pluck();
+  S.ringA = rnd(0, 360); S.greenA = (S.ringA + rnd(120, 300)) % 360;
+  go('ring');
+}
+function ringDiff() { return ((S.ringA - S.greenA) % 360 + 360) % 360; }      // 指针在绿段起点后多少度
+function inGreen() { return ringDiff() < CFG.ringGreen; }
+function ringTap() {
+  if (S.phase !== 'ring' || inIntro()) return;
+  SND.pluck();
+  if (inGreen()) { SND.good(); say('Good', '#6fe36f'); S.tgt = rnd(0.12, 0.88); S.knob = Math.abs(S.tgt - 0.5) > 0.2 ? 0.5 : (S.tgt < 0.5 ? 0.92 : 0.08); S.lock = 0; go('tune'); }
+  else fail('ring', '没点在绿段');
+}
+function fail(which, why) {
+  if (which === 'ring') S.failRing++; else if (which === 'tune') S.failTune++; else S.failBeat++;
+  SND.flee(); say(why + ',它逃走了', '#ff9a76'); S.petX = SPOT.x; go('flee');
+}
+function win() {
+  S.got++; S.hz = +(40 + S.tgt * 40).toFixed(1); S.caught.push(S.hz); S.perCatch.push(+(S.t - S.lastPlay).toFixed(2));
+  SND.caught(); S.flash = 0.5; say('抓到了! ' + S.hz + ' Hz', '#ffe066');
+  for (let i = 0; i < 14; i++) { const a = i / 14 * Math.PI * 2; S.notes.push({ x: SPOT.x, y: SPOT.y - 10, vx: Math.cos(a) * 140, vy: Math.sin(a) * 140, life: 0.9 }); }
+  go('win');
+}
+function next() { S.idx++; if (S.idx >= CFG.total) { S.state = 'over'; return; } go('seek'); }
+function setKnob(x) { S.knob = Math.max(0, Math.min(1, (x - SLD.x) / SLD.w)); }
+function update(dt) {
+  if (S.msg) { S.msg.life -= dt; if (S.msg.life <= 0) S.msg = null; }
+  for (const n of S.notes) { n.x += n.vx * dt; n.y += n.vy * dt; n.life -= dt; } S.notes = S.notes.filter(n => n.life > 0);
+  S.flash = Math.max(0, S.flash - dt);
+  if (S.state !== 'play') return;
+  S.t += dt; S.pt += dt;
+  const ph = S.phase;
+  if (ph === 'ring') {
+    if (!inIntro()) S.ringA = (S.ringA + 360 / CFG.ringTurn * dt) % 360;
+    if (S.pt >= CFG.intro + CFG.ringTime) fail('ring', '圆环没出手');
+  } else if (ph === 'tune') {
+    if (!inIntro()) { if (Math.abs(S.knob - S.tgt) <= CFG.tuneTol) S.lock += dt; else S.lock = Math.max(0, S.lock - dt * 0.5); }
+    if (S.lock >= CFG.tuneLock) { SND.good(); say('频率对上了', '#ffffff'); S.fx = 0.5 - CFG.beatFrame / 2; S.fv = 0; S.mx = 0.5; S.mt = rnd(0.1, 0.9); S.mtLeft = rnd(0.4, 0.8); S.miss = 0; S.flash = 0.35; S.hold = false; go('beat'); }      // 调频时还按着的手不带进守框,要重新按下才算
+    else if (S.pt >= CFG.intro + CFG.tuneTime) fail('tune', '没调到对的频率');
+  } else if (ph === 'beat') {
+    if (!inIntro()) {
+      const want = (S.hold ? 1 : -1) * CFG.frameSpeed; S.fv += (want - S.fv) * Math.min(1, dt * 8);
+      S.fx += S.fv * dt; if (S.fx < 0) { S.fx = 0; S.fv = 0; } if (S.fx > 1 - CFG.beatFrame) { S.fx = 1 - CFG.beatFrame; S.fv = 0; }
+      S.mtLeft -= dt; if (S.mtLeft <= 0) { S.mt = rnd(0.05, 0.95); S.mtLeft = rnd(0.4, 0.8); }
+      const d = S.mt - S.mx, v = CFG.markSpeed * dt; S.mx += Math.abs(d) < v ? d : Math.sign(d) * v;
+      S.out = S.mx < S.fx || S.mx > S.fx + CFG.beatFrame; if (S.out) S.miss += dt;
+      if (S.miss > CFG.beatMiss) { fail('beat', '标记出框太久'); return; }
+      if (S.pt >= CFG.intro + CFG.beatTime) win();
+    }
+  } else if (ph === 'win') { if (S.pt >= CFG.gap) next(); }
+  else if (ph === 'flee') { S.petX += 320 * dt; if (S.pt >= CFG.gap) next(); }
+}
+
+// ================= 画面(只读 S) =================
+const cv = document.getElementById('c'), g = cv.getContext('2d'); cv.width = W; cv.height = H;
+function label(s, x, y, size, color, stroke) {      // 写字,默认带黑边
+  g.font = 'bold ' + size + 'px "Microsoft YaHei", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  if (stroke !== false) { g.lineWidth = 5; g.lineJoin = 'round'; g.strokeStyle = 'rgba(0,0,0,.75)'; g.strokeText(s, x, y); }
+  g.fillStyle = color || '#fff'; g.fillText(s, x, y);
+}
+function rrect(x, y, w, h, r) { if (g.roundRect) g.roundRect(x, y, w, h, r); else g.rect(x, y, w, h); }      // 老浏览器没有圆角矩形就画普通矩形
+function button(s) { g.fillStyle = '#ffb703'; g.beginPath(); rrect(...BTN, 14); g.fill(); label(s, BTN[0] + BTN[2] / 2, BTN[1] + BTN[3] / 2, 22, '#222', false); }
+function shroom(x, y, r, a) {      // 蓝色白点小蘑菇兽
+  g.globalAlpha = a == null ? 1 : a;
+  g.fillStyle = '#e8eef5'; g.beginPath(); rrect(x - r * 0.45, y - r * 0.2, r * 0.9, r * 0.9, r * 0.3); g.fill();
+  g.fillStyle = '#3d6bff'; g.beginPath(); g.ellipse(x, y - r * 0.2, r, r * 0.7, 0, Math.PI, 0); g.fill();
+  g.fillStyle = '#fff'; for (const [dx, dy] of [[-0.5, -0.45], [0.1, -0.7], [0.55, -0.4], [-0.1, -0.35]]) { g.beginPath(); g.arc(x + dx * r, y + dy * r, r * 0.12, 0, 7); g.fill(); }
+  g.fillStyle = '#222'; g.beginPath(); g.arc(x - r * 0.18, y + r * 0.2, r * 0.08, 0, 7); g.arc(x + r * 0.18, y + r * 0.2, r * 0.08, 0, 7); g.fill();
+  g.globalAlpha = 1;
+}
+function hero() {      // 主角:红发戴皇冠、黑衣、抱吉他(色块仿视频)
+  const { x, y } = HERO;
+  g.fillStyle = '#1b1b22'; g.fillRect(x - 16, y - 10, 32, 48); g.fillRect(x - 14, y + 38, 12, 30); g.fillRect(x + 2, y + 38, 12, 30);
+  g.fillStyle = '#f1c27d'; g.fillRect(x - 13, y - 38, 26, 28);
+  g.fillStyle = '#b5341d'; g.fillRect(x - 15, y - 42, 30, 12); g.fillRect(x - 15, y - 42, 6, 26);
+  g.fillStyle = '#ffd23f'; g.beginPath(); g.moveTo(x - 14, y - 42); for (let i = 0; i < 5; i++) { g.lineTo(x - 14 + i * 7 + 3.5, y - 54); g.lineTo(x - 14 + (i + 1) * 7, y - 42); } g.fill();
+  const sw = S.phase !== 'seek' && S.state === 'play' ? Math.sin(S.t * 14) * 3 : 0;
+  g.save(); g.translate(x + 12, y + 14); g.rotate(-0.6);
+  g.fillStyle = '#c0392b'; g.beginPath(); g.ellipse(0, 10, 13, 16, 0, 0, 7); g.fill(); g.fillStyle = '#6e2a1a'; g.fillRect(-3, -34, 6, 34);
+  g.restore();
+  g.fillStyle = '#f1c27d'; g.fillRect(x + 18 + sw, y + 10, 8, 8);
+  label('Lv.' + (7 + S.got), x, y - 70, 12, '#ffe066');
+}
+function wave(x0, y0, w, h, err) {      // 调频波形:差得越远越红越乱
+  const k = Math.min(1, err / 0.4), col = `rgb(255,${Math.round(255 - 200 * k)},${Math.round(255 - 200 * k)})`;
+  g.strokeStyle = col; g.lineWidth = 3; g.beginPath();
+  for (let i = 0; i <= 120; i++) { const px = x0 + w * i / 120, ph = i / 120 * Math.PI * 6 + S.t * 6;
+    const jag = k * (Math.sin(i * 2.7 + S.t * 31) + Math.sin(i * 5.3 - S.t * 17)) * 0.5;
+    const py = y0 + h / 2 + (Math.sin(ph) * (1 - k * 0.5) + jag) * h * 0.38; i ? g.lineTo(px, py) : g.moveTo(px, py); }
+  g.stroke();
+}
+function draw() {
+  // 场景:暗紫天、绿地、大树
+  g.fillStyle = '#2b2440'; g.fillRect(0, 0, W, H);
+  g.fillStyle = '#3f2f5e'; g.fillRect(0, 70, W, 220);
+  g.fillStyle = '#5a2e2a'; g.fillRect(300, 70, 70, 300); g.fillStyle = '#6b3833'; g.fillRect(310, 70, 18, 300);
+  g.fillStyle = '#2f8a3a'; g.beginPath(); g.moveTo(0, 300); g.lineTo(W, 290); g.lineTo(W, H); g.lineTo(0, H); g.fill();
+  g.fillStyle = '#257030'; for (let i = 0; i < 9; i++) { g.fillRect((i * 53) % W, 330 + (i * 37) % 140, 26, 10); }
+  g.fillStyle = '#6a5a9a'; for (const [px, py] of [[60, 470], [200, 450], [330, 480], [100, 520]]) g.fillRect(px, py, 30, 14);
+  hero();
+  // 蘑菇兽:节奏条阶段前只见发光音符;节奏条起白光里现身
+  const ph = S.phase, playing = S.state === 'play';
+  if (playing && (ph === 'seek' || ph === 'ring' || ph === 'tune')) {
+    const pulse = 0.5 + 0.5 * Math.sin(S.t * 5);
+    g.fillStyle = `rgba(255,255,255,${0.15 + pulse * 0.2})`; g.beginPath(); g.arc(SPOT.x, SPOT.y, 26 + pulse * 6, 0, 7); g.fill();
+    label('♪', SPOT.x, SPOT.y - 6, 26, '#fff');
+  }
+  if (playing && ph === 'beat') { const a = Math.min(1, S.pt / 0.3); if (S.pt < 0.4) { g.fillStyle = `rgba(255,255,255,${0.8 * (1 - S.pt / 0.4)})`; g.beginPath(); g.arc(SPOT.x, SPOT.y, 60, 0, 7); g.fill(); } shroom(SPOT.x, SPOT.y, 22, a); }
+  if (playing && ph === 'win') shroom(HERO.x + 46, HERO.y + 52, 14);
+  if (playing && ph === 'flee') shroom(S.petX, SPOT.y, 22, Math.max(0, 1 - S.pt / CFG.gap));
+  if (playing && ph !== 'seek' && ph !== 'win' && ph !== 'flee') { for (let i = 0; i < 3; i++) { const f = ((S.t * 0.8 + i / 3) % 1); label('♫', HERO.x + 30 + (SPOT.x - HERO.x - 30) * f, HERO.y - 10 - Math.sin(f * Math.PI) * 40, 18, `rgba(255,255,255,${1 - f})`, false); } }
+  for (const n of S.notes) label('♪', n.x, n.y, 20, `rgba(255,240,150,${n.life})`, false);
+  // 小游戏时四周压暗
+  const mini = playing && (ph === 'ring' || ph === 'tune' || ph === 'beat');
+  if (mini) { const gr = g.createRadialGradient ? g.createRadialGradient(W / 2, 420, 120, W / 2, 420, 420) : null; if (gr && gr.addColorStop) { gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,.6)'); g.fillStyle = gr; } else g.fillStyle = 'rgba(0,0,0,.2)'; g.fillRect(0, 0, W, H); }
+  if (S.flash > 0) { g.fillStyle = `rgba(255,255,255,${S.flash * 0.6})`; g.fillRect(0, 0, W, H); }
+  // 顶部计数
+  g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(0, 0, W, 64);
+  label('第 ' + Math.min(S.idx + 1, CFG.total) + '/' + CFG.total + ' 只   抓到 ' + S.got + '   逃走 ' + (S.failRing + S.failTune + S.failBeat), W / 2, 22, 17);
+  for (let i = 0; i < S.caught.length; i++) shroom(24 + i * 26, 50, 8);
+  // 下半屏:各关界面
+  if (playing) {
+    const stageName = { ring: '① 点圆环', tune: '② 调频', beat: '③ 守框' }[ph];
+    if (stageName) {
+      const lim = { ring: CFG.ringTime, tune: CFG.tuneTime, beat: CFG.beatTime }[ph], left = Math.max(0, lim - Math.max(0, S.pt - CFG.intro));
+      label(stageName, W / 2, 500, 22, '#ffe066');
+      g.fillStyle = 'rgba(255,255,255,.25)'; g.fillRect(110, 522, 200, 6); g.fillStyle = '#ffe066'; g.fillRect(110, 522, 200 * left / lim, 6);
+    }
+    if (ph === 'seek') { label('草地上有音符在响', W / 2, 520, 18, '#fff'); label('点"弹琴"开始演奏(开始后没过关它就逃)', W / 2, 550, 14, '#ddd'); button('弹琴'); }
+    if (ph === 'ring') {
+      g.lineWidth = 12; g.strokeStyle = 'rgba(255,255,255,.3)'; g.beginPath(); g.arc(RING.x, RING.y, RING.r, 0, 7); g.stroke();
+      const r = a => (a - 90) * Math.PI / 180;
+      g.strokeStyle = '#38d23f'; g.beginPath(); g.arc(RING.x, RING.y, RING.r, r(S.greenA), r(S.greenA + CFG.ringGreen)); g.stroke();
+      g.lineWidth = 4; g.strokeStyle = '#fff'; g.beginPath(); g.moveTo(RING.x, RING.y); g.lineTo(RING.x + Math.cos(r(S.ringA)) * (RING.r + 10), RING.y + Math.sin(r(S.ringA)) * (RING.r + 10)); g.stroke();
+      label(inIntro() ? '准备' : '转到绿段时点一下', W / 2, 690, 16, '#fff');
+    }
+    if (ph === 'tune') {
+      g.fillStyle = 'rgba(0,0,0,.45)'; g.fillRect(40, 540, 340, 90); wave(48, 545, 324, 80, Math.abs(S.knob - S.tgt));
+      g.fillStyle = '#888'; g.fillRect(SLD.x, SLD.y - 3, SLD.w, 6); g.fillStyle = '#fff'; g.beginPath(); g.arc(SLD.x + S.knob * SLD.w, SLD.y, 12, 0, 7); g.fill();
+      g.fillStyle = 'rgba(255,255,255,.2)'; g.fillRect(40, 634, 340, 5); g.fillStyle = '#6fe36f'; g.fillRect(40, 634, 340 * Math.min(1, S.lock / CFG.tuneLock), 5);
+      label((40 + S.knob * 40).toFixed(1) + ' Hz', W / 2, 692, 15, '#ddd');
+      label('按住拖滑块找频率', W / 2, 716, 15, '#fff');
+    }
+    if (ph === 'beat') {
+      g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(BAR.x, BAR.y, BAR.w, BAR.h);
+      g.lineWidth = 3; g.strokeStyle = S.out ? '#ff3b3b' : '#ffffff'; g.fillStyle = S.out ? 'rgba(255,59,59,.25)' : 'rgba(255,255,255,.15)';
+      g.fillRect(BAR.x + S.fx * BAR.w, BAR.y - 4, CFG.beatFrame * BAR.w, BAR.h + 8); g.strokeRect(BAR.x + S.fx * BAR.w, BAR.y - 4, CFG.beatFrame * BAR.w, BAR.h + 8);
+      shroom(BAR.x + S.mx * BAR.w, BAR.y + BAR.h / 2 + 4, 13);
+      g.fillStyle = 'rgba(255,255,255,.2)'; g.fillRect(BAR.x, BAR.y + BAR.h + 12, BAR.w, 5); g.fillStyle = '#ff6b6b'; g.fillRect(BAR.x, BAR.y + BAR.h + 12, BAR.w * Math.min(1, S.miss / CFG.beatMiss), 5);
+      label('按住框往右,松开往左;红条满了就逃', W / 2, 692, 14, '#fff');
+    }
+  }
+  if (S.msg) label(S.msg.s, W / 2, 250, 24, S.msg.color);
+  if (S.state !== 'play') { g.fillStyle = 'rgba(15,15,25,.75)'; g.fillRect(0, 0, W, H); }
+  if (S.state === 'ready') { label('调频演奏收兽', W / 2, 300, 28, '#ffe066'); label('弹琴过三关:点圆环、调频、守框', W / 2, 350, 18); label('开始演奏后任一关没过,蘑菇兽逃走', W / 2, 380, 15, '#ffb08a'); button('开始'); }
+  if (S.state === 'over') { label('抓到 ' + S.got + ' / ' + CFG.total + ' 只', W / 2, 330, 28, '#ffe066');
+    label('逃走:圆环 ' + S.failRing + '  调频 ' + S.failTune + '  守框 ' + S.failBeat, W / 2, 380, 17, '#ddd'); button('再来一局'); }
+}
+
+// ================= 操作 =================
+function pos(ev) { const r = cv.getBoundingClientRect(); return [(ev.clientX - r.left) / r.width * W, (ev.clientY - r.top) / r.height * H]; }
+const onBtn = (x, y) => x > BTN[0] && x < BTN[0] + BTN[2] && y > BTN[1] && y < BTN[1] + BTN[3];
+cv.addEventListener('pointerdown', ev => {
+  audio(); const [x, y] = pos(ev);
+  if (S.state !== 'play') { if (onBtn(x, y)) start(); return; }
+  S.hold = true;
+  if (S.phase === 'seek') { if (onBtn(x, y)) play(); }
+  else if (S.phase === 'ring') ringTap();
+  else if (S.phase === 'tune' && !inIntro()) setKnob(x);
+});
+cv.addEventListener('pointermove', ev => { if (S.hold && S.state === 'play' && S.phase === 'tune' && !inIntro()) setKnob(pos(ev)[0]); });
+addEventListener('pointerup', () => { if (S) S.hold = false; });
+addEventListener('pointercancel', () => { if (S) S.hold = false; });
+addEventListener('keydown', ev => { if (ev.key === ' ' || ev.key === 'Enter') { if (S.state !== 'play') start(); else if (S.phase === 'seek') play(); } });
+
+// ================= 主循环 =================
+reset();
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  update(dt); draw(); requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+// ================= 试玩接口(给自动玩、调数面板、工作台用) =================
+function gauss() { return (Math.random() + Math.random() + Math.random() - 1.5) * 2; }      // 约 -3~3,大多在 -1~1
+const BTNC = [BTN[0] + BTN[2] / 2, BTN[1] + BTN[3] / 2];
+window.PROTO = {
+  name: 'rb-tiaopin', cfg: CFG,
+  params: [      // 调数面板里出滑杆的数
+    { key: 'ringTurn', label: '圆环转一圈几秒', min: 0.5, max: 2.5, step: 0.1 },
+    { key: 'ringGreen', label: '绿段多少度', min: 20, max: 140, step: 5 },
+    { key: 'tuneTol', label: '调频允许差多少', min: 0.02, max: 0.15, step: 0.01 },
+    { key: 'tuneLock', label: '调频要停几秒', min: 0.2, max: 1.5, step: 0.1 },
+    { key: 'markSpeed', label: '节奏标记跑多快', min: 0.1, max: 1, step: 0.05 },
+    { key: 'beatMiss', label: '允许出框几秒', min: 0.2, max: 2, step: 0.1 },
+  ],
+  state() { return S.state === 'play' ? S.phase : S.state; },
+  done() { return S.state === 'over'; },
+  stats() { const n = S.perCatch.length; return { 出手次数: S.shots, 抓到: S.got, 抓中率: S.shots ? +(S.got / S.shots).toFixed(3) : 0,
+    逃走: S.shots - S.got, 败在圆环: S.failRing, 败在调频: S.failTune, 败在守框: S.failBeat,
+    每只平均秒: n ? +(S.perCatch.reduce((a, b) => a + b, 0) / n).toFixed(2) : 0, 用时秒: Math.round(S.t) }; },
+  moveEvery: 0.1,
+  moves() {      // 像"随手但会看"的人:圆环多半等到绿段再点,调频边拖边看,守框看标记在框哪边按或放
+    if (S.state !== 'play') return [{ name: '开始', tap: BTNC }];
+    const wait = { name: '等一等', do() {} }, ph = S.phase;
+    if (ph === 'seek') return [{ name: '弹琴', tap: BTNC }, wait];
+    if (inIntro()) return [wait];
+    if (ph === 'ring') return inGreen() ? [{ name: '点圆环', tap: [RING.x, RING.y] }, { name: '点圆环', tap: [RING.x, RING.y] }, wait]
+      : [...Array(40).fill(wait), { name: '点早了', tap: [RING.x, RING.y] }];
+    if (ph === 'tune') { const kx = SLD.x + S.knob * SLD.w, tx = SLD.x + Math.max(0, Math.min(1, S.tgt + gauss() * 0.05)) * SLD.w;
+      return Math.abs(S.knob - S.tgt) <= CFG.tuneTol ? [wait, wait, wait, wait, { name: '拖滑块', drag: [kx, SLD.y, tx, SLD.y], secs: 0.25 }]
+        : [{ name: '拖滑块', drag: [kx, SLD.y, tx, SLD.y], secs: 0.3 }, wait]; }
+    if (ph === 'beat') { const c = S.fx + CFG.beatFrame / 2, d = S.mx - c;      // 标记在框右边就按住一阵(差得越远按越久),在左边就松开
+      const hold = { name: '按住', drag: [W / 2, BAR.y + 20, W / 2, BAR.y + 20], secs: Math.max(0.12, Math.min(0.6, d / CFG.frameSpeed + 0.15 + gauss() * 0.05)) };
+      return d > 0 ? [hold, hold, hold, hold, wait] : [wait, wait, wait, wait, hold]; }
+    return [wait];
+  },
+  restart() { start(); },
+};
+
+// ================= 调数面板(通用片段,同 调数面板_片段.js) =================
+(function () {
+  if (window.PROTO_HEADLESS || !window.PROTO || !document.body || !document.body.appendChild) return;
+  const P = window.PROTO, KEY = 'proto_preset_' + (P.name || 'x'), base = { ...P.cfg };
+  // 在工作台里打开时:不出右上角按钮,滑杆放在工作台右边的"调数"格子里,两边用 postMessage 传话
+  if (window.parent !== window) {
+    const say = () => parent.postMessage({ proto: 'hello', params: P.params, cfg: { ...P.cfg }, base }, '*');
+    addEventListener('message', e => {
+      if (e.source !== parent || !e.data) return; const d = e.data;
+      if (d.proto === 'set' && d.key in P.cfg) P.cfg[d.key] = +d.value;
+      if (d.proto === 'reset') { Object.assign(P.cfg, base); say(); }
+      if (d.proto === 'restart' && P.restart) P.restart();
+    });
+    say(); return;
+  }
+  const box = document.createElement('div');
+  box.style.cssText = 'position:fixed;right:8px;top:8px;z-index:99;font:13px/1.5 "Microsoft YaHei",sans-serif;color:#222';
+  box.innerHTML = '<button id="pk_t" style="padding:4px 10px">调数</button><div id="pk_p" style="display:none;background:#fffd;border:1px solid #999;border-radius:6px;padding:8px 10px;margin-top:4px;width:270px;max-height:80vh;overflow:auto"></div>';
+  document.body.appendChild(box);
+  const pane = box.querySelector('#pk_p'); box.querySelector('#pk_t').onclick = () => { pane.style.display = pane.style.display === 'none' ? 'block' : 'none'; };
+  const load = () => { try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) { return {}; } };
+  function draw() {
+    const sv = load();
+    pane.innerHTML = P.params.map(p => `<div>${p.label}:<b id="pk_v_${p.key}">${P.cfg[p.key]}</b><span style="color:#888">(原来 ${base[p.key]})</span><br><input type="range" data-k="${p.key}" min="${p.min}" max="${p.max}" step="${p.step}" value="${P.cfg[p.key]}" style="width:100%"></div>`).join('') +
+      `<div style="margin-top:6px">${['A', 'B'].map(n => `<button data-save="${n}">存成 ${n}</button> <button data-use="${n}" ${sv[n] ? '' : 'disabled'}>用 ${n}</button>`).join(' ')}</div>` +
+      '<div style="margin-top:6px"><button data-reset="1">回到原来的数</button> <button data-go="1">重开</button></div><div id="pk_n" style="color:#666;margin-top:4px"></div>';
+    pane.querySelectorAll('input').forEach(i => i.oninput = () => { P.cfg[i.dataset.k] = +i.value; pane.querySelector('#pk_v_' + i.dataset.k).textContent = i.value; });
+    pane.querySelectorAll('[data-save]').forEach(b => b.onclick = () => { const s = load(); s[b.dataset.save] = { ...P.cfg }; localStorage.setItem(KEY, JSON.stringify(s)); draw(); pane.querySelector('#pk_n').textContent = '已存成 ' + b.dataset.save; });
+    pane.querySelectorAll('[data-use]').forEach(b => b.onclick = () => { Object.assign(P.cfg, load()[b.dataset.use]); draw(); if (P.restart) P.restart(); pane.querySelector('#pk_n').textContent = '现在用的是 ' + b.dataset.use + ' 组,已重开'; });
+    pane.querySelector('[data-reset]').onclick = () => { Object.assign(P.cfg, base); draw(); };
+    pane.querySelector('[data-go]').onclick = () => { if (P.restart) P.restart(); };
+  }
+  draw();
+})();
+</script>
+</body>
+</html>

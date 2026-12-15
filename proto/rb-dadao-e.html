@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>打倒按E收</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #1d2a24; color: #cfd8d3;
+    font-family: "Microsoft YaHei", "PingFang SC", sans-serif; }
+  body { display: flex; flex-direction: column; align-items: center; justify-content: safe center; }
+  canvas { background: #5fae4a; border-radius: 10px; touch-action: none;
+    height: min(calc(100vh - 130px), 740px, calc((100vw - 8px) * 740 / 420));
+    height: min(calc(100dvh - 130px), 740px, calc((100vw - 8px) * 740 / 420)); aspect-ratio: 420 / 740; }
+  p { margin: 6px 12px 0; font-size: 12px; line-height: 1.5; max-width: 520px; text-align: center; opacity: .8; }
+</style>
+</head>
+<body>
+<canvas id="c" width="420" height="740"></canvas>
+<p>操作:点(手机点)草地走过去;连点恐龙打它的血,离太远会先走过去;恐龙倒地后走到它旁边,右下角 E 键亮起,点 E 就收,左上胶囊晃完出大字。右上"自动捕获"打开后,打倒就自动收。倒地太久没收,恐龙会爬起来跑掉。</p>
+<script>
+// ===== 打倒按E收(2026-12-15,从 playable 母版复制起手;ty/5/catch/roblox 下 rb-dadao-e)=====
+// 来源:Roblox「Dino Hunters」实机视频逐秒拆(数据/结果/卡片_视频/RB_DinoHunters.json 和 _核.json,卡片已核):
+//   大世界里亲手拿长矛实时打恐龙,不进战斗画面;打死倒地后头上出圆形捕获图标和"Press E to capture the dinosaur";
+//   走近按一下 E,左上方黑白大胶囊左右晃约 3.7 秒(59.0~62.7)爆白光,恐龙在按后约 1.7 秒化白光消失,随后顶部大字
+//   "New Dinosaur Captured";界面有 Auto Catch(自动捕获)开关。拍到的三只倒地恐龙都显示 Capture: 100%,没拍到失败。
+// 这一版的三句话(开工约束):
+//   1. 要回答:"先亲手打倒、再走过去按 E 收、等胶囊晃完"这种抓法,连抓若干只,手感和节奏怎样;自动捕获开着关着差多少。
+//   2. 做到哪:单个网页一屏,一种操作(打倒+按 E 收);一局 90 秒或抓满 8 只结束;不做背包、养成、战斗回击。
+//   3. 怎么算回答了:电脑替人玩 30 局 0 报错 0 卡死,看抓中率(抓到 ÷ 打倒);用户自己玩。
+// 照视频的:按 E 后必成(catchRate=1,视频三只都是 100%);胶囊晃 3.7 秒;按后 1.7 秒恐龙化白光;有自动捕获开关。
+// 推断/自拟(视频里没有或看不清):
+//   - 手机操作自拟:点草地走路、点恐龙打一下(连点打血)、倒地后走近点右下 E 键(或直接点倒地恐龙头上的圈)。
+//   - 自动捕获开着时:打倒后不用走过去、不用按,直接进胶囊(视频里本段开关是关的,开着的样子没拍到)。
+//   - 胶囊晃的时候不能再按 E 收别的(一次只收一只);人可以照常走、照常打。
+//   - "没抓到"只有一种:倒地后 downTime 秒内没收,恐龙爬起来跑掉。打倒前跑掉的不算失败(视频里没拍到失败)。
+//   - 其余数(血量、射程、走速、场上几只、一局几秒)全是自拟。
+// 画面:Roblox 方块草地风格(方格草地、方块树、方块人、方块恐龙),不用原游戏的名字和美术。
+
+// ================= 可调的数(改这里调手感) =================
+const CFG = {
+  time: 90,           // 一局几秒(自拟)
+  goal: 8,            // 抓满几只提前结束(自拟)
+  dinos: 3,           // 场上同时有几只活恐龙(自拟)
+  dinoHp: 5,          // 恐龙几下打倒(自拟)
+  hitCd: 0.25,        // 两下之间至少隔几秒(防连点过快,自拟)
+  hitR: 60,           // 人离恐龙多近能打到(像素,自拟)
+  speed: 170,         // 人每秒走多少像素(自拟)
+  dinoSpeed: 35,      // 恐龙闲逛每秒走多少像素(自拟)
+  fleeMul: 2.2,       // 挨打后跑快几倍(自拟)
+  eR: 70,             // 离倒地恐龙多近 E 键亮(像素,自拟)
+  downTime: 8,        // 倒地几秒没收就爬起来跑掉(自拟)
+  capsule: 3.7,       // 胶囊晃几秒出结果(视频 59.0~62.7)
+  flashAt: 1.7,       // 按后几秒恐龙化白光消失(视频 59.0→60.7)
+  catchRate: 1,       // 按 E 后成功率(视频三只都是 100%)
+  autoCatch: 0,       // 自动捕获开关:0 关 1 开(开局默认关,和视频一样)
+  respawn: 1.5,       // 一只没了几秒补一只(自拟)
+};
+// 工作台上点"几组数"时,数放在网址后缀 #cfg={...} 里带进来
+try { const m = location.hash.match(/cfg=([^&]*)/); if (m) Object.assign(CFG, JSON.parse(decodeURIComponent(m[1]))); } catch (e) {}
+
+// ================= 规则(不碰画布) =================
+const W = 420, H = 740, TOP = 120, BOT = 600, SIDE = 30;      // 恐龙活动范围;底下留给 E 键
+const NAMES = ['火苗龙', '小角龙', '石背龙', '绿尾龙', '泥爪龙', '蓝鳍龙'];
+const COLORS = ['#e8743b', '#d9b23a', '#8d8d8d', '#59a84b', '#9b6b43', '#3f8fd1'];
+let S;
+function rnd(a, b) { return a + Math.random() * (b - a); }
+function newDino() {
+  const k = Math.floor(Math.random() * NAMES.length);
+  const d = { x: rnd(SIDE, W - SIDE), y: rnd(TOP, BOT), hp: CFG.dinoHp, st: 'alive', k, wx: 0, wy: 0, flee: 0, hurt: 0, downT: 0 };
+  wander(d); return d;
+}
+function wander(d) { d.wx = rnd(SIDE, W - SIDE); d.wy = rnd(TOP, BOT); }
+function reset() {
+  S = { state: 'ready', t: 0, px: W / 2, py: 560, tx: W / 2, ty: 560, dinos: [], texts: [], fx: [], cap: null, big: null,
+    knocked: 0, got: 0, missed: 0, presses: 0, autos: 0, hits: 0, hitCd: 0, spawnQ: [] };
+  for (let i = 0; i < CFG.dinos; i++) S.dinos.push(newDino());
+}
+function say(x, y, s, color) { S.texts.push({ x, y, s, color: color || '#fff', life: 1.1 }); }
+function start() { reset(); S.state = 'play'; }
+function dist(a, x, y) { return Math.hypot(a.x - x, a.y - y); }
+function nearDown() {      // 离人最近、够得着的倒地恐龙
+  let best = null, bd = 1e9;
+  for (const d of S.dinos) if (d.st === 'down') { const r = dist(d, S.px, S.py); if (r < CFG.eR && r < bd) { bd = r; best = d; } }
+  return best;
+}
+function canE() { return S.state === 'play' && !S.cap && !!nearDown(); }
+function beginCatch(d, auto) {      // 出手:进胶囊
+  d.st = 'catching'; S.cap = { d, t: 0, auto }; S.presses++; if (auto) S.autos++; snd('throw');
+}
+function pressE() { if (!canE()) return false; beginCatch(nearDown(), false); return true; }
+function hit(d) {
+  if (S.hitCd > 0) return;
+  S.hitCd = CFG.hitCd; S.hits++; d.hp--; d.hurt = 0.15; d.flee = 1.2; wander(d); snd('hit');
+  say(d.x + rnd(-10, 10), d.y - 30, '-1', '#ffdddd');
+  if (d.hp <= 0) {
+    d.st = 'down'; d.downT = 0; S.knocked++; say(d.x, d.y - 46, '打倒!', '#ffe066'); snd('ko');
+    if (CFG.autoCatch && !S.cap) beginCatch(d, true);
+  }
+}
+function tapAt(x, y) {      // 画布上点一下(按钮另算)
+  if (S.state !== 'play') return;
+  for (const d of S.dinos) if (d.st === 'down' && Math.hypot(d.x - x, d.y - 42 - y) < 22) {      // 点倒地恐龙头上的圈
+    if (!S.cap && dist(d, S.px, S.py) < CFG.eR) { beginCatch(d, false); return; }
+    S.tx = d.x; S.ty = d.y + 20; return;
+  }
+  let tgt = null, bd = 30;
+  for (const d of S.dinos) if (d.st === 'alive') { const r = Math.hypot(d.x - x, d.y - y); if (r < bd) { bd = r; tgt = d; } }
+  if (tgt) { if (dist(tgt, S.px, S.py) < CFG.hitR) { S.tx = S.px; S.ty = S.py; hit(tgt); } else { S.tx = tgt.x; S.ty = tgt.y + 25; } return; }
+  for (const d of S.dinos) if (d.st === 'down' && Math.hypot(d.x - x, d.y - y) < 30) { S.tx = d.x; S.ty = d.y + 20; return; }
+  S.tx = Math.max(SIDE, Math.min(W - SIDE, x)); S.ty = Math.max(TOP, Math.min(BOT + 20, y));
+}
+function toggleAuto() { CFG.autoCatch = CFG.autoCatch ? 0 : 1; snd('tick'); }
+function update(dt) {
+  for (const t of S.texts) { t.life -= dt; t.y -= 30 * dt; }
+  S.texts = S.texts.filter(t => t.life > 0);
+  for (const f of S.fx) f.life -= dt; S.fx = S.fx.filter(f => f.life > 0);
+  if (S.big) { S.big.life -= dt; if (S.big.life <= 0) S.big = null; }
+  if (S.state !== 'play') return;
+  S.t += dt; S.hitCd = Math.max(0, S.hitCd - dt);
+  const dx = S.tx - S.px, dy = S.ty - S.py, dd = Math.hypot(dx, dy), step = CFG.speed * dt;
+  if (dd > step) { S.px += dx / dd * step; S.py += dy / dd * step; } else { S.px = S.tx; S.py = S.ty; }
+  for (const d of S.dinos) {
+    d.hurt = Math.max(0, d.hurt - dt);
+    if (d.st === 'alive') {
+      d.flee = Math.max(0, d.flee - dt);
+      const v = CFG.dinoSpeed * (d.flee > 0 ? CFG.fleeMul : 1) * dt, ex = d.wx - d.x, ey = d.wy - d.y, e = Math.hypot(ex, ey);
+      if (e < v + 1) wander(d); else { d.x += ex / e * v; d.y += ey / e * v; }
+    } else if (d.st === 'down') {
+      d.downT += dt;
+      if (CFG.autoCatch && !S.cap) { beginCatch(d, true); continue; }
+      if (d.downT >= CFG.downTime) { d.st = 'gone'; S.missed++; say(d.x, d.y - 30, '爬起来跑了', '#ff9a9a'); snd('miss'); }
+    }
+  }
+  if (S.cap) {
+    const c = S.cap, before = c.t; c.t += dt;
+    if (Math.floor(c.t / 0.45) !== Math.floor(before / 0.45) && c.t < CFG.capsule) snd('tick');
+    if (before < CFG.flashAt && c.t >= CFG.flashAt) { S.fx.push({ x: c.d.x, y: c.d.y, life: 0.5 }); c.d.hidden = true; }
+    if (c.t >= CFG.capsule) {
+      c.d.st = 'gone';
+      if (Math.random() < CFG.catchRate) { S.got++; S.big = { s: '抓到新恐龙:' + NAMES[c.d.k] + '!', life: 1.8 }; snd('got'); }
+      else { S.missed++; S.big = { s: '它挣脱了…', life: 1.5 }; snd('miss'); }
+      S.cap = null;
+    }
+  }
+  const alive = S.dinos.filter(d => d.st !== 'gone');
+  const lost = S.dinos.length - alive.length;
+  S.dinos = alive;
+  for (let i = 0; i < lost; i++) S.spawnQ.push(CFG.respawn);
+  S.spawnQ = S.spawnQ.map(q => q - dt);
+  while (S.spawnQ.length && S.spawnQ[0] <= 0) { S.spawnQ.shift(); S.dinos.push(newDino()); }
+  if ((S.t >= CFG.time || S.got >= CFG.goal) && !S.cap) { S.state = 'over'; S.big = null; }
+}
+
+// ================= 声音(WebAudio,出错就不响) =================
+let AC = null;
+function snd(kind) {
+  try {
+    if (!AC) { const A = window.AudioContext || window.webkitAudioContext; if (!A) return; AC = new A(); }
+    const now = AC.currentTime;
+    const note = (f, t0, len, type, vol) => { const o = AC.createOscillator(), gn = AC.createGain(); o.type = type || 'square'; o.frequency.setValueAtTime(f, now + t0);
+      gn.gain.setValueAtTime(vol || 0.08, now + t0); gn.gain.exponentialRampToValueAtTime(0.0001, now + t0 + len); o.connect(gn); gn.connect(AC.destination); o.start(now + t0); o.stop(now + t0 + len + 0.02); };
+    if (kind === 'hit') note(180, 0, 0.08, 'square', 0.06);
+    if (kind === 'ko') { note(300, 0, 0.1); note(200, 0.08, 0.15); }
+    if (kind === 'throw') { note(400, 0, 0.08, 'triangle', 0.12); note(700, 0.06, 0.12, 'triangle', 0.12); }      // 出手:按 E
+    if (kind === 'tick') note(900, 0, 0.04, 'sine', 0.06);
+    if (kind === 'got') [523, 659, 784, 1046].forEach((f, i) => note(f, i * 0.09, 0.2, 'triangle', 0.12));      // 抓到
+    if (kind === 'miss') { note(220, 0, 0.15, 'sawtooth', 0.05); note(160, 0.12, 0.2, 'sawtooth', 0.05); }
+  } catch (e) {}
+}
+
+// ================= 画面(只读 S) =================
+const cv = document.getElementById('c'), g = cv.getContext('2d'); cv.width = W; cv.height = H;
+if (!g.roundRect) g.roundRect = function (x, y, w, h) { this.rect(x, y, w, h); };      // 老 iOS 没有 roundRect,退回普通矩形
+const TREES = [[40, 150], [380, 230], [25, 470], [395, 520], [210, 105]];
+function label(s, x, y, size, color, stroke) {      // 写字,默认带黑边
+  g.font = 'bold ' + size + 'px "Microsoft YaHei", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  if (stroke !== false) { g.lineWidth = 4; g.strokeStyle = 'rgba(0,0,0,.55)'; g.strokeText(s, x, y); }
+  g.fillStyle = color || '#fff'; g.fillText(s, x, y);
+}
+function rect(x, y, w, h, c) { g.fillStyle = c; g.fillRect(x, y, w, h); }
+function ground() {
+  for (let y = 0; y < H; y += 30) for (let x = 0; x < W; x += 30) rect(x, y, 30, 30, ((x + y) / 30) % 2 ? '#5fae4a' : '#58a444');
+  g.fillStyle = '#b48a5a'; g.fillRect(150, 380, 150, 90); g.fillRect(270, 300, 60, 90);      // 土路(装饰)
+  for (const [x, y] of TREES) { rect(x - 6, y, 12, 22, '#6b4a2b'); rect(x - 20, y - 30, 40, 32, '#2f7d32'); rect(x - 14, y - 44, 28, 16, '#3a9440'); }
+}
+function dinoShape(d) {
+  if (d.hidden) return;
+  const c = d.hurt > 0 ? '#ffffff' : COLORS[d.k], x = d.x, y = d.y;
+  g.save(); g.translate(x, y);
+  if (d.st !== 'alive') { g.rotate(Math.PI / 2); g.globalAlpha = 0.85; }
+  rect(-16, -10, 32, 20, c);            // 身子
+  rect(10, -22, 16, 16, c);             // 头
+  rect(-28, -6, 14, 8, c);              // 尾巴
+  rect(-12, 10, 7, 9, c); rect(5, 10, 7, 9, c);      // 腿
+  rect(19, -18, 4, 4, '#111');          // 眼
+  g.restore();
+  if (d.st === 'alive') {
+    rect(x - 20, y - 36, 40, 5, '#3a0000'); rect(x - 20, y - 36, 40 * d.hp / CFG.dinoHp, 5, '#e53935');
+  } else if (d.st === 'down') {       // 头上的圆形捕获图标 + 剩几秒
+    const left = Math.max(0, CFG.downTime - d.downT);
+    g.lineWidth = 3; g.strokeStyle = '#fff'; g.beginPath(); g.arc(x, y - 42, 16, 0, 7); g.stroke();
+    g.strokeStyle = '#ffe066'; g.beginPath(); g.arc(x, y - 42, 16, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * left / CFG.downTime); g.stroke();
+    label('E', x, y - 42, 15, '#fff');
+    label('收服率 ' + Math.round(CFG.catchRate * 100) + '%', x, y - 68, 12, '#c8f7c5');
+  }
+}
+function player() {
+  const x = S.px, y = S.py;
+  rect(x - 7, y + 6, 6, 14, '#2a4a8a'); rect(x + 1, y + 6, 6, 14, '#2a4a8a');      // 腿
+  rect(x - 10, y - 12, 20, 18, '#1e88e5');     // 身子
+  rect(x - 16, y - 12, 6, 16, '#f2c94c'); rect(x + 10, y - 12, 6, 16, '#f2c94c');      // 手
+  rect(x - 8, y - 28, 16, 16, '#f2c94c');      // 方块头
+  rect(x - 4, y - 23, 2, 3, '#111'); rect(x + 2, y - 23, 2, 3, '#111');
+  g.strokeStyle = '#8d6e63'; g.lineWidth = 3; g.beginPath(); g.moveTo(x + 14, y - 2); g.lineTo(x + 30, y - 30); g.stroke();      // 长矛
+  rect(x + 27, y - 36, 6, 8, '#cfd8dc');
+}
+const EBTN = { x: 360, y: 670, r: 36 };          // 右下 E 键
+const AUTO = [290, 70, 120, 32];                 // 右上自动捕获开关
+const BTN = [120, 450, 180, 56];                 // 开始按钮
+function button(s) { g.fillStyle = '#ffb703'; g.beginPath(); g.roundRect(...BTN, 14); g.fill(); label(s, BTN[0] + BTN[2] / 2, BTN[1] + BTN[3] / 2, 22, '#222', false); }
+function capsule() {      // 左上黑白大胶囊,左右晃
+  const c = S.cap; if (!c) return;
+  const a = c.t < CFG.capsule ? Math.sin(c.t * 9) * 0.35 * (1 - c.t / CFG.capsule * 0.4) : 0;
+  g.save(); g.translate(70, 175); g.rotate(a);
+  g.fillStyle = '#111'; g.beginPath(); g.roundRect(-24, -44, 48, 44, [24, 24, 0, 0]); g.fill();
+  g.fillStyle = '#f5f5f5'; g.beginPath(); g.roundRect(-24, 0, 48, 44, [0, 0, 24, 24]); g.fill();
+  rect(-24, -3, 48, 6, '#444'); g.fillStyle = '#fff'; g.beginPath(); g.arc(0, 0, 8, 0, 7); g.fill(); g.strokeStyle = '#444'; g.lineWidth = 3; g.stroke();
+  g.restore();
+  label((c.auto ? '自动收服中 ' : '收服中 ') + Math.max(0, CFG.capsule - c.t).toFixed(1) + 's', 70, 240, 13);
+}
+function draw() {
+  ground();
+  for (const d of S.dinos) dinoShape(d);
+  for (const f of S.fx) { g.fillStyle = 'rgba(255,255,255,' + (f.life * 2) + ')'; g.beginPath(); g.arc(f.x, f.y, 40 * (1.5 - f.life), 0, 7); g.fill(); }
+  player();
+  rect(0, 0, W, 56, 'rgba(0,0,0,.45)');
+  label('抓到 ' + S.got + '/' + CFG.goal + '   打倒 ' + S.knocked + '   剩 ' + Math.max(0, Math.ceil(CFG.time - S.t)) + ' 秒', W / 2, 28, 18);
+  g.fillStyle = CFG.autoCatch ? '#e53935' : '#43a047'; g.beginPath(); g.roundRect(...AUTO, 8); g.fill();
+  label('自动捕获:' + (CFG.autoCatch ? '开' : '关'), AUTO[0] + AUTO[2] / 2, AUTO[1] + AUTO[3] / 2, 15, '#fff', false);
+  const on = canE();
+  g.fillStyle = on ? '#ffd54f' : 'rgba(255,255,255,.25)'; g.beginPath(); g.arc(EBTN.x, EBTN.y, EBTN.r, 0, 7); g.fill();
+  g.lineWidth = 3; g.strokeStyle = on ? '#fff' : 'rgba(0,0,0,.3)'; g.stroke();
+  label('E', EBTN.x, EBTN.y, 30, on ? '#222' : 'rgba(0,0,0,.35)', false);
+  if (on) label('按 E 收服恐龙', W / 2, 640, 18, '#ffe066');
+  capsule();
+  for (const t of S.texts) label(t.s, t.x, t.y, 16, t.color);
+  if (S.big) { rect(0, 84, W, 46, 'rgba(0,0,0,.55)'); label(S.big.s, W / 2, 107, 22, '#fff'); }
+  if (S.state === 'ready') { label('连点恐龙打倒它,走近按 E 收', W / 2, 380, 21); button('开始'); }
+  if (S.state === 'over') { label('结束:打倒 ' + S.knocked + ' 只,抓到 ' + S.got + ' 只', W / 2, 360, 22); label('倒地没收走 ' + S.missed + ' 只', W / 2, 400, 18); button('再来一局'); }
+}
+
+// ================= 操作 =================
+function pos(ev) { const r = cv.getBoundingClientRect(); return [(ev.clientX - r.left) / r.width * W, (ev.clientY - r.top) / r.height * H]; }
+const onBtn = (x, y) => x > BTN[0] && x < BTN[0] + BTN[2] && y > BTN[1] && y < BTN[1] + BTN[3];
+const onAuto = (x, y) => x > AUTO[0] && x < AUTO[0] + AUTO[2] && y > AUTO[1] && y < AUTO[1] + AUTO[3];
+const onE = (x, y) => Math.hypot(x - EBTN.x, y - EBTN.y) < EBTN.r;
+cv.addEventListener('pointerdown', ev => {
+  const [x, y] = pos(ev);
+  if (S.state !== 'play') { if (onBtn(x, y)) start(); return; }
+  const onCircle = S.dinos.some(d => d.st === 'down' && Math.hypot(d.x - x, d.y - 42 - y) < 22);      // 倒地恐龙头上的圈优先,不让它误切右上开关
+  if (onAuto(x, y) && !onCircle) { toggleAuto(); return; }
+  if (onE(x, y)) { pressE(); return; }
+  tapAt(x, y);
+});
+const keys = {};
+addEventListener('keydown', ev => { keys[ev.key] = true;
+  if ((ev.key === ' ' || ev.key === 'Enter') && S.state !== 'play') start();
+  if ((ev.key === 'e' || ev.key === 'E') && S.state === 'play') pressE(); });
+addEventListener('keyup', ev => { keys[ev.key] = false; });
+
+// ================= 主循环 =================
+reset();
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  const kx = (keys.ArrowRight ? 1 : 0) - (keys.ArrowLeft ? 1 : 0), ky = (keys.ArrowDown ? 1 : 0) - (keys.ArrowUp ? 1 : 0);
+  if (kx || ky) { S.tx = S.px + kx * 60; S.ty = S.py + ky * 60; }
+  update(dt); draw(); requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+// ================= 试玩接口(给自动玩、调数面板、工作台用) =================
+window.PROTO = {
+  name: 'rb-dadao-e', cfg: CFG,
+  params: [      // 调数面板里出滑杆的数
+    { key: 'dinoHp', label: '恐龙几下打倒', min: 1, max: 15, step: 1 },
+    { key: 'downTime', label: '倒地几秒没收就跑', min: 2, max: 20, step: 1 },
+    { key: 'capsule', label: '胶囊晃几秒', min: 0.5, max: 8, step: 0.1 },
+    { key: 'catchRate', label: '按 E 后成功率', min: 0.1, max: 1, step: 0.05 },
+    { key: 'autoCatch', label: '自动捕获(0 关 1 开)', min: 0, max: 1, step: 1 },
+    { key: 'dinoSpeed', label: '恐龙每秒走多少像素', min: 0, max: 120, step: 5 },
+  ],
+  state() { return S.state; },
+  done() { return S.state === 'over'; },
+  stats() { return { 打倒: S.knocked, 抓到: S.got, 倒地没收走: S.missed, 出手次数: S.presses, 其中自动: S.autos, 打的下数: S.hits,
+    抓中率: S.knocked ? +(S.got / S.knocked).toFixed(2) : 0, 用时秒: Math.round(S.t) }; },
+  moveEvery: 0.3,
+  moves() {      // 现在玩家能做什么:自动玩从里面随手挑一个
+    if (S.state === 'ready') return [{ name: '开始', tap: [BTN[0] + BTN[2] / 2, BTN[1] + BTN[3] / 2] }];
+    if (S.state !== 'play') return [];
+    const m = [];
+    if (canE()) for (let i = 0; i < 4; i++) m.push({ name: '按E收', tap: [EBTN.x, EBTN.y] });
+    for (const d of S.dinos) {
+      if (d.st === 'alive') for (let i = 0; i < 2; i++) m.push({ name: '点恐龙', tap: [d.x, d.y] });
+      if (d.st === 'down' && !S.cap) for (let i = 0; i < 2; i++) m.push({ name: '走向倒地恐龙', tap: [d.x, d.y] });
+    }
+    m.push({ name: '点草地', tap: [rnd(SIDE, W - SIDE), rnd(TOP, BOT)] });
+    return m;
+  },
+  restart() { start(); },
+};
+
+// ================= 调数面板(通用片段,同 调数面板_片段.js) =================
+(function () {
+  if (window.PROTO_HEADLESS || !window.PROTO || !document.body || !document.body.appendChild) return;
+  const P = window.PROTO, KEY = 'proto_preset_' + (P.name || 'x'), base = { ...P.cfg };
+  // 在工作台里打开时:不出右上角按钮,滑杆放在工作台右边的"调数"格子里,两边用 postMessage 传话
+  if (window.parent !== window) {
+    const say = () => parent.postMessage({ proto: 'hello', params: P.params, cfg: { ...P.cfg }, base }, '*');
+    addEventListener('message', e => {
+      if (e.source !== parent || !e.data) return; const d = e.data;
+      if (d.proto === 'set' && d.key in P.cfg) P.cfg[d.key] = +d.value;
+      if (d.proto === 'reset') { Object.assign(P.cfg, base); say(); }
+      if (d.proto === 'restart' && P.restart) P.restart();
+    });
+    say(); return;
+  }
+  const box = document.createElement('div');
+  box.style.cssText = 'position:fixed;right:8px;top:8px;z-index:99;font:13px/1.5 "Microsoft YaHei",sans-serif;color:#222';
+  box.innerHTML = '<button id="pk_t" style="padding:4px 10px">调数</button><div id="pk_p" style="display:none;background:#fffd;border:1px solid #999;border-radius:6px;padding:8px 10px;margin-top:4px;width:270px;max-height:80vh;overflow:auto"></div>';
+  document.body.appendChild(box);
+  const pane = box.querySelector('#pk_p'); box.querySelector('#pk_t').onclick = () => { pane.style.display = pane.style.display === 'none' ? 'block' : 'none'; };
+  const load = () => { try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) { return {}; } };
+  function draw() {
+    const sv = load();
+    pane.innerHTML = P.params.map(p => `<div>${p.label}:<b id="pk_v_${p.key}">${P.cfg[p.key]}</b><span style="color:#888">(原来 ${base[p.key]})</span><br><input type="range" data-k="${p.key}" min="${p.min}" max="${p.max}" step="${p.step}" value="${P.cfg[p.key]}" style="width:100%"></div>`).join('') +
+      `<div style="margin-top:6px">${['A', 'B'].map(n => `<button data-save="${n}">存成 ${n}</button> <button data-use="${n}" ${sv[n] ? '' : 'disabled'}>用 ${n}</button>`).join(' ')}</div>` +
+      '<div style="margin-top:6px"><button data-reset="1">回到原来的数</button> <button data-go="1">重开</button></div><div id="pk_n" style="color:#666;margin-top:4px"></div>';
+    pane.querySelectorAll('input').forEach(i => i.oninput = () => { P.cfg[i.dataset.k] = +i.value; pane.querySelector('#pk_v_' + i.dataset.k).textContent = i.value; });
+    pane.querySelectorAll('[data-save]').forEach(b => b.onclick = () => { const s = load(); s[b.dataset.save] = { ...P.cfg }; localStorage.setItem(KEY, JSON.stringify(s)); draw(); pane.querySelector('#pk_n').textContent = '已存成 ' + b.dataset.save; });
+    pane.querySelectorAll('[data-use]').forEach(b => b.onclick = () => { Object.assign(P.cfg, load()[b.dataset.use]); draw(); if (P.restart) P.restart(); pane.querySelector('#pk_n').textContent = '现在用的是 ' + b.dataset.use + ' 组,已重开'; });
+    pane.querySelector('[data-reset]').onclick = () => { Object.assign(P.cfg, base); draw(); };
+    pane.querySelector('[data-go]').onclick = () => { if (P.restart) P.restart(); };
+  }
+  draw();
+})();
+</script>
+</body>
+</html>
