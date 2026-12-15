@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="zh"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>射晕再喂</title>
+<style>
+html,body{margin:0;height:100%;background:#1d2a24;font-family:"Microsoft YaHei","PingFang SC",sans-serif}
+body{display:flex;align-items:center;justify-content:center}
+canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*740/420));aspect-ratio:420/740}
+</style></head><body>
+<canvas id="c" width="420" height="740"></canvas>
+<script>
+// 火系 · 方舟:生存进化式·射晕再喂。12-15 用户逐项看实录后选定,照 clips/ARK.mp4 做。数都是自拟。
+// 实录:第一人称拿木弓,瞄着跑动的迅猛龙一箭箭射,头顶昏迷值涨(535/1160),射晕倒地后打开背包喂它爱吃的食物。
+// 这里:点哪箭射到哪,射中 3 箭它晕倒;晕倒后昏迷条慢慢退,点"喂食"(有冷却)喂 3 次,第 3 次喂完扔罐子收它;条退完它醒来跑掉。
+window.GAME = {
+  sys: '火系', name: '方舟:生存进化式·射晕再喂', beat: '一箭箭射它到晕倒,赶在它醒前喂完 3 口', color: '#e07a3f', bg: '#5d7d3a', noMe: true,
+  limit: 15,      // 时限(秒,自拟)= 正常一局(约 8~10 秒)+ 约 5 秒
+  flashColor: '#ffd54a',
+  how: ['你拿着弓(第一人称),它在前面来回跑', '点它射箭,射中 3 箭它晕倒', '晕倒后点"喂食"喂 3 口,别等它醒'],
+  C: { speed: 120, hitR: 34, hit: 0.36, wake: 0.04, down: 0.11, feedCd: 0.7, feeds: 3, arrowT: 0.22 },
+  BTN: [140, 560, 140, 64],
+  init(R) { this.S = { ph: 'play', t: 0, x: 210, y: 330, dir: 1, pause: 0, tor: 0, mode: 'run', cd: 0, fed: 0, arrows: [], miss: [] }; },
+  down(x, y, R) { const S = this.S, C = this.C, b = this.BTN; if (S.ph !== 'play') return;
+    if (S.mode === 'ko') {
+      if (x > b[0] && x < b[0] + b[2] && y > b[1] && y < b[1] + b[3]) {
+        if (S.cd > 0) { R.say('还在嚼,等一下', '#ffd0c8'); return; }
+        S.fed++; S.cd = C.feedCd; S.tor = Math.min(1, S.tor + 0.1); R.sfx.pop();
+        if (S.fed >= C.feeds) { if (!R.throwJar(S.x, S.y)) { S.fed--; return; } S.ph = 'gone'; R.bump(S.x, S.y, 1.12); R.result([{ x: S.x, y: S.y, ok: true }]); }
+        else R.say('喂了 ' + S.fed + ' / ' + C.feeds, '#c8f7c8');
+      }
+      return; }
+    S.arrows.push({ x, y, t: 0 }); R.sfx.twang(); },
+  move() {}, up() {},
+  update(dt, R) { const S = this.S, C = this.C; S.t += dt;
+    for (const m of S.miss) m.l -= dt; S.miss = S.miss.filter(m => m.l > 0);
+    if (S.ph !== 'play') return;
+    for (const a of S.arrows) { a.t += dt; if (a.t >= C.arrowT && !a.done) { a.done = true;
+        if (S.mode === 'run' && R.dist(a.x, a.y, S.x, S.y) <= C.hitR) { S.tor += C.hit; R.sfx.hit(); R.quake = 0.05;
+          if (S.tor >= 1) { S.tor = 1; S.mode = 'ko'; R.quake = 0.18; R.sfx.thump(); R.say('晕倒了!快喂', '#ffe9a8'); } }
+        else S.miss.push({ x: a.x, y: a.y, l: 0.4 }); } }
+    S.arrows = S.arrows.filter(a => !a.done);
+    if (S.mode === 'run') { S.tor = Math.max(0, S.tor - C.wake * dt);
+      if (S.pause > 0) S.pause -= dt; else { S.x += S.dir * C.speed * dt * (1 - S.tor * 0.4);
+        if (S.x < 50 || S.x > 370) { S.dir = -S.dir; S.x = R.clamp(S.x, 50, 370); } if (Math.random() < dt * 0.6) S.pause = R.rnd(0.3, 0.7); if (Math.random() < dt * 0.4) S.dir = -S.dir; }
+      S.y = 330 + Math.sin(S.t * 2) * 30; }
+    else { S.cd = Math.max(0, S.cd - dt); S.tor -= C.down * dt;
+      if (S.tor <= 0) { S.ph = 'gone'; R.flee(S.x, S.y, '它醒了,跑掉了'); } } },
+  draw(g, R) { const S = this.S, C = this.C, b = this.BTN; if (!S) return;
+    g.fillStyle = '#8fb6d8'; g.fillRect(0, 0, 420, 200);
+    g.fillStyle = '#3f5a2a'; for (let i = 0; i < 9; i++) { g.fillRect(20 + i * 48, 120 + (i % 3) * 12, 8, 90); g.beginPath(); g.arc(24 + i * 48, 120 + (i % 3) * 12, 22, 0, 7); g.fill(); }
+    if (S.ph === 'play') {
+      if (S.mode === 'ko') { g.save(); g.translate(S.x, S.y + 10); g.rotate(1.4); R.blob(0, 0, 26, this.color); g.restore(); R.label('z z', S.x + 30, S.y - 30, 16, '#fff'); }
+      else { R.blob(S.x, S.y + Math.abs(Math.sin(S.t * 14)) * -6, 26, this.color); g.fillStyle = this.color; g.beginPath(); g.moveTo(S.x - S.dir * 20, S.y + 4); g.lineTo(S.x - S.dir * 52, S.y - 4); g.lineTo(S.x - S.dir * 20, S.y + 14); g.fill(); }
+      g.fillStyle = 'rgba(0,0,0,.5)'; g.fillRect(S.x - 40, S.y - 62, 80, 9); g.fillStyle = S.mode === 'ko' ? '#c77dff' : '#9d4edd'; g.fillRect(S.x - 40, S.y - 62, 80 * S.tor, 9);
+      R.label(S.mode === 'ko' ? '昏迷(在退)' : '昏迷值', S.x, S.y - 74, 12, '#e9d5ff'); }
+    for (const a of S.arrows) { const k = a.t / C.arrowT, ax = 330 + (a.x - 330) * k, ay = 610 + (a.y - 610) * k;
+      g.strokeStyle = '#6b4a26'; g.lineWidth = 3; g.beginPath(); g.moveTo(ax, ay); g.lineTo(ax + (330 - a.x) * 0.12, ay + (610 - a.y) * 0.12); g.stroke(); }
+    for (const m of S.miss) { g.strokeStyle = 'rgba(255,255,255,' + m.l * 2 + ')'; g.lineWidth = 3; g.beginPath(); g.arc(m.x, m.y, 14 + (0.4 - m.l) * 30, 0, 7); g.stroke(); }
+    // 第一人称的弓(右下)
+    g.strokeStyle = '#8a5a2b'; g.lineWidth = 9; g.beginPath(); g.arc(420, 640, 150, Math.PI * 0.95, Math.PI * 1.45); g.stroke();
+    g.strokeStyle = '#ddd'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(420 - 150 * 0.988, 640 + 150 * 0.156); g.lineTo(420 + 150 * Math.cos(Math.PI * 1.45), 640 + 150 * Math.sin(Math.PI * 1.45)); g.stroke();
+    g.fillStyle = '#ffd9b0'; g.beginPath(); g.arc(320, 630, 18, 0, 7); g.fill();
+    if (S.ph === 'play' && S.mode === 'ko') { const ok = S.cd <= 0; g.fillStyle = ok ? '#ffb703' : '#777'; g.beginPath(); g.roundRect(...b, 18); g.fill();
+      R.label('喂食 ' + S.fed + '/' + C.feeds, b[0] + b[2] / 2, b[1] + b[3] / 2, 22, '#222', false);
+      if (!ok) { g.fillStyle = 'rgba(255,255,255,.5)'; g.fillRect(b[0], b[1] + b[3] - 6, b[2] * S.cd / C.feedCd, 6); } } },
+  tip(R) { const S = this.S; if (S.ph !== 'play') return ''; return S.mode === 'ko' ? '点"喂食",赶在它醒之前' : '点它射箭,射中 3 箭会晕倒'; },
+};
+</script>
+<script src="jar.js"></script>
+</body></html>

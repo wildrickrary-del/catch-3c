@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="zh"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>扔卡绕圈</title>
+<style>
+html,body{margin:0;height:100%;background:#1d2a24;font-family:"Microsoft YaHei","PingFang SC",sans-serif}
+body{display:flex;align-items:center;justify-content:center}
+canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*740/420));aspect-ratio:420/740}
+</style></head><body>
+<canvas id="c" width="420" height="740"></canvas>
+<script>
+// 电系 · Temtem式·扔卡绕圈。12-15 用户逐项看实录后选定,照 clips/Temtem.mp4 做(竞品,无补片 json)。
+// 实录(抽 8 帧看):选好卡 → 野生的在原地打盹(头顶 Z)→ 卡扔过去,绕着它转一圈画出白色光圈 → 白光炸开 → 出"抓到"字。
+// 手机上:从下往上划一下 = 扔卡(扣一个罐子);卡飞到它那一排时离它够近、它又在打盹,卡就绕圈、白光、进摇罐;
+//   它醒着就跳开躲掉(罐子照扣,这一只还在);打偏也扣。睡/醒时长、命中半径、绕圈 0.9 秒都是自拟。
+window.GAME = {
+  sys: '电系', name: 'Temtem式·扔卡绕圈', beat: '等它打盹(头顶冒 Z),往它身上划一下扔卡', color: '#f2d64b', bg: '#d9b98a',
+  limit: 12,      // 时限(秒,自拟)= 正常一局(约 6~7 秒)+ 约 5 秒
+  flashColor: '#ffffff', flashBig: true,
+  how: ['它在原地时睡时醒,睡着时头顶冒 Z', '从下往上朝它划一下,扔出一张卡', '卡碰到睡着的它会绕一圈,白光一闪就进罐;醒着会躲开'],
+  C: { sleep: [2.0, 3.0], wake: [1.0, 1.6], fly: 0.35, hitR: 55, orbit: 0.9, minSwipe: 50 },
+  init(R) { const C = this.C; this.S = { ph: 'play', t: 0, x: 210, y: 300, asleep: false, mt: R.rnd(C.wake[0], C.wake[1]), wx: R.rnd(80, 340), card: null, sx: null, orb: 0, ring: 0, miss: [] }; },
+  down(x, y, R) { const S = this.S; if (S.ph !== 'play' || S.card) return; S.sx = [x, y]; },
+  move(x, y, R, d) {},
+  up(x, y, R) { const S = this.S, C = this.C; if (S.ph !== 'play' || !S.sx || S.card) return;
+    const [sx, sy] = S.sx; S.sx = null; const dx = x - sx, dy = y - sy;
+    if (dy > -C.minSwipe) { R.say('往上划,朝它扔', '#ffd0c8'); return; }
+    // 沿划的方向从你手里飞到它那一排
+    const fx = 210, fy = 600, k = (S.y - fy) / dy, tx = R.clamp(fx + dx * k, 20, 400);
+    if (!R.throwJar(tx, S.y)) return;
+    S.card = { x0: fx, y0: fy, x1: tx, y1: S.y, t: 0 }; },
+  update(dt, R) { const S = this.S, C = this.C; S.t += dt;
+    for (const m of S.miss) m.l -= dt; S.miss = S.miss.filter(m => m.l > 0);
+    if (S.ph === 'orbit') { S.orb += dt; S.ring = Math.min(1, S.orb / 0.5);
+      if (S.orb >= C.orbit) { S.ph = 'gone'; R.bump(S.x, S.y, 1.15); R.quake = 0.12; R.result([{ x: S.x, y: S.y, ok: true }]); } return; }
+    if (S.ph !== 'play') return;
+    S.mt -= dt; if (S.mt <= 0) { S.asleep = !S.asleep; S.mt = S.asleep ? R.rnd(C.sleep[0], C.sleep[1]) : R.rnd(C.wake[0], C.wake[1]); if (!S.asleep) { S.wx = R.rnd(80, 340); R.sfx.pop(); } }
+    if (!S.asleep) S.x += R.clamp(S.wx - S.x, -90 * dt, 90 * dt);      // 醒着慢慢挪
+    if (S.card) { const c = S.card; c.t += dt;
+      if (c.t >= C.fly) { S.card = null;
+        if (R.dist(c.x1, c.y1, S.x, S.y) > C.hitR) { R.say('扔偏了', '#ffd0c8'); S.miss.push({ x: c.x1, y: c.y1, l: 0.5 }); }
+        else if (!S.asleep) { R.say('它醒着,跳开躲掉了', '#ffd0c8'); S.x = R.clamp(S.x + (Math.random() < 0.5 ? -90 : 90), 60, 360); S.wx = S.x; }
+        else { S.ph = 'orbit'; S.orb = 0; R.sfx.zap(); } } } },
+  draw(g, R) { const S = this.S, C = this.C; if (!S) return;
+    g.fillStyle = 'rgba(0,0,0,.18)'; g.beginPath(); g.ellipse(S.x, S.y + 26, 34, 9, 0, 0, 7); g.fill();
+    if (S.ph === 'play' || S.ph === 'orbit') {
+      R.blob(S.x, S.y, 26, this.color, !S.asleep);
+      if (S.asleep) { g.strokeStyle = '#222'; g.lineWidth = 2; g.beginPath(); g.moveTo(S.x - 12, S.y - 3); g.lineTo(S.x - 5, S.y - 3); g.moveTo(S.x + 5, S.y - 3); g.lineTo(S.x + 12, S.y - 3); g.stroke();
+        const z = (S.t * 0.8) % 1; R.label('Z', S.x + 26 + z * 14, S.y - 40 - z * 26, 14 + z * 8, 'rgba(60,60,90,' + (1 - z) + ')'); } }
+    if (S.ph === 'orbit') { const a = S.orb / C.orbit * 6.28 * 1.2, rr = 60;
+      g.strokeStyle = 'rgba(255,255,255,' + (0.4 + 0.5 * S.ring) + ')'; g.lineWidth = 4; g.beginPath(); g.ellipse(S.x, S.y + 18, rr * 1.6 * S.ring, rr * 0.5 * S.ring, 0, 0, 7); g.stroke();
+      const cx = S.x + Math.cos(a) * rr * 1.6, cy = S.y + 18 + Math.sin(a) * rr * 0.5; g.fillStyle = '#3fd0c9'; g.fillRect(cx - 9, cy - 6, 18, 12);
+      const w = Math.max(0, (S.orb - 0.5) / 0.4); if (w > 0) { g.fillStyle = 'rgba(255,255,255,' + Math.min(0.9, w) + ')'; g.beginPath(); g.arc(S.x, S.y, 30 + w * 60, 0, 7); g.fill(); } }
+    if (S.card) { const c = S.card, k = c.t / C.fly; g.save(); g.translate(c.x0 + (c.x1 - c.x0) * k, c.y0 + (c.y1 - c.y0) * k); g.rotate(S.t * 20); g.fillStyle = '#3fd0c9'; g.fillRect(-9, -6, 18, 12); g.restore(); }
+    for (const m of S.miss) { g.strokeStyle = 'rgba(255,255,255,' + m.l * 2 + ')'; g.lineWidth = 3; g.beginPath(); g.arc(m.x, m.y, 18 + (0.5 - m.l) * 40, 0, 7); g.stroke(); }
+    if (S.sx) { g.strokeStyle = 'rgba(255,255,255,.5)'; g.setLineDash([6, 6]); g.lineWidth = 2; g.beginPath(); g.moveTo(S.sx[0], S.sx[1]); g.lineTo(S.sx[0], S.sx[1] - 60); g.stroke(); g.setLineDash([]); }
+    R.person(210, 630, { aim: S.card ? [S.card.x1, S.card.y1] : null }); },
+  tip(R) { const S = this.S; if (S.ph === 'orbit') return '卡绕着它转…'; if (S.ph !== 'play') return ''; return S.asleep ? '它睡着了!朝它往上划' : '它醒着,等它打盹'; },
+};
+</script>
+<script src="jar.js"></script>
+</body></html>

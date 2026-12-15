@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="zh"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>吸住拉扯</title>
+<style>
+html,body{margin:0;height:100%;background:#1d2a24;font-family:"Microsoft YaHei","PingFang SC",sans-serif}
+body{display:flex;align-items:center;justify-content:center}
+canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*740/420));aspect-ratio:420/740}
+</style></head><body>
+<canvas id="c" width="420" height="740"></canvas>
+<script>
+// 电系 · 路易吉洋馆式·吸住拉扯。12-15 用户逐项看实录后选定,照 clips/特殊_02.mp4 做(竞品,无补片 json)。
+// 实录(抽 8 帧看):先手电闪光打晕 → 吸尘器吸住它,它头上的数字一直往下掉(53→43→…→0)→ 它往一边窜、人往反方向拽 → 数到 0 收进去。
+// 手机上:点它 = 闪光打晕;晕着时按住它 = 吸住;它往哪窜,手指就往反方向拖,拖对了数字掉得快;松手它就挣开、数字慢慢回涨;
+//   数到 0 自动扔罐收进去。生命 100、掉速、晕 2.5 秒、换方向间隔都是自拟。
+window.GAME = {
+  sys: '电系', name: '路易吉洋馆式·吸住拉扯', beat: '它往哪窜,你往反方向拽,头上的数掉到 0 就收', color: '#7ec8ff', bg: '#2d3a3a',
+  limit: 12,      // 时限(秒,自拟)= 正常一局(约 6~7 秒)+ 约 5 秒
+  flashColor: '#bfe8ff',
+  how: ['点它一下,闪光把它打晕', '晕着时按住它,吸住;它会往一边窜', '手指往它窜的反方向拖,头上的数掉到 0 就收进罐子'],
+  C: { hp: 100, stun: 2.5, base: 6, good: 22, regen: 15, dirT: [0.8, 1.4], hitR: 50, speed: 120 },
+  init(R) { this.S = { ph: 'play', t: 0, x: 210, y: 260, vx: 100, vy: 60, hp: this.C.hp, mode: 'free', st: 0, dir: 0, dt: 1, hold: null, fin: null, good: false }; },
+  down(x, y, R) { const S = this.S, C = this.C; if (S.ph !== 'play') return;
+    if (R.dist(x, y, S.x, S.y) > C.hitR) { if (S.mode === 'free') R.say('没照到', '#ffd0c8'); return; }
+    if (S.mode === 'free') { S.mode = 'stun'; S.st = C.stun; R.sfx.zap(); R.quake = 0.08; R.say('打晕了!按住它', '#bfe8ff'); return; }
+    if (S.mode === 'stun') { S.mode = 'suck'; S.hold = [x, y]; S.fin = [x, y]; S.dir = Math.random() < 0.5 ? 0 : Math.PI; S.dt = R.rnd(C.dirT[0], C.dirT[1]); R.sfx.hum(); } },
+  move(x, y, R, d) { const S = this.S; if (S.mode === 'suck' && d) S.fin = [x, y]; },
+  up(x, y, R) { const S = this.S; if (S.ph !== 'play') return; if (S.mode === 'suck') { S.mode = 'free'; S.hold = null; R.say('松手了,它挣开了', '#ffd0c8'); } },
+  update(dt, R) { const S = this.S, C = this.C; S.t += dt; if (S.ph !== 'play') return;
+    if (S.mode === 'free') { S.x += S.vx * dt; S.y += S.vy * dt + Math.sin(S.t * 3) * 0.6;
+      if (S.x < 50 || S.x > 370) S.vx = -S.vx; if (S.y < 150 || S.y > 460) S.vy = -S.vy;
+      S.x = R.clamp(S.x, 50, 370); S.y = R.clamp(S.y, 150, 460); S.hp = Math.min(C.hp, S.hp + C.regen * dt); }
+    else if (S.mode === 'stun') { S.st -= dt; if (S.st <= 0) { S.mode = 'free'; R.say('醒了', '#ffd0c8'); } }
+    else if (S.mode === 'suck') {
+      S.dt -= dt; if (S.dt <= 0) { S.dir += Math.PI * R.rnd(0.6, 1.4) * (Math.random() < 0.5 ? -1 : 1); S.dt = R.rnd(C.dirT[0], C.dirT[1]); R.sfx.pop(); }
+      const ux = Math.cos(S.dir), uy = Math.sin(S.dir); S.x = R.clamp(S.x + ux * C.speed * 0.5 * dt, 50, 370); S.y = R.clamp(S.y + uy * C.speed * 0.5 * dt, 150, 460);
+      const fx = S.fin[0] - S.hold[0], fy = S.fin[1] - S.hold[1], fl = Math.hypot(fx, fy);
+      S.good = fl > 40 && (fx * ux + fy * uy) / fl < -0.5;      // 往反方向拖
+      S.hp -= (C.base + (S.good ? C.good : 0)) * dt;
+      if (S.good) { S.cl = (S.cl || 0) - dt; if (S.cl <= 0) { S.cl = 0.12; R.sfx.reel(); } }
+      if (S.hp <= 0) { S.hp = 0; if (!R.throwJar(S.x, S.y)) return; S.ph = 'gone'; R.bump(S.x, S.y, 1.12); R.result([{ x: S.x, y: S.y, ok: true }]); } } },
+  draw(g, R) { const S = this.S; if (!S) return; const px = 210, py = 630;
+    g.fillStyle = 'rgba(255,255,255,.05)'; for (let i = 0; i < 6; i++) g.fillRect(0, 140 + i * 90, 420, 2);
+    if (S.ph === 'play') {
+      if (S.mode === 'suck') { g.strokeStyle = 'rgba(160,220,255,.6)'; g.lineWidth = 10 + Math.sin(S.t * 30) * 3; g.beginPath(); g.moveTo(px, py - 30); g.quadraticCurveTo((px + S.x) / 2 + Math.sin(S.t * 8) * 20, (py + S.y) / 2, S.x, S.y); g.stroke();
+        const ux = Math.cos(S.dir), uy = Math.sin(S.dir); g.strokeStyle = '#ff8a80'; g.lineWidth = 4; g.beginPath(); g.moveTo(S.x + ux * 40, S.y + uy * 40); g.lineTo(S.x + ux * 80, S.y + uy * 80); g.stroke();
+        R.label('它往这窜', S.x + ux * 95, S.y + uy * 95, 12, '#ff8a80');
+        if (S.hold) { g.strokeStyle = S.good ? '#5fd38a' : 'rgba(255,255,255,.4)'; g.lineWidth = 3; g.beginPath(); g.moveTo(S.hold[0], S.hold[1]); g.lineTo(S.fin[0], S.fin[1]); g.stroke(); } }
+      const a = S.mode === 'free' ? 0.75 : 1; R.blob(S.x, S.y, 24, this.color, true, a);
+      if (S.mode === 'stun') for (let k = 0; k < 3; k++) { const an = S.t * 5 + k * 2.1; R.label('★', S.x + Math.cos(an) * 24, S.y - 36 + Math.sin(an) * 6, 12, '#ffe066'); }
+      R.label(String(Math.ceil(S.hp)), S.x, S.y - 52, S.mode === 'suck' ? 26 : 18, S.good ? '#5fd38a' : '#bfe8ff', true); }
+    R.person(px, py, { aim: S.mode === 'suck' ? [S.x, S.y] : null }); },
+  tip(R) { const S = this.S; if (S.ph !== 'play') return ''; return S.mode === 'free' ? '点它,闪光打晕' : S.mode === 'stun' ? '晕了!按住它吸住' : S.good ? '对,继续拽!' : '往红箭头反方向拖'; },
+};
+</script>
+<script src="jar.js"></script>
+</body></html>

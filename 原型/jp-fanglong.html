@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="zh"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>扣笼送站</title>
+<style>
+html,body{margin:0;height:100%;background:#1d2a24;font-family:"Microsoft YaHei","PingFang SC",sans-serif}
+body{display:flex;align-items:center;justify-content:center}
+canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*740/420));aspect-ratio:420/740}
+</style></head><body>
+<canvas id="c" width="420" height="740"></canvas>
+<script>
+// 电系 · Dinkum式·扣笼送站。12-15 用户逐项看实录后选定,照 clips/Dinkum.mp4 做(竞品,无补片 json)。
+// 实录(抽 8 帧看,字幕"走近它们,直接将陷阱放他们身上""在他们挣脱之前放进中转站"):走到小动物跟前 → 把笼子直接扣它身上 → 扛着笼子走到中转站放进去。
+// 手机上:按住往哪拖就往哪走;走到它跟前出"扣笼"键,点 = 扣笼(扣一个罐子);之后笼子在你手上一直挣,挣扎条满了它就跑;
+//   挣脱前走进左上角中转站 = 收下,进摇罐。挣脱 4 秒、扛笼时走慢到 0.6 倍、走速、站的位置都是自拟。
+window.GAME = {
+  sys: '电系', name: 'Dinkum式·扣笼送站', beat: '走过去扣上笼子,赶在它挣脱前扛进中转站', color: '#f2d64b', bg: '#d4703a',
+  limit: 14,      // 时限(秒,自拟)= 正常一局(约 8~9 秒)+ 约 5 秒
+  flashColor: '#ffe066',
+  how: ['按住往哪拖,你就往哪走', '走到它跟前,点右下"扣笼"把笼子扣它身上', '它在笼里挣,挣脱前扛进左上角中转站'],
+  C: { run: 190, carry: 0.6, near: 70, free: 4.0, wander: 45 },
+  ST: [40, 150, 110, 90],      // 中转站 x,y,w,h
+  BTN: [290, 570, 110, 64],
+  init(R) { this.S = { ph: 'play', t: 0, x: R.rnd(160, 340), y: R.rnd(330, 460), a: Math.random() * 6.28, turn: 1, px: 210, py: 620, fx: null, mov: 0, caged: false, sg: 0 }; },
+  near() { const S = this.S; return Math.hypot(S.px - S.x, S.py - 20 - S.y) <= this.C.near; },
+  inSt() { const S = this.S, b = this.ST; return S.px > b[0] && S.px < b[0] + b[2] && S.py - 20 > b[1] && S.py - 20 < b[1] + b[3] + 30; },
+  down(x, y, R) { const S = this.S, b = this.BTN; if (S.ph !== 'play') return;
+    if (!S.caged && this.near() && x > b[0] && x < b[0] + b[2] && y > b[1] && y < b[1] + b[3]) {
+      if (!R.throwJar(S.x, S.y)) return; S.caged = true; S.sg = 0; R.sfx.click(); R.quake = 0.08; R.say('扣住了!扛去中转站', '#ffe066'); return; }
+    S.fx = [x, y]; },
+  move(x, y, R, d) { if (d && this.S.fx) this.S.fx = [x, y]; },
+  up() { this.S.fx = null; },
+  update(dt, R) { const S = this.S, C = this.C; S.t += dt; if (S.ph !== 'play') return;
+    S.mov = Math.max(0, S.mov - dt);
+    if (S.fx) { const d = R.dist(S.px, S.py, S.fx[0], S.fx[1]); if (d > 3) { const st = Math.min(d, C.run * (S.caged ? C.carry : 1) * dt); S.px += (S.fx[0] - S.px) / d * st; S.py += (S.fx[1] - S.py) / d * st; S.mov = 0.1;
+      S.py = R.clamp(S.py, 170, 650); S.stp = (S.stp || 0) - dt; if (S.stp <= 0) { S.stp = 0.25; R.sfx.step(); } } }
+    if (!S.caged) { S.turn -= dt; if (S.turn <= 0) { S.a += R.rnd(-1.5, 1.5); S.turn = R.rnd(0.8, 1.6); }
+      S.x += Math.cos(S.a) * C.wander * dt; S.y += Math.sin(S.a) * C.wander * dt;
+      if (S.x < 180 || S.x > 380) S.a = Math.PI - S.a; if (S.y < 280 || S.y > 520) S.a = -S.a; S.x = R.clamp(S.x, 180, 380); S.y = R.clamp(S.y, 280, 520); return; }
+    S.x = S.px; S.y = S.py - 60; S.sg += dt / C.free;
+    S.kt = (S.kt || 0) - dt; if (S.kt <= 0) { S.kt = 0.6 - S.sg * 0.4; R.sfx.thump(); R.quake = 0.03 + S.sg * 0.05; }
+    if (this.inSt()) { S.ph = 'gone'; const b = this.ST; R.bump(b[0] + b[2] / 2, b[1] + b[3] / 2, 1.12); R.result([{ x: b[0] + b[2] / 2, y: b[1] + b[3] / 2, ok: true }]); return; }
+    if (S.sg >= 1) { S.ph = 'gone'; R.result([{ x: S.x, y: S.y, ok: false, why: '在笼里挣脱了' }]); } },
+  draw(g, R) { const S = this.S; if (!S) return; const b = this.ST;
+    g.fillStyle = '#6a4a2a'; g.fillRect(b[0], b[1], b[2], b[3]); g.fillStyle = '#8a6a40'; g.fillRect(b[0] + 8, b[1] + 8, b[2] - 16, b[3] - 16); R.label('中转站', b[0] + b[2] / 2, b[1] + b[3] / 2, 16, '#fff', true);
+    if (S.ph === 'play' && !S.caged) R.blob(S.x, S.y, 20, this.color);
+    R.person(S.px, S.py, { walk: S.mov > 0, aim: S.caged ? [S.px, S.py - 80] : null });
+    if (S.ph === 'play' && S.caged) { const j = Math.sin(S.t * 30) * (2 + S.sg * 6);
+      R.blob(S.x + j, S.y, 16, this.color); g.strokeStyle = '#3a2a1a'; g.lineWidth = 3; g.strokeRect(S.x - 24 + j, S.y - 26, 48, 44);
+      for (let k = 1; k < 4; k++) { g.beginPath(); g.moveTo(S.x - 24 + j + k * 12, S.y - 26); g.lineTo(S.x - 24 + j + k * 12, S.y + 18); g.stroke(); }
+      g.fillStyle = 'rgba(0,0,0,.45)'; g.fillRect(S.x - 30, S.y - 40, 60, 7); g.fillStyle = S.sg > 0.7 ? '#ff6b5b' : '#ffd54a'; g.fillRect(S.x - 30, S.y - 40, 60 * S.sg, 7);
+      g.strokeStyle = 'rgba(255,224,102,.6)'; g.setLineDash([6, 6]); g.lineWidth = 2; g.beginPath(); g.moveTo(S.px, S.py - 40); g.lineTo(b[0] + b[2] / 2, b[1] + b[3] / 2); g.stroke(); g.setLineDash([]); }
+    if (S.ph === 'play' && !S.caged && this.near()) { const bb = this.BTN, p = 1 + 0.06 * Math.sin(S.t * 20);
+      g.fillStyle = '#ffb703'; g.beginPath(); g.roundRect(bb[0] - (p - 1) * 50, bb[1] - (p - 1) * 30, bb[2] * p, bb[3] * p, 18); g.fill(); R.label('扣笼', bb[0] + bb[2] / 2, bb[1] + bb[3] / 2, 26, '#222', false); } },
+  tip(R) { const S = this.S; if (S.ph !== 'play') return ''; if (S.caged) return S.sg > 0.7 ? '快!它要挣脱了' : '扛去左上角中转站'; return this.near() ? '点右下"扣笼"' : '按住拖着走到它跟前'; },
+};
+</script>
+<script src="jar.js"></script>
+</body></html>

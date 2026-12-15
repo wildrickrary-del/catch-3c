@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="zh"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>收线格挡</title>
+<style>
+html,body{margin:0;height:100%;background:#1d2a24;font-family:"Microsoft YaHei","PingFang SC",sans-serif}
+body{display:flex;align-items:center;justify-content:center}
+canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*740/420));aspect-ratio:420/740}
+</style></head><body>
+<canvas id="c" width="420" height="740"></canvas>
+<script>
+// 水系 · Fisch式 · 收线格挡。12-15 用户逐项看实录后选定,照 clips/rb_RB_Fisch.mp4 做。
+// 实录(约 10 秒):已上钩,底下一条横槽,鱼标(◆)左右乱窜,玩家按住鼠标白条往右、松开往左,罩住鱼标进度条就涨;
+//   中途冒出"PARRY!"圈,点中才不掉进度;进度满 = 拉上来(MAX)。这里进度满 = 扔罐子(扣一个),进度掉光 = 线断它跑了(不扣罐)。数都是自拟。
+window.GAME = {
+  sys: '水系', name: 'Fisch式·收线格挡', beat: '按住松开让白条罩住乱窜的鱼标,中途点格挡圈', color: '#4fc3c8', bg: '#2a6f9a',
+  limit: 13,      // 时限(秒,自拟)= 正常一局(约 7~8 秒)+ 约 5 秒
+  flashColor: '#bff6ff',
+  how: ['它已经咬钩,底下横槽里的◆是它在挣', '按住白条往右、松开往左,罩住◆进度就涨', '中途冒出"格挡"圈要马上点;进度满就收罐'],
+  C: { bw: 0.26, acc: 2.6, fsp: 0.55, gain: 0.11, lose: 0.1, start: 0.25, parryAt: [0.45, 0.75], parryL: 0.9, parryR: 40, parryK: 0.15 },
+  BX: 40, BWID: 340, BY: 560,
+  init(R) { const C = this.C; this.S = { ph: 'play', t: 0, bar: 0.37, bv: 0, f: 0.5, ft: 0.5, fto: 0.5, pr: C.start, hold: false, pq: null, pn: 0,
+    pAt: [C.parryAt[0] + Math.random() * 0.05, C.parryAt[1] + Math.random() * 0.05], x: 210, y: 300, miss: [], rt: 0 }; },
+  down(x, y, R) { const S = this.S, C = this.C; if (S.ph !== 'play') return;
+    if (S.pq) { if (R.dist(x, y, S.pq.x, S.pq.y) <= C.parryR + 8) { S.pr = Math.min(0.99, S.pr + C.parryK); S.pq = null; R.sfx.hit(); R.bump(S.x, S.y, 1.08); R.say('格挡!', '#bff6ff'); return; } }
+    S.hold = true; },
+  move() {}, up() { this.S.hold = false; },
+  over() { const S = this.S; return S.f >= S.bar && S.f <= S.bar + this.C.bw; },
+  update(dt, R) { const S = this.S, C = this.C; S.t += dt;
+    for (const m of S.miss) m.l -= dt; S.miss = S.miss.filter(m => m.l > 0);
+    if (S.ph !== 'play') return;
+    S.bv += (S.hold ? C.acc : -C.acc) * dt; S.bar += S.bv * dt;
+    if (S.bar < 0) { S.bar = 0; S.bv = Math.max(0, S.bv); } if (S.bar > 1 - C.bw) { S.bar = 1 - C.bw; S.bv = Math.min(0, S.bv); }
+    S.fto -= dt; if (S.fto <= 0) { S.fto = R.rnd(0.4, 1.0); S.ft = R.rnd(0.03, 0.97); }      // 鱼换方向窜
+    const d = S.ft - S.f; S.f += Math.sign(d) * Math.min(Math.abs(d), C.fsp * dt);
+    S.pr += (this.over() ? C.gain : -C.lose) * dt;
+    S.x = 210 + (S.f - 0.5) * 240; S.y = 300 + Math.sin(S.t * 6) * 8;
+    S.rt -= dt; if (S.hold && S.rt <= 0) { S.rt = 0.09; R.sfx.reel(); }
+    if (!S.pq && S.pn < S.pAt.length && S.pr >= S.pAt[S.pn]) { S.pn++; S.pq = { x: R.rnd(90, 330), y: R.rnd(380, 480), l: C.parryL }; R.sfx.di(); R.quake = 0.08; }
+    if (S.pq) { S.pq.l -= dt; if (S.pq.l <= 0) { S.pq = null; S.pr -= C.parryK; R.say('没挡住,它挣了一大截', '#ffd0c8'); R.sfx.splash(); } }
+    if (S.pr <= 0) { S.ph = 'gone'; R.flee(S.x, S.y, '线断了,它跑了'); return; }
+    if (S.pr >= 1) { S.ph = 'gone'; if (!R.throwJar(S.x, S.y)) { S.ph = 'play'; S.pr = 0.95; return; } R.bump(S.x, S.y, 1.12); R.result([{ x: S.x, y: S.y, ok: true }]); } },
+  draw(g, R) { const S = this.S, C = this.C; if (!S) return;
+    g.fillStyle = 'rgba(255,255,255,.08)'; for (let i = 0; i < 6; i++) g.fillRect(0, 200 + i * 55 + Math.sin(S.t * 2 + i) * 5, 420, 3);
+    if (S.ph === 'play') { g.strokeStyle = 'rgba(255,255,255,.8)'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(210, 590); g.lineTo(S.x, S.y); g.stroke();
+      g.fillStyle = 'rgba(255,255,255,.5)'; for (let k = 0; k < 3; k++) { g.beginPath(); g.arc(S.x + R.rnd(-26, 26), S.y + 18, 4, 0, 7); g.fill(); }
+      R.blob(S.x, S.y, 24, this.color); }
+    R.person(210, 620, {});
+    const bx = this.BX, bw = this.BWID, by = this.BY;
+    g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(bx, by, bw, 22);
+    g.fillStyle = this.over() ? 'rgba(255,255,255,.95)' : 'rgba(255,255,255,.55)'; g.fillRect(bx + bw * S.bar, by + 2, bw * C.bw, 18);
+    const fx = bx + bw * S.f; g.fillStyle = '#222'; g.beginPath(); g.moveTo(fx, by - 2); g.lineTo(fx + 8, by + 11); g.lineTo(fx, by + 24); g.lineTo(fx - 8, by + 11); g.fill();
+    g.fillStyle = 'rgba(0,0,0,.4)'; g.fillRect(bx, by + 30, bw, 8); g.fillStyle = S.pr > 0.25 ? '#4fe08a' : '#e04f4f'; g.fillRect(bx, by + 30, bw * R.clamp(S.pr, 0, 1), 8);
+    if (S.pq) { const k = S.pq.l / C.parryL; g.fillStyle = 'rgba(255,255,255,.9)'; g.beginPath(); g.arc(S.pq.x, S.pq.y, C.parryR * 0.75, 0, 7); g.fill();
+      g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.arc(S.pq.x, S.pq.y, C.parryR * 0.75 + 36 * k, 0, 7); g.stroke(); R.label('格挡', S.pq.x, S.pq.y, 18, '#c0392b', false); } },
+  tip(R) { const S = this.S; if (S.ph !== 'play') return ''; if (S.pq) return '点"格挡"!'; return this.over() ? '罩住了,保持住' : (S.hold ? '松开白条往左' : '按住白条往右') + ',罩住◆'; },
+};
+</script>
+<script src="jar.js"></script>
+</body></html>

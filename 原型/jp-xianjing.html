@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="zh"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>布陷阱再扔</title>
+<style>
+html,body{margin:0;height:100%;background:#1d2a24;font-family:"Microsoft YaHei","PingFang SC",sans-serif}
+body{display:flex;align-items:center;justify-content:center}
+canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*740/420));aspect-ratio:420/740}
+</style></head><body>
+<canvas id="c" width="420" height="740"></canvas>
+<script>
+// 土系 · 怪物猎人:世界式·布陷阱再扔。12-15 用户逐项看实录后选定,照 clips/特殊_01.mp4 做。数都是自拟。
+// 实录:它虚弱了往回走,玩家在它脚下放电击陷阱(Shock Trap),它被电住动不了,扔麻醉球,弹出 Great Jagras Captured。
+// 这里:点地面放陷阱(只有 1 个);它踩上去被电住约 3 秒;电住时点它扔罐子。没电住时扔会被甩开(不扣罐);走到巢穴就跑了。
+window.GAME = {
+  sys: '土系', name: '怪物猎人:世界式·布陷阱再扔', beat: '把陷阱放在它要走的路上,电住那几秒点它', color: '#b9875a', bg: '#3c4a3a',
+  limit: 17,      // 时限(秒,自拟)= 正常一局(约 10~12 秒)+ 约 5 秒
+  flashColor: '#9be7ff',
+  how: ['它受伤了,正一瘸一拐往巢穴走', '点它前面的路放陷阱(只有 1 个)', '它踩上去被电住,趁这几秒点它扔罐子'],
+  C: { speed: 48, trapR: 34, stun: 3, hitR: 50, path: [[60, 170], [200, 230], [340, 300], [300, 410], [140, 450], [90, 540], [230, 600], [380, 590]] },
+  init(R) { const p = this.C.path; this.S = { ph: 'play', t: 0, x: p[0][0], y: p[0][1], seg: 0, trap: null, used: false, mode: 'walk', mt: 0, miss: [] }; },
+  down(x, y, R) { const S = this.S, C = this.C; if (S.ph !== 'play') return;
+    if (R.dist(x, y, S.x, S.y) <= C.hitR) {
+      if (S.mode !== 'stun') { R.say('没电住,扔了会被甩开', '#ffd0c8'); return; }
+      if (!R.throwJar(S.x, S.y)) return; S.ph = 'gone'; R.bump(S.x, S.y, 1.12); R.result([{ x: S.x, y: S.y, ok: true }]); return; }
+    if (!S.trap && !S.used) { S.trap = { x, y, t: 0 }; R.sfx.click(); R.say('陷阱放好了', '#c8f7ff'); return; }
+    S.miss.push({ x, y, l: 0.4 }); },
+  move() {}, up() {},
+  update(dt, R) { const S = this.S, C = this.C; S.t += dt;
+    for (const m of S.miss) m.l -= dt; S.miss = S.miss.filter(m => m.l > 0);
+    if (S.trap) S.trap.t += dt;
+    if (S.ph !== 'play') return;
+    if (S.mode === 'stun') { S.mt -= dt; if (Math.random() < dt * 6) R.sfx.zap();
+      if (S.mt <= 0) { S.mode = 'walk'; S.trap = null; R.say('它挣脱了', '#ffd0c8'); } return; }
+    const p = C.path, b = p[S.seg + 1]; if (!b) { S.ph = 'gone'; R.flee(S.x, S.y, '它回巢了'); return; }
+    const d = R.dist(S.x, S.y, b[0], b[1]), st = C.speed * dt * (0.7 + 0.3 * Math.abs(Math.sin(S.t * 3)));      // 一瘸一拐
+    if (d <= st) { S.x = b[0]; S.y = b[1]; S.seg++; } else { S.x += (b[0] - S.x) / d * st; S.y += (b[1] - S.y) / d * st; }
+    if (S.trap && S.trap.t > 0.4 && R.dist(S.x, S.y, S.trap.x, S.trap.y) < C.trapR) { S.mode = 'stun'; S.mt = C.stun; S.used = true; S.x = S.trap.x; S.y = S.trap.y; R.quake = 0.15; R.sfx.zap(); R.say('电住了!', '#c8f7ff'); } },
+  draw(g, R) { const S = this.S, C = this.C; if (!S) return;
+    const p = C.path; g.strokeStyle = 'rgba(255,255,255,.18)'; g.lineWidth = 16; g.lineCap = 'round'; g.lineJoin = 'round';
+    g.beginPath(); g.moveTo(p[0][0], p[0][1]); for (const q of p) g.lineTo(q[0], q[1]); g.stroke();
+    const e = p[p.length - 1]; g.fillStyle = '#222'; g.beginPath(); g.ellipse(e[0], e[1], 36, 20, 0, 0, 7); g.fill(); R.label('巢穴', e[0] - 10, e[1] - 30, 13, '#ffd0c8');
+    if (S.trap) { const tp = S.trap; g.fillStyle = '#556'; g.beginPath(); g.arc(tp.x, tp.y, 14, 0, 7); g.fill();
+      g.strokeStyle = S.mode === 'stun' ? '#9be7ff' : 'rgba(155,231,255,.5)'; g.lineWidth = 2; g.beginPath(); g.arc(tp.x, tp.y, C.trapR, 0, 7); g.stroke(); }
+    if (S.ph === 'play') {
+      const jx = S.mode === 'stun' ? Math.sin(S.t * 70) * 3 : 0;
+      R.blob(S.x + jx, S.y - 10, 36, this.color);
+      if (S.mode === 'stun') { g.strokeStyle = '#9be7ff'; g.lineWidth = 2; for (let k = 0; k < 5; k++) { const a = Math.random() * 6.28; g.beginPath(); g.moveTo(S.x, S.y - 10); g.lineTo(S.x + Math.cos(a) * 30, S.y - 10 + Math.sin(a) * 20); g.lineTo(S.x + Math.cos(a) * 50, S.y - 10 + Math.sin(a) * 36); g.stroke(); }
+        g.fillStyle = '#9be7ff'; g.fillRect(S.x - 30, S.y - 62, 60 * S.mt / C.stun, 6); }
+      else { const b = p[S.seg + 1]; if (b) { g.fillStyle = 'rgba(255,255,255,.6)'; const a = Math.atan2(b[1] - S.y, b[0] - S.x); R.label('→', S.x + Math.cos(a) * 54, S.y - 10 + Math.sin(a) * 54, 18, '#fff'); } } }
+    for (const m of S.miss) { g.strokeStyle = 'rgba(255,255,255,' + m.l * 2 + ')'; g.lineWidth = 3; g.beginPath(); g.arc(m.x, m.y, 18 + (0.4 - m.l) * 40, 0, 7); g.stroke(); } },
+  tip(R) { const S = this.S; if (S.ph !== 'play') return ''; if (S.mode === 'stun') return '电住了!快点它'; return S.trap ? '等它踩上陷阱' : (S.used ? '陷阱用掉了,它要回巢了' : '点它前面的路,放陷阱'); },
+};
+</script>
+<script src="jar.js"></script>
+</body></html>

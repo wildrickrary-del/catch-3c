@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="zh"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>跳到最高点补一颗</title>
+<style>
+html,body{margin:0;height:100%;background:#1d2a24;font-family:"Microsoft YaHei","PingFang SC",sans-serif}
+body{display:flex;align-items:center;justify-content:center}
+canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*740/420));aspect-ratio:420/740}
+</style></head><body>
+<canvas id="c" width="420" height="740"></canvas>
+<script>
+// 土系 · 宝可梦Z-A式·跳到最高点补一颗。12-15 用户逐项看实录后选定,照 clips/ZA.mp4 做。数都是自拟。
+// 实录:身后视角,它从球里蹦出来后在前面一蹦一蹦;解说"看到它跳到最高点的时候顺势补一颗,就这样一直补,补到抓到为止"。
+// 这里:点它 = 扔一个罐子;蹦到最高点(发亮那一下)扔中才算罐子落到它身上;别的时候扔,罐子被它弹开、照扣。
+window.GAME = {
+  sys: '土系', name: '宝可梦Z-A式·跳到最高点补一颗', beat: '它一蹦一蹦,蹦到最高、发亮那一下点它', color: '#c9b8e8', bg: '#9b6a72',
+  limit: 13,      // 时限(秒,自拟)= 正常一局(约 6~8 秒)+ 约 5 秒
+  flashColor: '#ffd54a',
+  how: ['你在它身后,它在前面一蹦一蹦', '蹦到最高点会发亮,这时点它扔罐子', '不在最高点扔,罐子会被弹开(照扣)'],
+  C: { wait: [0.4, 0.9], air: 0.9, hgt: 130, apex: 0.12, hitR: 54, side: 70, gy: 360 },
+  init(R) { this.S = { ph: 'play', t: 0, x: 210, y: this.C.gy - 26, h: 0, mode: 'ground', mt: R.rnd(0.6, 1.0), jt: 0, vx: 0, miss: [], bits: [], lit: false }; },
+  apex() { const S = this.S; return S.mode === 'air' && Math.abs(S.jt / this.C.air - 0.5) < this.C.apex; },
+  down(x, y, R) { const S = this.S, C = this.C; if (S.ph !== 'play') return;
+    if (R.dist(x, y, S.x, S.y) > C.hitR) { S.miss.push({ x, y, l: 0.4 }); return; }
+    if (!R.throwJar(S.x, S.y)) return;
+    if (this.apex()) { S.ph = 'gone'; R.bump(S.x, S.y, 1.12); R.result([{ x: S.x, y: S.y, ok: true }]); return; }
+    R.sfx.pop(); R.say('没在最高点,罐子被弹开了', '#ffd0c8');
+    S.bits.push({ x: S.x, y: S.y, vx: (Math.random() < 0.5 ? -1 : 1) * R.rnd(120, 200), vy: -220, l: 0.8 }); },
+  move() {}, up() {},
+  update(dt, R) { const S = this.S, C = this.C; S.t += dt;
+    for (const m of S.miss) m.l -= dt; S.miss = S.miss.filter(m => m.l > 0);
+    for (const b of S.bits) { b.l -= dt; b.vy += 700 * dt; b.x += b.vx * dt; b.y += b.vy * dt; } S.bits = S.bits.filter(b => b.l > 0);
+    if (S.ph !== 'play') return;
+    if (S.mode === 'ground') { S.mt -= dt; if (S.mt <= 0) { S.mode = 'air'; S.jt = 0; S.lit = false;
+        let dx = R.rnd(-C.side, C.side); if (S.x + dx < 90 || S.x + dx > 330) dx = -dx; S.vx = dx / C.air; R.sfx.flap(); } }
+    else { S.jt += dt; const k = Math.min(1, S.jt / C.air); S.h = 4 * C.hgt * k * (1 - k); S.x += S.vx * dt;
+      if (this.apex() && !S.lit) { S.lit = true; R.sfx.di(); }
+      if (S.jt >= C.air) { S.mode = 'ground'; S.h = 0; S.mt = R.rnd(C.wait[0], C.wait[1]); R.quake = 0.04; R.sfx.step(); } }
+    S.y = C.gy - 26 - S.h; },
+  draw(g, R) { const S = this.S, C = this.C; if (!S) return;
+    g.strokeStyle = 'rgba(0,0,0,.18)'; g.lineWidth = 2;      // 屋顶的瓦缝(往远处收)
+    for (let i = -6; i <= 6; i++) { g.beginPath(); g.moveTo(210 + i * 22, 120); g.lineTo(210 + i * 80, 676); g.stroke(); }
+    g.fillStyle = '#5f7a5a'; g.fillRect(0, 0, 420, 120);
+    if (S.ph === 'play') {
+      const sc = 1 - S.h / C.hgt * 0.5; g.fillStyle = 'rgba(0,0,0,.3)'; g.beginPath(); g.ellipse(S.x, C.gy, 26 * sc, 8 * sc, 0, 0, 7); g.fill();
+      if (this.apex()) { g.fillStyle = 'rgba(255,224,102,.45)'; g.beginPath(); g.arc(S.x, S.y, 44 + Math.sin(S.t * 40) * 4, 0, 7); g.fill(); }
+      R.blob(S.x, S.y, 26, this.color);
+      if (S.mode === 'air') { g.strokeStyle = 'rgba(255,255,255,.35)'; g.setLineDash([4, 6]); g.beginPath(); g.moveTo(S.x, C.gy - 26); g.lineTo(S.x, C.gy - 26 - C.hgt); g.stroke(); g.setLineDash([]);
+        R.label('最高', S.x + 34, C.gy - 26 - C.hgt, 12, '#ffe9a8'); } }
+    for (const b of S.bits) R.jar(b.x, b.y, 0.8, false, b.l * 8);
+    for (const m of S.miss) { g.strokeStyle = 'rgba(255,255,255,' + m.l * 2 + ')'; g.lineWidth = 3; g.beginPath(); g.arc(m.x, m.y, 18 + (0.4 - m.l) * 40, 0, 7); g.stroke(); } },
+  tip(R) { const S = this.S; if (S.ph !== 'play') return ''; if (this.apex()) return '就是现在!点它'; return S.mode === 'air' ? '往上蹦…等最高点' : '它落地了,等下一蹦'; },
+};
+</script>
+<script src="jar.js"></script>
+</body></html>

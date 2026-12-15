@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="zh"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>蓄力扔食</title>
+<style>
+html,body{margin:0;height:100%;background:#1d2a24;font-family:"Microsoft YaHei","PingFang SC",sans-serif}
+body{display:flex;align-items:center;justify-content:center}
+canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*740/420));aspect-ratio:420/740}
+</style></head><body>
+<canvas id="c" width="420" height="740"></canvas>
+<script>
+// 水系 · Throw Food At Animals式 · 蓄力扔食。12-15 用户逐项看实录后选定,照 clips/rb_RB_ThrowFoodAtAnimals.mp4 做。
+// 实录(约 10 秒):身后视角,左边竖条力度表上下走("点击以投掷"),点一下把食物扔出去;镜头跟着食物飞,
+//   飞得越远倍率越高(3.71× 森林 → 5.07× 沙漠),落地处冒出一只动物(长颈鹿)。这里:落地后它来吃,吃的时候点它扔罐子。
+// 远近只换落在哪一片、来哪一只,不改罐子收住的概率(抓法好坏改不改概率还没定)。食物不限量,罐子照扣。数都是自拟。
+window.GAME = {
+  sys: '水系', name: 'Throw Food At Animals式·扔食引兽', beat: '看力度条点一下把食物扔远,它来吃时点它', color: '#6ec6e6', bg: '#3f8fbf',
+  limit: 10,      // 时限(秒,自拟)= 正常一局(约 4~5 秒,扔歪了要再扔)+ 约 5 秒
+  flashColor: '#fff3a0',
+  how: ['左边力度条上下走,点一下就把食物扔出去', '扔得越远落进越远的水域,来的那只不一样', '它游来吃食时点它扔罐子;扔太近没动物来,再扔'],
+  C: { per: 1.3, fly: 0.9, wait: 0.4, eat: 1.6, hitR: 44, near: 0.12 },
+  ZONES: [[0.12, 0.4, '浅滩', '#7fd1c8'], [0.4, 0.7, '河道', '#4fa3d8'], [0.7, 0.9, '湖心', '#3366cc'], [0.9, 1.01, '远岛', '#9b6ee0']],
+  me: { x: 210, y: 640 },
+  init(R) { this.S = { ph: 'play', t: 0, mode: 'aim', mt: 0, pw: 0, ft: 0, x: 210, y: 300, zone: null, miss: [] }; },
+  power() { return (1 - Math.cos(this.S.t * 2 * Math.PI / this.C.per)) / 2; },
+  land(p) { return [210 + Math.sin(p * 9) * 30, 600 - p * 440]; },
+  down(x, y, R) { const S = this.S, C = this.C; if (S.ph !== 'play') return;
+    if (S.mode === 'aim') { S.pw = this.power(); S.mode = 'fly'; S.mt = C.fly; [S.x, S.y] = this.land(S.pw); R.arm = 0.35; R.armTo = [S.x, S.y]; R.sfx.whoosh(); return; }
+    if (S.mode === 'eat' && R.dist(x, y, S.x, S.y - 10) <= C.hitR) {
+      if (!R.throwJar(S.x, S.y - 10)) return; S.ph = 'gone'; R.bump(S.x, S.y, 1.12); R.result([{ x: S.x, y: S.y - 10, ok: true, color: S.zone[3] }]); return; }
+    S.miss.push({ x, y, l: 0.4 }); },
+  move() {}, up() {},
+  update(dt, R) { const S = this.S, C = this.C; S.t += dt;
+    for (const m of S.miss) m.l -= dt; S.miss = S.miss.filter(m => m.l > 0);
+    if (S.ph !== 'play') return;
+    if (S.mode === 'fly') { S.mt -= dt; R.camTo = { x: 210, y: 300 + (S.y - 300) * (1 - S.mt / C.fly) * 0.5, z: 1 + 0.15 * (1 - S.mt / C.fly) };
+      if (S.mt <= 0) { R.sfx.splash(); S.zone = this.ZONES.find(z => S.pw >= z[0] && S.pw < z[1]) || null;
+        if (!S.zone) { S.mode = 'aim'; R.camReset(); R.say('扔太近了,没动物来', '#ffd0c8'); return; }
+        R.say('落进' + S.zone[2] + '!', '#fff'); S.mode = 'wait'; S.mt = C.wait; } }
+    else if (S.mode === 'wait') { S.mt -= dt; if (S.mt <= 0) { S.mode = 'eat'; S.mt = C.eat; R.sfx.pu(); } }
+    else if (S.mode === 'eat') { S.mt -= dt; if (S.mt <= 0) { S.mode = 'aim'; R.camReset(); R.say('吃完游走了,再扔', '#ffd0c8'); } } },
+  draw(g, R) { const S = this.S, C = this.C; if (!S) return;
+    for (const z of this.ZONES) { const y1 = this.land(z[0])[1], y2 = this.land(Math.min(1, z[1]))[1], w1 = 80 + (y1 - 140) * 0.6, w2 = 80 + (y2 - 140) * 0.6;
+      g.fillStyle = z[3]; g.globalAlpha = 0.45; g.beginPath(); g.moveTo(210 - w1, y1); g.lineTo(210 + w1, y1); g.lineTo(210 + w2, y2); g.lineTo(210 - w2, y2); g.fill(); g.globalAlpha = 1;
+      g.strokeStyle = 'rgba(255,255,255,.6)'; g.lineWidth = 2; g.beginPath(); g.moveTo(210 - w1, y1); g.lineTo(210 + w1, y1); g.stroke(); R.label(z[2], 210 + w2 + 8, (y1 + y2) / 2, 13, '#fff', true, 'left'); }
+    if (S.mode === 'fly') { const k = 1 - S.mt / C.fly, fx = 210 + (S.x - 210) * k, fy = 600 + (S.y - 600) * k - Math.sin(k * Math.PI) * 120;
+      g.fillStyle = '#f2a33a'; g.beginPath(); g.arc(fx, fy, 9 - 4 * k, 0, 7); g.fill(); }
+    if (S.mode === 'wait' || S.mode === 'eat') { g.fillStyle = '#f2a33a'; g.beginPath(); g.arc(S.x, S.y + 6, 6, 0, 7); g.fill();
+      g.strokeStyle = 'rgba(255,255,255,.6)'; g.lineWidth = 2; g.beginPath(); g.ellipse(S.x, S.y + 8, 18 + (S.t * 30 % 20), 6, 0, 0, 7); g.stroke(); }
+    if (S.ph === 'play' && S.mode === 'eat') { const sz = 14 + S.pw * 14; R.blob(S.x, S.y - 6 + Math.sin(S.t * 12) * 2, sz, S.zone[3]);
+      g.strokeStyle = 'rgba(255,240,150,.8)'; g.setLineDash([5, 6]); g.lineWidth = 2; g.beginPath(); g.arc(S.x, S.y - 10, C.hitR, 0, 7); g.stroke(); g.setLineDash([]); }
+    if (S.mode === 'aim') { const p = this.power(), x = 30, y = 380, h = 220;
+      g.fillStyle = 'rgba(0,0,0,.5)'; g.fillRect(x, y, 22, h);
+      for (const z of this.ZONES) { g.fillStyle = z[3]; g.fillRect(x + 2, y + h - h * Math.min(1, z[1]), 18, h * (Math.min(1, z[1]) - z[0])); }
+      g.fillStyle = '#fff'; g.fillRect(x - 4, y + h - h * p - 2, 30, 4); R.label('点击扔出', x + 11, y - 14, 13, '#fff'); }
+    for (const m of S.miss) { g.strokeStyle = 'rgba(255,255,255,' + m.l * 2 + ')'; g.lineWidth = 3; g.beginPath(); g.arc(m.x, m.y, 18 + (0.4 - m.l) * 40, 0, 7); g.stroke(); } },
+  tip(R) { const S = this.S; if (S.ph !== 'play') return ''; if (S.mode === 'aim') return '看左边力度条,点一下扔食物';
+    if (S.mode === 'eat') return '它在吃,点它!'; return S.mode === 'fly' ? '飞远点…' : '有东西游过来了'; },
+};
+</script>
+<script src="jar.js"></script>
+</body></html>
