@@ -1935,6 +1935,84 @@ CM.layer = {
   bot(c) { return lyCall(c, 'bot'); },
 };
 
+// lasso 连抓·套索连点(Roblox 原型 × 捉宠,12-15 用户"把 Catch And Tame 的套索连点做进小样")。
+// 照 Roblox · Catch And Tame!(视频 https://www.youtube.com/watch?v=2Jni0NEsQnQ 84.5~93 秒,另一个 AI 独立核过,卡片 roblox_Roblox原型/数据/结果/卡片_视频/RB_CatchAndTame_核.json):
+//   主角站在大世界、身后第三人称,对准动物甩出套索;套中后连点约 2 秒(十几下),底部绿条涨满,弹"发现新宠物"收进;从甩出到收进约 4 秒;
+//   套住时边框由红变绿;动物头上有倒计时。
+// 推断 / 自拟:手机上"点它 = 甩套索"(原作按键看不出,推断),套索飞 0.25 秒、它在走所以要提前一点;连点 = 快速点屏;
+//   要点 10 下、停手条往回落、3 秒没满就挣脱(不扣东西、它不跑,按已定"失败不扣不跑");3 秒内 1.5 秒前点满算"完美";
+//   果子 = 这一只走得慢、条落得慢;大套索 = 套得准(圈大)、7 下就满。数都是自拟。
+CATCH_KEYS.push('lasso'); CATCH_MIX.push('lasso');
+CATCH_NAMES.lasso = '连抓·套索连点'; CATCH_SHORT.lasso = '连抓·套索连点'; CATCH_LABELS.lasso = 'Roblox 套索';
+CATCH_TIPS.lasso = ['同一种连抓 31 次:点它甩套索(它在走,往前一点)', '套中后快速连点屏幕,3 秒内把绿条点满就收;没满就挣脱,不扣东西'];
+CATCH_REF.lasso = ['', 'Roblox 原型 × 捉宠:照 Roblox「Catch And Tame」甩套索 + 连点填条(原作一只约 4 秒),换成连抓帕萌'];
+const LSO = { hz: 236, box: [80, 340, 340, 500], spd: 90, spdBait: 45, r: 40, hitK: 1.25, bigK: 1.5, fly: .25, need: 10, needBig: 7,
+  decay: .08, decayBait: .04, win: 3, crit: 1.5, pull: .35, me: [NX, 650, 44] };
+CM.lasso = Object.assign({}, CM.combo, {
+  keyTxt(c) { return [['果子 ×' + c.berryN, c.fed ? '已喂,走得慢、条落得慢' : '喂了走得慢'], ['大套索 ×' + c.greatN, c.useGreat ? '下一甩用它' : '套得准、7 下满']]; },
+  bottomTxt: '普通套索不限',
+  init(c) { CM.combo.init.call(this, c); },
+  spawn(c, first) { CM.combo.spawn.call(this, c, first);
+    c.fx = rnd(120, 300); c.fy = rnd(380, 470); c.tgx = c.fx; c.tgy = c.fy; c.tgT = 0; c.r = LSO.r; c.vx = 0; c.vy = 0;
+    c.lf = null; c.rope = null; c.pullT = -1; c.fedNow = false;
+    c.decos = []; for (let i = 0; i < 16; i++) c.decos.push({ x: rnd(10, W - 10), y: rnd(LSO.hz + 10, H - 20) }); c.decos.sort((a, b) => a.y - b.y); },
+  step(c, dt) { if (c.enter > 0) c.enter = Math.max(0, c.enter - dt); if (c.banner) { c.banner.t += dt; if (c.banner.t > 1.8) c.banner = null; }
+    if (c.pullT >= 0) { c.pullT += dt; const u = Math.min(1, c.pullT / LSO.pull); c.fx = lerp(c.fx, LSO.me[0], u * .25); c.fy = lerp(c.fy, LSO.me[1] - 60, u * .25);
+      if (c.pullT >= LSO.pull) { const crit = c.rope.t < LSO.crit; c.pullT = -1; c.rope = null; this.caught(c, { crit }); } return; }
+    const rp = c.rope;
+    if (rp) { rp.t += dt; if (rp.fill < 1) rp.fill = Math.max(0, rp.fill - (c.fedNow ? LSO.decayBait : LSO.decay) * dt);
+      c.fx += Math.sin(c.t * 24) * .8;      // 被套住在挣
+      if (rp.fill >= 1) { c.pullT = 0; cBurst(c, c.fx, c.fy, '#b9f6ca', 22); cSay(c, rp.t < LSO.crit ? '完美!一口气点满' : '点满了!', c.fx, c.fy - 70, '#ffe66d', 24); return; }
+      if (rp.t >= LSO.win) { c.rope = null; c.fails++; c.fedNow = false; cBurst(c, c.fx, c.fy, '#fff', 14); cSay(c, '挣脱了!不扣东西,再甩', NX, 600, '#ff8a80', 18); }
+      return; }
+    if (c.enter > 0) return;
+    c.tgT -= dt; if (c.tgT <= 0) { c.tgx = rnd(LSO.box[0], LSO.box[1]); c.tgy = rnd(LSO.box[2], LSO.box[3]); c.tgT = rnd(.8, 1.6); }
+    const d = Math.hypot(c.tgx - c.fx, c.tgy - c.fy), v = (c.fed ? LSO.spdBait : LSO.spd) * dt;
+    if (d > 2) { const k = Math.min(v, d) / d; c.vx = (c.tgx - c.fx) * k / dt; c.vy = (c.tgy - c.fy) * k / dt; c.fx += c.vx * dt; c.fy += c.vy * dt; } else { c.vx = 0; c.vy = 0; }
+    const f = c.lf; if (f) { f.t += dt;
+      if (f.t >= LSO.fly) { c.lf = null; const R = c.r * LSO.hitK * (f.big ? LSO.bigK : 1);
+        if (Math.hypot(c.fx - f.x, c.fy - f.y) < R) { c.fedNow = c.fed; c.fed = false;
+          c.rope = { t: 0, fill: 0, taps: 0, need: f.big ? LSO.needBig : LSO.need }; cBurst(c, c.fx, c.fy, '#ffe66d', 12); cSay(c, '套中了!快连点', c.fx, c.fy - 70, '#ffe66d', 22); }
+        else { c.fails++; cSay(c, '没套中,不扣东西,再甩', NX, 600, '#fff', 16); } } } },
+  down(c, x, y) { if (this.uiDown(c, x, y) || c.enter > 0 || c.pullT >= 0) return;
+    const rp = c.rope; if (rp) { const k = c.botMash === 1 ? 3.5 : c.botMash === 2 ? 1.5 : 1; c.botMash = false; rp.taps += k; rp.fill = Math.min(1, rp.fill + k / rp.need); c.tapFx = .12; return; }
+    if (c.lf) return;
+    if (y < 200 || y > 640) return;
+    c.used++; const big = c.useGreat && c.greatN > 0; if (big) { c.greatN--; if (!c.greatN) c.useGreat = false; }
+    c.lf = { t: 0, x, y, big }; },
+  move() {}, up() {},
+  draw(c) {
+    fieldBg(LSO.hz, 0);
+    for (const d of c.decos || []) if (d.y < c.fy + 30) tuft(d.x, d.y, 6 + (d.y - LSO.hz) * .04);
+    const ent = c.enter > 0 ? 1 - c.enter / .35 : 1, col = c.col || 'rare', rp = c.rope, pulling = c.pullT >= 0;
+    g.fillStyle = 'rgba(0,0,0,.18)'; g.beginPath(); g.ellipse(c.fx, c.fy + c.r * .9, c.r * .75, c.r * .18, 0, 0, 7); g.fill();
+    const sc = pulling ? 1 - .6 * Math.min(1, c.pullT / LSO.pull) : 1;
+    wildPaint(c.fx, c.fy, c.r * (.3 + .7 * ent) * sc, { col, alpha: ent, th: c.vx > 0 ? -.4 : .4, mood: rp ? 3 : 0, rot: rp ? Math.sin(c.t * 22) * .1 : 0, flash: pulling });
+    if (col === 'shiny') for (let k = 0; k < 4; k++) { const a = c.t * 2 + k * 1.57; label('✦', c.fx + Math.cos(a) * c.r * 1.2, c.fy + Math.sin(a) * c.r * 1.1, 13, '#e0f7fa', false); }
+    for (const d of c.decos || []) if (d.y >= c.fy + 30) tuft(d.x, d.y, 6 + (d.y - LSO.hz) * .04);
+    const [mx, my, ms] = LSO.me, hx = mx + 16, hy = my - 52;
+    trainerBack(mx, my, ms, rp || pulling ? 1 : c.lf ? 2 : 0);
+    if (c.lf) { const f = c.lf, u = Math.min(1, f.t / LSO.fly), lx = lerp(hx, f.x, u), ly = lerp(hy, f.y, u) - Math.sin(u * Math.PI) * 50;      // 甩出去的套索圈
+      g.strokeStyle = '#d7a86e'; g.lineWidth = 3; g.beginPath(); g.moveTo(hx, hy); g.quadraticCurveTo((hx + lx) / 2, Math.min(hy, ly) - 40, lx, ly); g.stroke();
+      g.beginPath(); g.ellipse(lx, ly, 18 + 8 * u, 9 + 4 * u, 0, 0, 7); g.stroke(); }
+    if (rp || pulling) { g.strokeStyle = '#d7a86e'; g.lineWidth = 3; g.beginPath(); g.moveTo(hx, hy); g.lineTo(c.fx, c.fy); g.stroke();
+      g.beginPath(); g.ellipse(c.fx, c.fy + 6, c.r * .7, c.r * .3, 0, 0, 7); g.stroke(); }
+    if (rp) { const ok = rp.fill >= .5;      // 原作:套住后边框红变绿、底部绿条、屏上数连点次数
+      g.strokeStyle = ok ? 'rgba(105,240,174,.9)' : 'rgba(229,57,53,.9)'; g.lineWidth = 8; g.strokeRect(4, 74, W - 8, H - 78);
+      const left = Math.max(0, LSO.win - rp.t); g.strokeStyle = 'rgba(0,0,0,.4)'; g.lineWidth = 6; g.beginPath(); g.arc(c.fx, c.fy - c.r - 26, 14, 0, 7); g.stroke();
+      g.strokeStyle = left < 1 ? '#ff5252' : '#fff'; g.beginPath(); g.arc(c.fx, c.fy - c.r - 26, 14, -1.57, -1.57 + 6.283 * left / LSO.win); g.stroke();
+      label(left.toFixed(1), c.fx, c.fy - c.r - 26, 11, '#fff', false);
+      g.fillStyle = 'rgba(0,0,0,.55)'; g.beginPath(); g.roundRect(60, 560, 300, 20, 10); g.fill();
+      g.fillStyle = '#69f0ae'; g.beginPath(); g.roundRect(60, 560, Math.max(20, 300 * rp.fill), 20, 10); g.fill();
+      label('连点 ' + Math.round(rp.taps) + ' 下', NX, 540 + (c.tapFx > 0 ? -3 : 0), 22 + (c.tapFx > 0 ? 3 : 0), '#ffe66d');
+      if (c.tapFx > 0) c.tapFx -= .016; }
+    if (!rp && !c.lf && !pulling && !c.used) label('点它甩套索(它在走,往前一点)', NX, 600, 16 + Math.sin(c.t * 6), '#ffe66d');
+    this.hud(c); },
+  bot(c) { if (c.enter > 0 || c.pullT >= 0 || c.lf) return null;
+    if (c.rope) { c.botMash = Math.random() < .8 ? 1 : 2; return { name: '连点', tap: [NX + rnd(-40, 40), 520 + rnd(-30, 30)] }; }      // 自动检查约 0.5 秒才点一下,按真人约 7 下/秒折成 3.5 下(两成手慢折 1.5 下);真人不走这里
+    const lead = LSO.fly * 1.1; return { name: '甩', tap: [c.fx + c.vx * lead + rnd(-12, 12), c.fy + c.vy * lead + rnd(-12, 12)] }; },
+});
+
 // letsgo:宝可梦 Let's Go 两种扔法(12-14 用户"把 Let's Go 两种扔法都做进小样"),挥臂扔在前、按键扔在后,两种共用下面的常量,所以放一个文件。
 // lgswing 挥臂扔(宝可梦 Let's Go 电视模式)。证据:数据/结果/卡片/LetsGo.json(攻略文字)、数据/结果/卡片_视频/LetsGo.json(片段逐秒)、12-14 网搜评测(Game Informer 等,原页没逐条核)。
 // 照视频:碰到后切第一人称抓宠画面、它在正中;先选"准备扔";白圈里彩圈反复缩小;扔出后球落地亮约 3 下,约 7.5 秒弹"收服了";画面不显示成功率(原视频约 65~77 秒)。
