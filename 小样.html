@@ -1064,7 +1064,7 @@ const CATCH_NO = ['menu', 'talk', 'tame', 'mhw', 'luigi', 'acnh', 'quest', 'walk
 const CATCH_NAMES = { now: '罐子照射', combo: '连抓·划屏扔', tap: '连抓·点一下', aim: '大世界瞄准投', swipe: '划屏投', menu: '战斗里选球' };
 const CATCH_SHORT = { aim: '大世界瞄准扔', swipe: '第一人称划屏扔', menu: '回合制单扔' };      // 对照那排按钮上的名字,和网页里 7 类抓法的类名一致
 const CATCH_TIPS = {
-  combo: ['同一种连抓 31 次:按住罐子往上划,扔进一直缩小的彩圈', '圈越小越好抓,最小时扔进算"完美"直接收;挣开也扣 1 个罐子,它不跑,再扔'],
+  combo: ['同一种连抓 31 次:按住罐子往上划,扔进一直缩小的彩圈', '圈越小越好抓,最小时扔进算"完美"直接收;没抓到就扣 1 个罐子、它逃走,换下一只'],
   tap: ['同一种连抓 31 次:彩圈缩到最小时点一下屏幕就扔', '只比时机、不会扔偏;其余和推荐一样'],
   now: ['第一人称、手拿罐子:按住屏幕发激光,拖动是转镜头', '把它稳在准星里照满就收进罐子;松手超过 1 秒它会挣脱'],
   aim: ['第三人称从身后看:按住拖动瞄准,松手投出', '准星旁是成功率;从背后、没被发现时投有加成;球摇 1~3 下出结果'],
@@ -1092,7 +1092,7 @@ const CC = {           // 抓法的可调数(自拟,没测过)
   shinyP: [.03, .06, .1, .15],                  // 每冒出一只是异色的机会:没到 11 / 到 11 / 到 21 / 到 31(小样里放大了,方便看到)
   berry: .2, berryN: 5,                         // 果子:喂了这一只好抓多少、一轮带几个
   greatK: 1.5, greatN: 5,                       // 高级罐:提高捕捉概率(12-15 用户定),乘几、一轮带几个都是自拟
-  jarN: 60,                                     // 普通罐:一轮带几个(自拟);扔一次扣一个,挣开也扣,它不跑(12-15 用户定)
+  jarN: 60,                                     // 普通罐:一轮带几个(自拟);扔一次扣一个;没抓到它就逃走、换下一只(12-15 用户定)
   tapRing: [.6, .3],                            // 点一下:圈小于这两个数算"很棒""完美"(完美直接收)
 };
 let CMODE = CATCH_KEYS.includes(CATCH_DEFAULT) ? CATCH_DEFAULT : 'now';
@@ -1482,11 +1482,11 @@ CM.swipe = {
     if (this.onThrow) this.onThrow(c, c.b);
     c.balls--; c.used++; c.curve = 0; },
 };
-// ---- combo 连抓·划屏扔(给 PT 的大图鉴抓法,推荐):手势同划屏投;同一只连着抓 31 次,罐子限量、扔一次扣一个(挣脱也扣)、不会跑;
+// ---- combo 连抓·划屏扔(给 PT 的大图鉴抓法,推荐):手势同划屏投;同一只连着抓 31 次,罐子限量、扔一次扣一个;没抓到它就逃走,换下一只(12-15 用户定);
 //      扔得越准越好抓,圈最小时扔中直接收(不摇);每一只 1~2 秒出结果;11 / 21 / 31 是图鉴节点 ----
 const CB = { berry: { x: 12, y: 668, w: 104, h: 52 }, great: { x: 304, y: 668, w: 104, h: 52 } };      // 果子、高级罐两个键
 CM.combo = Object.assign({}, CM.swipe, {
-  init(c) { CM.swipe.init.call(this, c); c.balls = Infinity; c.jars = CC.jarN; c.goal = c.fromBattle ? 1 : CC.comboGoal; c.combo = 0; c.times = []; c.crits = 0; c.fails = 0; c.shinies = 0;
+  init(c) { CM.swipe.init.call(this, c); c.balls = Infinity; c.jars = CC.jarN; c.lost = 0; c.goal = c.fromBattle ? 1 : CC.comboGoal; c.combo = 0; c.times = []; c.crits = 0; c.fails = 0; c.shinies = 0;
     c.berryN = CC.berryN; c.greatN = CC.greatN; c.useGreat = false; c.fed = false; c.banner = null; c.baseName = c.name; this.spawn(c, true); },
   spawn(c, first) { const tier = CC.comboTiers.filter(n => c.combo >= n).length;      // 冒出下一只;到的档位越高,是异色的机会越大
     c.shiny = Math.random() < CC.shinyP[tier]; c.col = c.shiny ? 'shiny' : 'rare'; c.base = c.shiny ? CC.comboShinyBase : CC.comboBase;
@@ -1504,7 +1504,12 @@ CM.combo = Object.assign({}, CM.swipe, {
     if (c.combo >= c.goal) return finish(c, true, '同一只抓满 ' + c.goal + ' 次');
     if (this.jarOut(c)) return;
     this.spawn(c); },
-  broke(c) { c.fails++; c.back = .2; if (this.jarOut(c)) return; cSay(c, '挣脱了,扣了 1 个罐子;它不跑,再扔', NX, 560, '#fff', 16); },
+  isThrow: true,      // 扔罐子的:扔出去时已扣罐;特殊抓法没扔罐,失败时补扣一个
+  broke(c, q) { this.escape(c, q && q.x != null ? q.x : c.sx, q && q.y != null ? q.y : c.sy, !this.isThrow); },
+  escape(c, x, y, pay) {      // 12-15 用户:"捕捉失败出现宠物逃脱画面,并且不可再次捕捉":扣罐、播逃走、这一只算没抓到、换下一只
+    c.fails++; c.lost++; if (pay) c.jars = Math.max(0, c.jars - 1); c.back = 0;
+    c.flee = { t0: c.t, x, y, col: c.col }; cBurst(c, x, y, '#fff', 14); cSay(c, '它逃走了!这一只没抓到', NX, 560, '#ff8a80', 18);
+    if (this.jarOut(c)) return; this.spawn(c); },
   uiDown(c, x, y) {      // 点到果子、高级罐键就不算扔
     if (hitR(CB.berry, x, y)) { if (c.berryN > 0 && !c.fed && !c.seq) { c.berryN--; c.fed = true; cSay(c, '喂了果子:下一下好抓 +' + pct(CC.berry), NX, 560, '#b9f6ca', 17); } return true; }
     if (hitR(CB.great, x, y)) { if (c.greatN > 0) c.useGreat = !c.useGreat; return true; }
@@ -1527,6 +1532,8 @@ CM.combo = Object.assign({}, CM.swipe, {
     const kt = this.keyTxt ? this.keyTxt(c) : [['果子 ×' + c.berryN, c.fed ? '已喂,下一下 +' + pct(CC.berry) : '喂了好抓 +' + pct(CC.berry)], ['高级罐 ×' + c.greatN, c.useGreat ? '下一罐用它' : '概率 ×' + CC.greatK + '(自拟)']];      // 钓帕萌等换说法
     key(CB.berry, c.fed, !c.berryN, kt[0][0], kt[0][1]);
     key(CB.great, c.useGreat, !c.greatN, kt[1][0], kt[1][1]);
+    if (c.flee) { const u = (c.t - c.flee.t0) / .7; if (u >= 1) c.flee = null; else {      // 逃走画面:往右边跑出去、越来越淡
+      g.globalAlpha = 1 - u; wildPaint(c.flee.x + u * 300, c.flee.y - Math.abs(Math.sin(u * 12)) * 18, 30, { col: c.flee.col }); g.globalAlpha = 1; } }
     label((this.bottomTxt ? this.bottomTxt + ' · ' : '') + '普通罐 ×' + c.jars + '(数自拟)', NX, 712, 11, c.jars > 5 ? '#e8f0ea' : '#ff8a80'); },
   result(c) { if (c.fromBattle) return false; const r = c.res, avg = c.times.reduce((s, v) => s + v, 0) / Math.max(1, c.times.length);
     g.fillStyle = 'rgba(0,0,0,' + Math.min(.6, c.resT * 2).toFixed(2) + ')'; g.fillRect(0, 0, W, H);
@@ -1535,7 +1542,7 @@ CM.combo = Object.assign({}, CM.swipe, {
     label('图鉴节点 ' + CC.comboTiers.join(' / ') + ' 都到了', NX, 308, 14, '#cfd8d3', false);
     label('总用时 ' + (r.ms / 1000).toFixed(0) + ' 秒 · 平均每只 ' + (avg / 1000).toFixed(1) + ' 秒', NX, 342, 17, '#fff', false);
     label('扔了 ' + c.used + ' 下 · 完美直接收 ' + c.crits + ' 次 · 剩普通罐 ' + c.jars, NX, 374, 15, '#ffe66d', false);
-    label('挣脱 ' + c.fails + ' 次(也扣罐子) · 遇到异色 ' + c.shinies + ' 只', NX, 402, 15, '#ffe66d', false);
+    label('逃走 ' + c.lost + ' 只 · 遇到异色 ' + c.shinies + ' 只', NX, 402, 15, '#ffe66d', false);
     label(tagOf(c.m), NX, 428, 13, '#cfd8d3', false);
     btn(RB.go, '再来一轮', '#ffb703'); return true; },
 });
@@ -1554,10 +1561,10 @@ CM.tap = Object.assign({}, CM.combo, {
     ballPaint(lerp(SB[0], c.sx, u), lerp(SB[1], c.sy, u) - Math.sin(u * Math.PI) * 60, lerp(28, 11, u), { kind: f.kind, rot: f.t * 20 }); },
 });
 // ---- aimc 连抓·瞄准扔(第三人称,试抓对照):另一个 AI 独立挑的主镜头(12-14);镜头在主角右肩后,按住拖动挪准星、松手扔;
-//      其余同连抓·划屏扔:同一只连抓 31 次,罐子限量、扔一次扣一个、不会跑,1~2 秒出结果;砸得越靠正中越好抓,正中算"完美"直接收(自拟)----
+//      其余同连抓·划屏扔:同一只连抓 31 次,罐子限量、扔一次扣一个、没抓到它就逃走,1~2 秒出结果;砸得越靠正中越好抓,正中算"完美"直接收(自拟)----
 CATCH_KEYS.push('aimc'); CATCH_PT.push('aimc');
 CATCH_NAMES.aimc = '连抓·瞄准扔'; CATCH_LABELS.aimc = '第三人称';
-CATCH_TIPS.aimc = ['同一种连抓 31 次:镜头在主角身后,按住拖动挪准星,松手扔', '砸得越靠正中越好抓,正中算"完美"直接收;挣开也扣 1 个罐子,它不跑,再扔'];
+CATCH_TIPS.aimc = ['同一种连抓 31 次:镜头在主角身后,按住拖动挪准星,松手扔', '砸得越靠正中越好抓,正中算"完美"直接收;没抓到就扣 1 个罐子、它逃走,换下一只'];
 CM.aimc = Object.assign({}, CM.combo, {
   init(c) { c.u = .6; c.wx0 = 0; c.wx = 0; CM.combo.init.call(this, c);
     c.ax = NX; c.ay = 420; c.aim = false; c.ball = null; c.miss = []; c.armT = 0; c.lx = 0; c.ly = 0; c.th = 0;
@@ -1662,7 +1669,7 @@ CM.menu = {
 // 照原神钓鱼(视频核过,数据/../mini_四款二游小游戏/数据/结果/页面节.json「原神 · 钓鱼」):抛竿等咬钩;咬钩有字和水花;顶部横条,光标留在亮框里就填充,填满收进来(原作约 5 秒)。
 // 推断 / 自拟:手机上抛竿改成"点地面哪里就抛到哪里";咬钩后点一下提竿(原作按左键);拉扯改成"按住光标往右、松手往左"(原作左键,手感是推断);
 //   12-15 用户"希望不是帕萌在水里,而是在各种地形里":帕萌站在草地、树林、沙滩、岩地、雪地、花田上,每冒一只换一种地形,饵抛在地上。
-//   为了连抓 31 次够快,拉满压到约 1.5 秒;拉脱了不扣东西、它不跑,原地再抛;收进来沿用连抓的罐子(PT 用罐子);全程没出框算"完美"。数都是自拟。
+//   为了连抓 31 次够快,拉满压到约 1.5 秒;拉脱了扣 1 个罐子、它逃走换下一只(12-15 用户定);收进来沿用连抓的罐子(PT 用罐子);全程没出框算"完美"。数都是自拟。
 CATCH_KEYS.push('fish'); CATCH_MIX.push('fish');
 CATCH_NAMES.fish = '连抓·钓帕萌'; CATCH_SHORT.fish = '连抓·钓帕萌'; CATCH_LABELS.fish = '原神钓鱼';
 CATCH_TIPS.fish = ['同一种连抓 31 次:点它附近的地面抛饵,咬钩后点一下提竿', '按住光标往右、松手往左,留在绿框里拉满就收'];
@@ -1716,14 +1723,15 @@ CM.fish = Object.assign({}, CM.combo, {
       if (inZ) { R.out = 0; R.prog += dt / (R.great ? FISH.fillGreat : FISH.fill); }
       else { R.out += dt; R.clean = false; R.prog = Math.max(0, R.prog - dt / FISH.drain); }
       c.fx = lerp(b.x, NX, R.prog * .6) + Math.sin(c.t * 14) * 6; c.fy = lerp(b.y, 560, R.prog * .6);
-      if (R.out > FISH.outMax) { c.fails++; cSay(c, '拉脱了,不扣东西,再抛', NX, 560, '#fff', 16); c.ph = 'aim'; c.bob = null; c.reel = null; c.hold = false; return; }
+      if (R.out > FISH.outMax) { c.bob = null; c.reel = null; c.hold = false; return this.escape(c, c.fx, c.fy, true); }      // 12-15:失败扣罐、它逃走
       if (R.prog >= 1) { c.ph = 'land'; c.hold = false; c.perfect = R.clean;
         seqStart(c, c.fx, c.fy, c.fy + 20, .99, R.great ? 1 : 0, 18, { fast: true, crit: R.clean }); } } },
   hook(c) { const b = c.bob; c.ph = 'reel'; const zw = c.fed ? FISH.zwBait : FISH.zw; c.fed = false;
     const great = c.useGreat && c.greatN > 0; if (great) { c.greatN--; if (!c.greatN) c.useGreat = false; }
     c.reel = { cur: .5, zc: .5, zt: rnd(.2, .8), tt: .6, zw, prog: .15, out: 0, clean: true, great }; cSay(c, '拉住!', b.x, b.y - 40, '#ffe66d', 20); },
   caught(c, q) { CM.combo.caught.call(this, c, q); c.reel = null; },
-  broke(c) { c.fails++; cSay(c, '挣脱了,不扣东西,再抛', NX, 560, '#fff', 16); c.ph = 'aim'; c.bob = null; c.reel = null; },
+  isThrow: false,
+  broke(c) { c.bob = null; c.reel = null; this.escape(c, c.fx, c.fy, true); },
   down(c, x, y) { if (this.uiDown(c, x, y) || c.enter > 0 || c.seq) return;
     if (c.ph === 'aim') { if (y > FISH.water[0] + 6 && y < FISH.water[1] - 6) this.cast(c, x, y); else cSay(c, '点地面抛饵', NX, 560, '#fff', 16); }
     else if (c.ph === 'bite') this.hook(c);
@@ -1781,6 +1789,7 @@ const NT = { hz: 236, box: [70, 350, 320, 520], spd: 170, spdBait: 80, r: 40, hi
 function segDist(px, py, x0, y0, x1, y1) { const dx = x1 - x0, dy = y1 - y0, L = dx * dx + dy * dy || 1, u = clamp(((px - x0) * dx + (py - y0) * dy) / L, 0, 1);
   return Math.hypot(px - (x0 + dx * u), py - (y0 + dy * u)); }
 CM.net = Object.assign({}, CM.combo, {
+  isThrow: false,
   keyTxt(c) { return [['果子 ×' + c.berryN, c.fed ? '已喂,这只飞得慢' : '喂了飞得慢'], ['大网 ×' + c.greatN, c.useGreat ? '下一网用它' : '网更大']]; },
   bottomTxt: '普通网不限',
   init(c) { CM.combo.init.call(this, c); },
@@ -1864,7 +1873,8 @@ CM.mutou = Object.assign({}, CM.combo, {
       cSay(c, c.clean ? '没被发现,摸到了!' : '摸到了!', NX, 300, '#ffe66d', 20);
       seqStart(c, x, y, y + r * .9, .99, c.great ? 1 : 0, 18, { fast: true, crit: c.clean }); } },
   caught(c, q) { CM.combo.caught.call(this, c, q); },
-  broke(c) { c.fails++; cSay(c, '挣开了,不扣东西,再靠近', NX, 600, '#fff', 16); c.d = .25; c.st = 'away'; c.stT = rnd(MT.away[0], MT.away[1]); },
+  isThrow: false,
+  broke(c) { const [x, y] = this.pos(c); this.escape(c, x, y, true); },      // 12-15:失败扣罐、它逃走
   down(c, x, y) { if (this.uiDown(c, x, y) || c.enter > 0 || c.seq) return; c.hold = true; },
   move() {},
   up(c) { c.hold = false; },
@@ -1941,15 +1951,16 @@ CM.layer = {
 //   主角站在大世界、身后第三人称,对准动物甩出套索;套中后连点约 2 秒(十几下),底部绿条涨满,弹"发现新宠物"收进;从甩出到收进约 4 秒;
 //   套住时边框由红变绿;动物头上有倒计时。
 // 推断 / 自拟:手机上"点它 = 甩套索"(原作按键看不出,推断),套索飞 0.25 秒、它在走所以要提前一点;连点 = 快速点屏;
-//   要点 10 下、停手条往回落、3 秒没满就挣脱(不扣东西、它不跑,按已定"失败不扣不跑");3 秒内 1.5 秒前点满算"完美";
+//   要点 10 下、停手条往回落、3 秒没满它就逃走、扣 1 个罐子、换下一只(12-15 用户定);3 秒内 1.5 秒前点满算"完美";
 //   果子 = 这一只走得慢、条落得慢;大套索 = 套得准(圈大)、7 下就满。数都是自拟。
 CATCH_KEYS.push('lasso'); CATCH_MIX.push('lasso');
 CATCH_NAMES.lasso = '连抓·套索连点'; CATCH_SHORT.lasso = '连抓·套索连点'; CATCH_LABELS.lasso = 'Roblox 套索';
-CATCH_TIPS.lasso = ['同一种连抓 31 次:点它甩套索(它在走,往前一点)', '套中后快速连点屏幕,3 秒内把绿条点满就收;没满就挣脱,不扣东西'];
+CATCH_TIPS.lasso = ['同一种连抓 31 次:点它甩套索(它在走,往前一点)', '套中后快速连点屏幕,3 秒内把绿条点满就收;没满它就逃走,扣 1 个罐子'];
 CATCH_REF.lasso = ['', 'Roblox 原型 × 捉宠:照 Roblox「Catch And Tame」甩套索 + 连点填条(原作一只约 4 秒),换成连抓帕萌'];
 const LSO = { hz: 236, box: [80, 340, 340, 500], spd: 90, spdBait: 45, r: 40, hitK: 1.25, bigK: 1.5, fly: .25, need: 10, needBig: 7,
   decay: .08, decayBait: .04, win: 3, crit: 1.5, pull: .35, me: [NX, 650, 44] };
 CM.lasso = Object.assign({}, CM.combo, {
+  isThrow: false,
   keyTxt(c) { return [['果子 ×' + c.berryN, c.fed ? '已喂,走得慢、条落得慢' : '喂了走得慢'], ['大套索 ×' + c.greatN, c.useGreat ? '下一甩用它' : '套得准、7 下满']]; },
   bottomTxt: '普通套索不限',
   init(c) { CM.combo.init.call(this, c); },
@@ -1964,7 +1975,7 @@ CM.lasso = Object.assign({}, CM.combo, {
     if (rp) { rp.t += dt; if (rp.fill < 1) rp.fill = Math.max(0, rp.fill - (c.fedNow ? LSO.decayBait : LSO.decay) * dt);
       c.fx += Math.sin(c.t * 24) * .8;      // 被套住在挣
       if (rp.fill >= 1) { c.pullT = 0; cBurst(c, c.fx, c.fy, '#b9f6ca', 22); cSay(c, rp.t < LSO.crit ? '完美!一口气点满' : '点满了!', c.fx, c.fy - 70, '#ffe66d', 24); return; }
-      if (rp.t >= LSO.win) { c.rope = null; c.fails++; c.fedNow = false; cBurst(c, c.fx, c.fy, '#fff', 14); cSay(c, '挣脱了!不扣东西,再甩', NX, 600, '#ff8a80', 18); }
+      if (rp.t >= LSO.win) { c.rope = null; c.fedNow = false; return this.escape(c, c.fx, c.fy, true); }      // 12-15:没点满扣罐、它逃走
       return; }
     if (c.enter > 0) return;
     c.tgT -= dt; if (c.tgT <= 0) { c.tgx = rnd(LSO.box[0], LSO.box[1]); c.tgy = rnd(LSO.box[2], LSO.box[3]); c.tgT = rnd(.8, 1.6); }
@@ -2019,7 +2030,7 @@ CM.lasso = Object.assign({}, CM.combo, {
 //   主角站定、自己的宠物上去打;打倒那一下就弹 +经验、经验条涨(会升级),在扔罐子之前;主角头上出带 E 的白圈,按一下扔;
 //   没抓到出红条"Oh no! You didn't catch it!"约 2.5 秒,经验不收回;抓到出绿条"You caught it!"。
 // 推断 / 自拟:手机上"点 E 圈 = 扔罐子"(原作按键没拍到);点它 = 叫宠物多打一下(原作宠物自己打,这里加了能催);
-//   没抓到它爬起来剩 35% 血再打一轮(原作留不留没看清);宠物升级后打得更狠、打倒更快;成功率用连抓的基础值,圈上不显示百分数(原作也没有)。数都是自拟。
+//   没抓到它逃走、换下一只(12-15 用户定);宠物升级后打得更狠、打倒更快;成功率用连抓的基础值,圈上不显示百分数(原作也没有)。数都是自拟。
 CATCH_KEYS.push('koexp'); CATCH_MIX.push('koexp');
 CATCH_NAMES.koexp = '连抓·打倒给经验'; CATCH_SHORT.koexp = '连抓·打倒给经验'; CATCH_LABELS.koexp = 'Roblox 打倒再抓';
 CATCH_TIPS.koexp = ['同一种连抓 31 次:宠物自己上去打,点它催一下', '打倒先给经验,再点 E 扔罐子;没抓到经验不收回、罐子照扣'];
@@ -2053,7 +2064,7 @@ CM.koexp = Object.assign({}, CM.combo, {
     if (c.ph === 'ball') { const b = c.ball; b.t += dt;
       if (b.t >= KOX.fly + KOX.shake) { c.ball = null; c.fed = false;
         if (Math.random() < b.p) { c.green = 1.2; cBurst(c, KOX.mon[0], KOX.mon[1], '#b9f6ca', 22); this.caught(c, { crit: !c.missed }); }
-        else { c.fails++; if (this.jarOut(c)) return; c.missed = true; c.red = KOX.red; c.ph = 'fight'; c.hpN = KOX.hp * KOX.revive; c.hitT = .4; cBurst(c, KOX.mon[0], KOX.mon[1], '#fff', 14); } } } },
+        else { c.red = KOX.red; this.escape(c, KOX.mon[0], KOX.mon[1], false); } } } },      // 12-15:没抓到它逃走、换下一只(罐子扔出时已扣)
   eHit(c, x, y) { const [mx, my, ms] = KOX.me; return Math.hypot(x - mx, y - (my - ms * 2.2)) < KOX.eR + 14; },
   down(c, x, y) { if (this.uiDown(c, x, y) || c.enter > 0) return;
     if (c.ph === 'down') { if (this.eHit(c, x, y) || Math.hypot(x - KOX.mon[0], y - KOX.mon[1]) < 70) this.throwBall(c); return; }
@@ -2111,6 +2122,7 @@ const EGG = { hz: 236, lane: [60, 360, 318, 342], spd: 80, spdBait: 40, r: 24, h
   crack: .4, hatch: .45, egg: [NX, 470], me: [NX, 662, 44],
   rare: ['1/5', '1/50', '1/500', '1/2340', '1/9999'], size: ['普通', '大', '巨大', '超巨大'], shinyAt: 3 };
 CM.egg = Object.assign({}, CM.combo, {
+  isThrow: false,
   keyTxt(c) { return [['果子 ×' + c.berryN, c.fed ? '已喂,走得慢' : '喂了走得慢'], ['高级弹 ×' + c.greatN, c.useGreat ? '下一枪用它' : '运气好,更容易升档']]; },
   bottomTxt: '普通弹不限 · 没打中不扣东西',
   spawn(c, first) {      // 不走连抓的 spawn:这里异色由开蛋决定,不在冒出时定
@@ -3095,7 +3107,7 @@ const TEST = typeof location !== 'undefined' && /[?&]test=1/.test(location.searc
 if (TEST) {
   const TN = { combo: '划屏扔', tap: '点一下', aimc: '瞄准扔(身后看)' };      // 给测试的人看的中性名字
   for (const k of TEST.sets) { CATCH_NAMES[k] = TN[k]; CATCH_LABELS[k] = ''; }
-  CATCH_TIPS.tap = ['同一种连抓 31 次:彩圈一直在缩,点一下屏幕就扔,罐子一定砸中', '点的那一下圈越小越好抓;挣开也扣 1 个罐子,它不跑,再扔'];   // 原文带"和推荐一样",测试里不露哪套是推荐
+  CATCH_TIPS.tap = ['同一种连抓 31 次:彩圈一直在缩,点一下屏幕就扔,罐子一定砸中', '点的那一下圈越小越好抓;没抓到就扣 1 个罐子、它逃走,换下一只'];   // 原文带"和推荐一样",测试里不露哪套是推荐
   TEST.order = TEST.sets.slice().sort(() => Math.random() - .5);
   document.body.classList.add('test');
   const css = document.createElement('style'); css.textContent = `
