@@ -19,6 +19,7 @@ if (/[?&]solo/.test(location.search)) document.documentElement.classList.add('so
   header { width: 100%; max-width: 760px; box-sizing: border-box; padding: 6px 6px 4px; }
   .ttl { display: flex; align-items: baseline; justify-content: center; gap: 10px; font-size: 16px; color: #fff; }
   .ttl .ver { font-size: 12px; color: #ffe66d; }
+  .ttl .back { font-size: 13px; color: #9fd3ff; text-decoration: none; margin-right: auto; }      /* 12-15 用户:"有些缺少返回按钮" */
   #modes { display: flex; flex-direction: column; align-items: center; gap: 4px; margin-top: 5px; }
   #modes .row { display: grid; grid-template-columns: auto repeat(var(--n), auto); align-items: center; gap: 5px; }
   #modes .cap { font-size: 11px; color: #9fb3a8; text-align: right; white-space: nowrap; }
@@ -61,7 +62,7 @@ if (/[?&]solo/.test(location.search)) document.documentElement.classList.add('so
 </head>
 <body>
 <header>
-  <div class="ttl"><b>捉宠 3C 小样</b><span class="ver">版本 2026-12-14</span></div>
+  <div class="ttl"><a class="back" href="./">← 回首页</a><b>捉宠 3C 小样</b><span class="ver">版本 2026-12-14</span></div>
   <div id="modes"></div>
 </header>
 <canvas id="c" width="420" height="740"></canvas>
