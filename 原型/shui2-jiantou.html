@@ -39,8 +39,8 @@ window.GAME = {
       R.blob(S.x + sh, S.y - S.kick * 60, 22, this.color);
     }
     if (S.ph === 'pull') {
-      g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(60, 140, 300, 14); g.fillStyle = '#ff9f43'; g.fillRect(60, 140, 300 * S.left / this.C.need, 14); R.label('它的力气', 60, 130, 12, '#fff', true, 'left');
-      g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(60, 168, 300, 8); g.fillStyle = '#ff5252'; g.fillRect(60, 168, 300 * Math.min(1, S.ten), 8); R.label('绳子绷紧', 60, 186, 11, '#fbb', true, 'left');
+      g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(60, 170, 300, 14); g.fillStyle = '#ff9f43'; g.fillRect(60, 170, 300 * S.left / this.C.need, 14); R.label('它的力气', 60, 160, 12, '#fff', true, 'left');
+      g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(60, 198, 300, 8); g.fillStyle = '#ff5252'; g.fillRect(60, 198, 300 * Math.min(1, S.ten), 8); R.label('绳子绷紧', 60, 216, 11, '#fbb', true, 'left');
       R.label(S.dir < 0 ? '⬅' : '➡', 210, 470, 64, '#ffe066');
       g.fillStyle = 'rgba(255,255,255,.08)'; g.fillRect(0, 430, 208, 100); g.fillRect(212, 430, 208, 100);
       R.label('点左边', 104, 515, 13, '#ddd'); R.label('点右边', 316, 515, 13, '#ddd');

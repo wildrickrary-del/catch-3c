@@ -4,14 +4,24 @@
 //   2. 高级罐只提高捕捉概率(×1.5,倍数自拟);不自动换罐,用哪种由玩家点下面的键。
 //   3. 捕捉失败 → 播逃脱画面 → 这一只不能再抓。
 // 一局 = 来一只帕萌,用这一系的抓法抓它;抓到或逃走就结束,点"下一只"再来。
-// 自拟的数:普通罐 10 个、高级罐 3 个、罐子收住的概率 60%(高级 ×1.5 = 90%)、罐子摇 1.4 秒。
+// 自拟的数:普通罐 10 个、高级罐 3 个、罐子收住的概率 60%(高级 ×1.5 = 90%)、罐子摇 3 下(每下 0.8 秒)。
+// 12-15 用户:"玩法3C需要体现心跳和概率":概率一直看得见;罐子摇 3 下、每下震屏带声音,最后一下才揭晓。抓法做得好坏不改概率(还没定)。
 (function () {
   const W = 420, H = 740, BAR = 676;
-  const CFG = window.JARCFG = Object.assign({ normal: 10, great: 3, p: 0.6, greatK: 1.5, shake: 1.4 }, window.JARCFG || {});
+  const CFG = window.JARCFG = Object.assign({ normal: 10, great: 3, p: 0.6, greatK: 1.5, shakeN: 3, shakeOne: 0.8 }, window.JARCFG || {});
   const G = window.GAME;
+  CFG.shake = CFG.shakeN * CFG.shakeOne;
+  // ---------- 声音(第一次点屏幕后才能响) ----------
+  let AC = null;
+  function snd(f, d, type, vol, f2) { if (!AC) return; try { const o = AC.createOscillator(), v = AC.createGain(), t = AC.currentTime;
+    o.type = type || 'sine'; o.frequency.setValueAtTime(f, t); if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + d);
+    v.gain.setValueAtTime(vol || 0.25, t); v.gain.exponentialRampToValueAtTime(0.001, t + d); o.connect(v); v.connect(AC.destination); o.start(t); o.stop(t + d); } catch (e) {} }
+  const SFX = { thump: () => { snd(120, 0.18, 'sine', 0.5, 60); snd(900, 0.05, 'square', 0.06); },
+    win: () => [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => snd(f, 0.22, 'triangle', 0.25), i * 90)),
+    boom: () => { snd(200, 0.4, 'sawtooth', 0.35, 40); snd(80, 0.5, 'sine', 0.5, 30); } };
   const cv = document.getElementById('c'), g = cv.getContext('2d'); cv.width = W; cv.height = H;
   const R = window.R = { W, H, g, CFG, t: 0, phase: 'ready', n: CFG.normal, gr: CFG.great, useGreat: false,
-    got: 0, lost: 0, thrown: 0, anims: [], fly: [], msg: null, final: false, endWait: 0, round: null };
+    got: 0, lost: 0, thrown: 0, anims: [], quake: 0, bits: [], fly: [], msg: null, final: false, endWait: 0, round: null };
 
   // ---------- 画图小工具(给各抓法用) ----------
   R.blob = function (x, y, r, color, face, alpha) {
@@ -79,11 +89,17 @@
     if (R.phase === 'play' || R.phase === 'judge') { R.t += dt; G.update(dt, R); }
     for (const a of R.anims) {
       a.t += dt;
-      if (a.type === 'shake' && a.t >= CFG.shake) { a.type = a.win ? 'caught' : 'flee'; a.t = 0; if (!a.win) a.why = '罐子没收住'; }
+      if (a.type === 'shake') { const k = a.t < 0 ? -1 : Math.floor(a.t / CFG.shakeOne);
+        if (k > (a.k == null ? -1 : a.k) && k < CFG.shakeN) { a.k = k; SFX.thump(); R.quake = Math.max(R.quake, 0.12 + 0.06 * k); } }
+      if (a.type === 'shake' && a.t >= CFG.shake) { a.type = a.win ? 'caught' : 'flee'; a.t = 0;
+        if (a.win) { SFX.win(); for (let i = 0; i < 40; i++) R.bits.push({ x: a.x, y: a.y, vx: R.rnd(-260, 260), vy: R.rnd(-420, -120), c: ['#ffe066', '#ff7eb6', '#7ee081', '#6ec3ff'][i % 4], l: 1.4, s: 5 }); }
+        else { a.why = '罐子炸开了'; a.boom = 1; SFX.boom(); R.quake = 0.35; for (let i = 0; i < 12; i++) R.bits.push({ x: a.x, y: a.y, vx: R.rnd(-300, 300), vy: R.rnd(-380, -60), c: a.great ? '#f2c14e' : '#d9e2e8', l: 0.9, s: 7 }); } }
       if (a.type === 'caught' && !a.counted) { a.counted = 1; R.got++; R.round.got++; }
       if (a.type === 'flee' && !a.counted && a.t >= 0) { a.counted = 1; R.lost++; R.round.lost++; a.dir = a.x < W / 2 ? -1 : 1; }
     }
-    if (R.final && R.anims.every(a => a.type === 'caught' ? a.t > 0.8 : a.type === 'flee' ? a.t > 1.3 : false)) {
+    R.quake = Math.max(0, R.quake - dt);
+    for (const b of R.bits) { b.l -= dt; b.vy += 600 * dt; b.x += b.vx * dt; b.y += b.vy * dt; } R.bits = R.bits.filter(b => b.l > 0);
+    if (R.final && R.anims.every(a => a.type === 'caught' ? a.t > 1.3 : a.type === 'flee' ? a.t > 1.3 : false)) {
       R.endWait += dt; if (R.endWait > 0.3) R.phase = 'done';
     }
   }
@@ -92,17 +108,21 @@
     for (const a of R.anims) {
       if (a.t < 0 && a.type !== 'shake') continue;
       if (a.type === 'shake') {
-        const t = Math.max(0, a.t), k = Math.floor(t / (CFG.shake / 3)), ph = (t % (CFG.shake / 3)) / (CFG.shake / 3);
-        const rot = ph < 0.4 ? Math.sin(ph / 0.4 * Math.PI * 2) * 0.35 : 0;
-        R.jar(a.x, a.y, 1.3, a.great, rot);
-        R.label(['…', '……', '………'][Math.min(2, k)], a.x, a.y - 40, 18, '#fff');
+        const t = Math.max(0, a.t), k = Math.min(CFG.shakeN - 1, Math.floor(t / CFG.shakeOne)), ph = (t % CFG.shakeOne) / CFG.shakeOne;
+        const rot = ph < 0.45 ? Math.sin(ph / 0.45 * Math.PI * 2) * (0.3 + 0.1 * k) : 0;      // 摇一下,停一下
+        R.jar(a.x, a.y + (ph < 0.45 ? -Math.sin(ph / 0.45 * Math.PI) * 6 : 0), 1.3, a.great, rot);
+        if (a.t >= 0) R.label('第 ' + (k + 1) + ' 下', a.x, a.y - 44, 18, k === CFG.shakeN - 1 ? '#ffb4a2' : '#fff');
+        if (a.t >= 0) R.label(Math.round(a.p * 100) + '%', a.x, a.y + 38, 14, '#ffe9a8');
       } else if (a.type === 'caught') {
-        R.jar(a.x, a.y, 1.3, a.great, 0);
+        const pop = 1.3 + Math.max(0, 0.3 - a.t) * 1.5;
+        g.fillStyle = 'rgba(255,230,100,' + Math.max(0, 0.5 - a.t * 0.4) + ')'; g.beginPath(); g.arc(a.x, a.y, 40 + a.t * 60, 0, 7); g.fill();
+        R.jar(a.x, a.y, pop, a.great, 0);
         for (let i = 0; i < 5; i++) { const an = i * 1.256 + a.t * 2, r = 30 + a.t * 30; g.fillStyle = '#ffe066'; g.beginPath(); g.arc(a.x + Math.cos(an) * r, a.y + Math.sin(an) * r, 4, 0, 7); g.fill(); }
         R.label('抓到了!', a.x, a.y - 46, 24, '#ffe066');
       } else if (a.type === 'flee') {      // 逃脱画面:有罐子的,罐子蹦开、帕萌跳出来;跑出画面
         const t = a.t, jump = Math.min(1, t / 0.35);
-        if (a.jar) { R.jar(a.x - 26 * jump, a.y + 10 * jump, 1.2, a.great, -1.2 * jump); }
+        if (a.jar && !a.boom) { R.jar(a.x - 26 * jump, a.y + 10 * jump, 1.2, a.great, -1.2 * jump); }
+        if (a.boom && t < 0.25) { g.fillStyle = 'rgba(255,255,255,' + (1 - t / 0.25) + ')'; g.beginPath(); g.arc(a.x, a.y, 30 + t * 200, 0, 7); g.fill(); }
         const ex = a.x + a.dir * Math.max(0, t - 0.3) * 420, ey = a.y - Math.sin(jump * Math.PI) * 40 + Math.sin(t * 30) * 2;
         R.blob(ex, ey, 22, a.color, true, Math.max(0, 1 - Math.max(0, t - 0.9) / 0.5));
         if (t < 0.9) R.label('!', a.x + 18, a.y - 44, 26, '#ff5252');
@@ -110,6 +130,7 @@
         if (!a.quiet) R.label(a.why + ' · 这只不能再抓', a.x < 130 ? 140 : a.x > 290 ? 280 : a.x, a.y - 40, 14, '#ffd0c8');
       }
     }
+    for (const b of R.bits) { g.fillStyle = b.c; g.globalAlpha = Math.min(1, b.l * 2); g.fillRect(b.x - b.s / 2, b.y - b.s / 2, b.s, b.s); g.globalAlpha = 1; }
     for (const f of R.fly) { const k = f.t / 0.25; R.jar(f.x0 + (f.x - f.x0) * k, f.y0 + (f.y - f.y0) * k - Math.sin(k * Math.PI) * 80, 0.9, f.great, k * 6); }
   }
 
@@ -118,14 +139,25 @@
   function btn(b, s, c) { g.fillStyle = c || '#ffb703'; g.beginPath(); g.roundRect(...b, 14); g.fill(); R.label(s, b[0] + b[2] / 2, b[1] + b[3] / 2, 20, '#222', false); }
   function draw() {
     g.fillStyle = G.bg || '#5f8f5a'; g.fillRect(0, 0, W, H);
+    g.save(); if (R.quake > 0) g.translate(R.rnd(-1, 1) * R.quake * 40, R.rnd(-1, 1) * R.quake * 40);
     G.draw(g, R);
     drawAnims();
+    g.restore();
     // 顶部:名字 + 心跳在哪
     g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(0, 0, W, 64);
     R.label(G.sys + ' · ' + G.name, W / 2, 20, 18, '#fff');
     R.label('心跳:' + G.beat, W / 2, 46, 13, '#ffe9a8');
     R.label('抓到 ' + R.got + '  逃走 ' + R.lost, W - 8, 84, 12, '#fff', true, 'right');
-    if (R.msg && R.phase === 'play') R.label(R.msg.s, W / 2, 120, 18, R.msg.color);
+    // 捕捉概率:一直显示;切高级罐当场跳成 ×1.5;罐子摇的时候闪
+    const judging = R.anims.some(a => a.type === 'shake' && a.t >= 0), pr = Math.min(1, CFG.p * (R.useGreat ? CFG.greatK : 1));
+    const shown = judging ? R.anims.find(a => a.type === 'shake' && a.t >= 0).p : pr;
+    R.pfl = R.useGreat !== R.pug ? 0.6 : Math.max(0, (R.pfl || 0) - 1 / 60); R.pug = R.useGreat;
+    const PB = [70, 96, 280, 34], fl = judging ? 0.5 + 0.5 * Math.sin(performance.now() / 70) : 1;
+    g.fillStyle = 'rgba(0,0,0,.55)'; g.beginPath(); g.roundRect(...PB, 10); g.fill();
+    g.globalAlpha = fl; g.fillStyle = R.useGreat || (judging && shown > CFG.p) ? '#f2c14e' : '#5fd38a'; g.beginPath(); g.roundRect(PB[0], PB[1], PB[2] * shown, PB[3], 10); g.fill(); g.globalAlpha = 1;
+    R.label((judging ? '判定中 · ' : '捕捉概率 ') + Math.round(shown * 100) + '%' + (R.useGreat && !judging ? '(高级罐 ×' + CFG.greatK + ')' : ''), W / 2, PB[1] + PB[3] / 2, 17 + (R.pfl > 0 ? 5 * R.pfl : 0), '#fff');
+    R.label('自拟', PB[0] + PB[2] + 6, PB[1] + PB[3] / 2, 11, '#ccc', true, 'left');
+    if (R.msg && R.phase === 'play') R.label(R.msg.s, W / 2, 150, 18, R.msg.color);
     if (R.phase === 'play' && G.tip) R.label(G.tip(R), W / 2, 648, 15, '#fff');
     // 底部:两种罐子(点一下选用哪种,不自动换)
     g.fillStyle = 'rgba(0,0,0,.45)'; g.fillRect(0, BAR - 8, W, H - BAR + 8);
@@ -142,6 +174,7 @@
       if (R.phase === 'ready') {
         (G.how || []).forEach((s, i) => R.label(s, W / 2, 300 + i * 28, 16, '#fff'));
         R.label('扔一次扣一个罐子,失败也扣;没抓住它就逃走,这只不能再抓', W / 2, 420, 13, '#ffd0c8');
+        R.label('罐子落到它身上后摇 3 下,按上面的捕捉概率揭晓', W / 2, 442, 13, '#ffe9a8');
       } else {
         const r = R.round;
         R.label(r.got && !r.lost ? '抓到了!' : r.got ? '抓到 ' + r.got + ' 只,逃走 ' + r.lost + ' 只' : '逃走了,这只不能再抓', W / 2, 330, 22, r.got ? '#ffe066' : '#ff8a80');
@@ -156,6 +189,7 @@
   const inb = (b, x, y) => x > b[0] && x < b[0] + b[2] && y > b[1] && y < b[1] + b[3];
   let down = false;
   cv.addEventListener('pointerdown', ev => {
+    if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} }
     const [x, y] = pos(ev);
     if (inb(KN, x, y)) { R.useGreat = false; return; }
     if (inb(KG, x, y)) { if (R.gr > 0) R.useGreat = !R.useGreat; else R.say('高级罐用完了', '#ff8a80'); return; }
