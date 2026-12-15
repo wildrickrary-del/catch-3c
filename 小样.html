@@ -1892,14 +1892,14 @@ CM.mutou = Object.assign({}, CM.combo, {
 });
 
 // layer 两层抓法。12-15 用户定:"按系定玩法、品质定要不要换"(上百只宠物,不能只只第一次都换玩法)。
-// 一轮 31 只:每 8 只换一种帕萌,四种各属一系(水火土电,用户 12-15 给)、各有品质(R / SR / SSR / UR / SP / 神将,用户 12-15 给)。
-//   R、SR:从头到尾扔球,第一次只给"登记进图鉴"的演出;SSR 及以上:第一次抓用它那一系的玩法,之后连抓扔球;冒出异色再换一次。从 SSR 起换是建议、待确认。
+// 一轮 31 只:连抓到第 11、21、31 只时换一种帕萌(用户 12-15 定档位换玩法;换帕萌是自拟,好让四系都出场),四种各属一系(水火土电,用户 12-15 给)、各有品质(R / SR / SSR / UR / SP / 神将,用户 12-15 给)。
+//   扔球:R、SR 每一次;SSR 及以上第一次抓之后的连抓。特殊抓法(按系):SSR 及以上第一次抓;冒出异色;连抓到第 11、21、31 只(用户 12-15 定)。
 //   水系钓、电系网罩(乱窜)、土系背后偷袭(钻土)、火系连续射击(还没做,先扔球)。系对玩法是建议、比例自拟。
 CATCH_KEYS.push('layer'); CATCH_MIX.unshift('layer');
 CATCH_NAMES.layer = '两层:平时扔球+特殊'; CATCH_SHORT.layer = '两层抓法'; CATCH_LABELS.layer = '主线';
-CATCH_TIPS.layer = ['系定玩法、品质定要不要换:R、SR 一直扔球;SSR 及以上第一次抓换它那一系的玩法,冒异色再换一次', '水系钓、电系网罩、土系背后偷袭、火系连续射击(还没做);每 8 只换一种'];
-CATCH_REF.layer = ['', '12-15 定:系定玩法、品质定要不要换(从 SSR 起换待确认)'];
-const LY = { per: 8, xi: { 水: 'fish', 电: 'net', 土: 'mutou', 火: 'shoot' }, play: { fish: '钓', net: '网罩', mutou: '背后偷袭', shoot: '连续射击', aimc: '扔球' } };
+CATCH_TIPS.layer = ['平时扔球;换成它那一系的特殊抓法:SSR 及以上第一次抓、冒出异色、连抓到第 11 / 21 / 31 只', '水系钓、电系网罩、土系背后偷袭、火系连续射击(还没做);每到一档换一次,下一只更容易出异色'];
+CATCH_REF.layer = ['', '12-15 定:系定玩法;连抓档 11 / 21 / 31 换特殊抓法(新鲜感交给特殊抓法)'];
+const LY = { xi: { 水: 'fish', 电: 'net', 土: 'mutou', 火: 'shoot' }, play: { fish: '钓', net: '网罩', mutou: '背后偷袭', shoot: '连续射击', aimc: '扔球' } };
 const LYPX = {};      // 每种抓法一个"替身":方法照它的,只把"冒下一只"换成两层的
 function lyPx(k) { if (!LYPX[k]) { LYPX[k] = Object.create(CM[k]); LYPX[k].spawn = (c, f) => CM.layer.spawn(c, f); } return LYPX[k]; }
 function lyCall(c, fn, ...a) { const m = CM[c.sub || 'aimc']; return m[fn] ? m[fn].call(lyPx(c.sub || 'aimc'), c, ...a) : undefined; }
@@ -1909,11 +1909,11 @@ CM.layer = {
     c.lyKinds = xs.map((x, i) => ({ xi: x, q: qs[i] })); c.lyBase = c.name; c.byType = {}; c.special = 0; c.sub = 'aimc';
     CM.aimc.init.call(lyPx('aimc'), c); },
   spawn(c, first) {
-    const n = c.combo || 0, K = c.lyKinds[Math.min(c.lyKinds.length - 1, Math.floor(n / LY.per))], newKind = n % LY.per === 0;
+    const n = c.combo || 0, at = CC.comboTiers.filter(t => n + 1 >= t).length, K = c.lyKinds[Math.min(c.lyKinds.length - 1, at)], mile = CC.comboTiers.includes(n + 1), newKind = n === 0 || mile;      // 这一只是第 n+1 只
     const tier = CC.comboTiers.filter(t => n >= t).length, shiny = Math.random() < CC.shinyP[tier];
-    const want = LY.xi[K.xi], high = !['R', 'SR'].includes(K.q), go = high && newKind || shiny;
+    const want = LY.xi[K.xi], high = !['R', 'SR'].includes(K.q), go = high && n === 0 || mile || shiny;
     const sub = go && CM[want] ? want : 'aimc';
-    c.lyK = K; c.sub = sub; c.lyWhy = !go ? '' : shiny ? '异色' : K.q + ' 第一次';
+    c.lyK = K; c.sub = sub; c.lyWhy = !go ? '' : shiny ? '异色' : mile ? '连抓第 ' + (n + 1) + ' 只' : K.q + ' 第一次';
     c.baseName = c.lyBase + '·' + K.xi + '系';
     const keep = CC.shinyP; CC.shinyP = keep.map(() => shiny ? 1 : 0);      // 异色先抽好,交给那种抓法时照用
     try { CM[sub].spawn.call(lyPx(sub), c, first); } finally { CC.shinyP = keep; }
