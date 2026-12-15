@@ -1284,7 +1284,10 @@ function modesDraw() { modesEl.textContent = '';      // 三排:给 PT 的连抓
       b.onclick = () => pickMode(k); r.appendChild(b); }
     modesEl.appendChild(r); };
   const has = ks => ks.filter(k => CM[k]);      // 片段没合进来的不出按钮
-  row('给 PT', has(CATCH_PT), false); if (has(CATCH_MIX).length) row('二游原型 × 捉宠', has(CATCH_MIX), false); row('竞品:可参考(黄字是可参考的那一点)', has(CATCH_GOOD), true); row('竞品:不建议参考', has(CATCH_NO), true);
+  const SPX = ['fish', 'net', 'mutou'], RBX = ['lasso', 'koexp', 'egg'];      // 12-15 用户"命名跟随上面的逻辑":分组照首页
+  if (has(['layer']).length) row('两层', has(['layer']), false); row('扔罐子 · 轻松', has(CATCH_PT), false);
+  if (has(SPX).length) row('特殊抓法 · 新鲜 / 心跳', has(SPX), false); if (has(RBX).length) row('备选 · Roblox 原型', has(RBX), false);
+  const rest = has(CATCH_MIX).filter(k => k !== 'layer' && !SPX.includes(k) && !RBX.includes(k)); if (rest.length) row('二游原型 × 捉宠', rest, false); row('竞品:可参考(黄字是可参考的那一点)', has(CATCH_GOOD), true); row('竞品:不建议参考', has(CATCH_NO), true);
   tipEl.textContent = CATCH_MIX.includes(CMODE) ? CATCH_REF[CMODE][1] + ';同一只抓满 31 次,数都是自拟的,只为试手感' : CATCH_PT.includes(CMODE) ? '同一只抓满 31 次,11 / 21 / 31 是图鉴节点;数都是自拟的,只为试手感'
     : (CATCH_REF[CMODE] ? CATCH_REF[CMODE][1] + '。' : '') + '按 12-10 会上六条初判;照原作那一下做,被抓的统一画成帕萌';
   try { if (window.parent && window.parent !== window) window.parent.postMessage({ catch3c: CMODE }, '*'); } catch (e) {} }      // 嵌在网页里:告诉外面换了哪种抓法,外面放那款游戏的实录对比
@@ -1671,7 +1674,7 @@ CM.menu = {
 //   12-15 用户"希望不是帕萌在水里,而是在各种地形里":帕萌站在草地、树林、沙滩、岩地、雪地、花田上,每冒一只换一种地形,饵抛在地上。
 //   为了连抓 31 次够快,拉满压到约 1.5 秒;拉脱了扣 1 个罐子、它逃走换下一只(12-15 用户定);收进来沿用连抓的罐子(PT 用罐子);全程没出框算"完美"。数都是自拟。
 CATCH_KEYS.push('fish'); CATCH_MIX.push('fish');
-CATCH_NAMES.fish = '连抓·钓帕萌'; CATCH_SHORT.fish = '连抓·钓帕萌'; CATCH_LABELS.fish = '原神钓鱼';
+CATCH_NAMES.fish = '钓'; CATCH_SHORT.fish = '钓'; CATCH_LABELS.fish = '水系 · 特殊抓法';      // 12-15 用户:命名跟首页
 CATCH_TIPS.fish = ['同一种连抓 31 次:点它附近的地面抛饵,咬钩后点一下提竿', '按住光标往右、松手往左,留在绿框里拉满就收'];
 CATCH_REF.fish = ['', '二游原型 × 捉宠:照原神钓鱼的抛竿、咬钩、拉扯三步,换成连抓帕萌'];
 const FISH = { water: [236, 590], castR: 140, flyT: .35, biteWin: 1.2, missT: 1.1,
@@ -1782,7 +1785,7 @@ CM.fish = Object.assign({}, CM.combo, {
 // 推断 / 自拟:省掉追的那段,它在面前飞来飞去;手机上"手指划过它 = 挥网",划线离它越近越好,正中算"完美"直接收;
 //   没罩住不扣东西、它不跑(已定"失败不扣不跑");果子 = 这一只飞得慢,高级罐 = 网更大。数都是自拟。
 CATCH_KEYS.push('net'); CATCH_MIX.push('net');
-CATCH_NAMES.net = '连抓·一划罩网'; CATCH_SHORT.net = '连抓·一划罩网'; CATCH_LABELS.net = '原神四方之网';
+CATCH_NAMES.net = '一划罩网'; CATCH_SHORT.net = '一划罩网'; CATCH_LABELS.net = '电系 · 特殊抓法';      // 12-15 用户:命名跟首页
 CATCH_TIPS.net = ['同一种连抓 31 次:它在面前飞,手指从它身上划过去就挥网', '划线越贴近它的正中越好,正中算"完美";没罩住不扣东西,再划'];
 CATCH_REF.net = ['', '二游原型 × 捉宠:照原神四方之网的抛网、猿人捕物的一划挥网,省掉追,换成连抓帕萌'];
 const NT = { hz: 236, box: [70, 350, 320, 520], spd: 170, spdBait: 80, r: 40, hitK: 1.15, bigK: 1.45, minLen: 50, p: .82, me: [NX, 650, 44] };
@@ -1845,7 +1848,7 @@ CM.net = Object.assign({}, CM.combo, {
 //   被看到不扣东西、它不跑,只把你退回一段(按已定的"失败不扣不跑");走到它跟前自动摸到、收进罐子;一次没被看到算"完美"。
 //   为了连抓 31 次够快,一只从起点走到跟前约 1.6 秒(不停的话);果子 = 下一只回头前预警更长,高级罐 = 走得快。数都是自拟。
 CATCH_KEYS.push('mutou'); CATCH_MIX.push('mutou');
-CATCH_NAMES.mutou = '连抓·木头人'; CATCH_SHORT.mutou = '连抓·木头人'; CATCH_LABELS.mutou = '原神木头人';
+CATCH_NAMES.mutou = '潜近再出手'; CATCH_SHORT.mutou = '潜近再出手'; CATCH_LABELS.mutou = '土系 · 特殊抓法';      // 12-15 用户:命名跟首页(对上首页第 7 步土系"潜近再出手":它一回头就暴露)
 CATCH_TIPS.mutou = ['同一种连抓 31 次:它背对你时按住往前走,它要回头(抖一下、冒"?")就松手停住', '被它看到会退回一段,不扣东西;一次没被看到算"完美"'];
 CATCH_REF.mutou = ['', '二游原型 × 捉宠:照原神积木小人"一二三木头人",趁它背身靠近、回头就停,换成连抓帕萌'];
 const MT = { hz: 236, far: [NX, 330, 24], near: [NX, 540, 58], walk: 1.6, walkGreat: 1.15,
@@ -1907,7 +1910,7 @@ CM.mutou = Object.assign({}, CM.combo, {
 //   扔罐子:R、SR 每一次;SSR 及以上第一次抓之后的连抓。特殊抓法(按系):SSR 及以上第一次抓;冒出异色;连抓到第 11、21、31 只(用户 12-15 定)。
 //   水系钓、电系网罩(乱窜)、土系背后偷袭(钻土)、火系连续射击(还没做,先扔罐子)。系对玩法是建议、比例自拟。
 CATCH_KEYS.push('layer'); CATCH_MIX.unshift('layer');
-CATCH_NAMES.layer = '两层:平时扔罐子+特殊'; CATCH_SHORT.layer = '两层抓法'; CATCH_LABELS.layer = '主线';
+CATCH_NAMES.layer = '两层:扔罐子+特殊抓法'; CATCH_SHORT.layer = '两层抓法'; CATCH_LABELS.layer = '主线';
 CATCH_TIPS.layer = ['平时扔罐子;换成它那一系的特殊抓法:SSR 及以上第一次抓、冒出异色、连抓到第 11 / 21 / 31 只', '水系钓、电系网罩、土系背后偷袭、火系连续射击(还没做);每到一档换一次,下一只更容易出异色'];
 CATCH_REF.layer = ['', '12-15 定:系定玩法;连抓档 11 / 21 / 31 换特殊抓法(新鲜感交给特殊抓法)'];
 const LY = { xi: { 水: 'fish', 电: 'net', 土: 'mutou', 火: 'shoot' }, play: { fish: '钓', net: '网罩', mutou: '背后偷袭', shoot: '连续射击', aimc: '扔罐子' } };
