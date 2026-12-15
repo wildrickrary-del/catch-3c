@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="zh"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>招募手势</title>
+<style>
+html,body{margin:0;height:100%;background:#1d2a24;font-family:"Microsoft YaHei","PingFang SC",sans-serif}
+body{display:flex;align-items:center;justify-content:center}
+canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*740/420));aspect-ratio:420/740}
+</style></head><body>
+<canvas id="c" width="420" height="740"></canvas>
+<script>
+// 基础 · 勇者斗恶龙怪物仙境3式·招募手势。12-15 用户逐项看实录后选定,照 clips/勇者斗恶龙怪物仙境3.mp4 做(竞品,无补片 json)。
+// 实录(抽 8 帧看):野外跑向怪物 → 碰上弹"!!"、画面冲刺模糊进战斗 → 主角特写做招募手势 → 右侧圆环显示成功率百分比,
+//   队友头上各跳"+x%" → 光球裹住怪物 → 弹"招募成功" → 问"要收为伙伴吗"。
+// 手机上:按住拖着跑去碰它(遇敌)→ 在它身上按住左右挥 3 下 = 招募手势(扣一个罐子)→ 右侧圆环按"底数 + 三个队友各加一点"涨到
+//   当前罐子的真实收住概率(60%,高级罐 ×1.5),再进摇罐揭晓。不限时(limit: 0,用户给的)。
+//   挥几下、跑速、底数和三个队友的分法都是自拟;圆环最后的数 = jar.js 的概率,抓法做得好坏不改概率。
+window.GAME = {
+  sys: '基础', name: '勇者斗恶龙怪物仙境3式·招募手势', beat: '碰上它进战斗,在它身上挥手招募,看右边成功率涨', color: '#7ec8e3', bg: '#e9b7d2',
+  limit: 0,      // 不限时(用户 12-15 给的)
+  flashColor: '#ffffff', flashBig: true,
+  how: ['按住往哪拖,你就往哪跑,碰上它就进战斗', '在它身上按住左右来回挥 3 下 = 招募手势', '右边圆环显示成功率,队友会帮着加,涨满就揭晓'],
+  C: { run: 220, wander: 45, touch: 44, enc: 0.7, swings: 3, amp: 34, base: 0.4, adds: [0.25, 0.2, 0.15], fillOne: 0.45 },
+  RING: [350, 250, 44],
+  PARTY: [[110, 580], [190, 595], [270, 580]],
+  init(R) { this.S = { ph: 'play', t: 0, mode: 'roam', x: 210, y: 260, vx: 0, vy: 0, wt: 0, px: 210, py: 600, fx: null, mov: 0,
+    et: 0, sw: 0, dir: 0, lx: null, ext: 0, trail: [], rt: 0, pr: 0, shown: 0, pops: [], thrown: false }; },
+  down(x, y, R) { const S = this.S; if (S.ph !== 'play') return;
+    if (S.mode === 'roam') { S.fx = [x, y]; return; }
+    if (S.mode === 'battle') { if (R.dist(x, y, S.x, S.y) > 110) { R.say('在它身上挥', '#ffd0c8'); return; } S.lx = x; S.ext = 0; S.dir = 0; S.trail = [[x, y, 0.4]]; } },
+  move(x, y, R, d) { const S = this.S; if (S.ph !== 'play' || !d) return;
+    if (S.mode === 'roam') { if (S.fx) S.fx = [x, y]; return; }
+    if (S.mode === 'battle' && S.lx != null) { S.trail.push([x, y, 0.4]);
+      const dx = x - S.lx, nd = Math.sign(dx);
+      if (nd && nd === S.dir) { S.ext += Math.abs(dx); }
+      else if (nd) { if (S.dir && S.ext >= this.C.amp) { S.sw++; R.sfx.whoosh(); S.wave = 0.3; if (S.sw >= this.C.swings) this.recruit(R); } S.dir = nd; S.ext = Math.abs(dx); }
+      S.lx = x; } },
+  up(x, y, R) { const S = this.S; if (S.mode === 'roam') S.fx = null;
+    if (S.mode === 'battle' && S.lx != null) { if (S.dir && S.ext >= this.C.amp && S.sw === this.C.swings - 1) { S.sw++; this.recruit(R); } S.lx = null; } },
+  recruit(R) { const S = this.S, C = this.C; if (S.mode !== 'battle') return;
+    if (!R.throwJar(S.x, S.y)) { S.sw = 0; return; }      // 招募手势 = 扔一个罐子
+    S.mode = 'rate'; S.rt = 0; S.pr = Math.min(1, R.CFG.p * (R.lastGreat ? R.CFG.greatK : 1)); S.lx = null;
+    const parts = [C.base, ...C.adds], sum = parts.reduce((a, b) => a + b, 0); S.steps = parts.map(v => v / sum * S.pr); S.si = -1; S.shown = 0;
+    R.sfx.charge(0); },
+  update(dt, R) { const S = this.S, C = this.C; S.t += dt;
+    for (const p of S.trail) p[2] -= dt; S.trail = S.trail.filter(p => p[2] > 0);
+    for (const p of S.pops) p.l -= dt; S.pops = S.pops.filter(p => p.l > 0);
+    S.wave = Math.max(0, (S.wave || 0) - dt);
+    if (S.ph !== 'play') return;
+    if (S.mode === 'roam') {
+      S.wt -= dt; if (S.wt <= 0) { const a = Math.random() * 6.28; S.vx = Math.cos(a) * C.wander; S.vy = Math.sin(a) * C.wander; S.wt = R.rnd(0.8, 1.6); }
+      S.x = R.clamp(S.x + S.vx * dt, 60, 360); S.y = R.clamp(S.y + S.vy * dt, 190, 420);
+      S.mov = Math.max(0, S.mov - dt);
+      if (S.fx) { const d = R.dist(S.px, S.py, S.fx[0], S.fx[1]); if (d > 3) { const st = Math.min(d, C.run * dt); S.px += (S.fx[0] - S.px) / d * st; S.py += (S.fx[1] - S.py) / d * st; S.mov = 0.1;
+        S.py = R.clamp(S.py, 180, 640); S.stp = (S.stp || 0) - dt; if (S.stp <= 0) { S.stp = 0.22; R.sfx.step(); } } }
+      if (R.dist(S.px, S.py - 20, S.x, S.y) <= C.touch) { S.mode = 'enc'; S.et = C.enc; S.fx = null; R.quake = 0.2; R.sfx.hit(); R.camTo = { x: S.x, y: S.y, z: 1.25 }; } }
+    else if (S.mode === 'enc') { S.et -= dt; if (S.et <= 0) { S.mode = 'battle'; R.camReset(); S.x = 210; S.y = 330; S.px = 80; S.py = 470; S.sw = 0; R.sfx.di(); } }
+    else if (S.mode === 'rate') { S.rt += dt; const k = Math.floor(S.rt / C.fillOne);
+      if (k !== S.si && k < S.steps.length) { S.si = k; if (k > 0) { const [qx, qy] = this.PARTY[k - 1]; S.pops.push({ x: qx, y: qy - 40, s: '+' + (S.steps[k] * 100).toFixed(1) + '%', l: 1.2 }); } R.sfx.charge(k / S.steps.length); }
+      const done = S.steps.slice(0, Math.max(0, Math.min(S.si, S.steps.length))).reduce((a, b) => a + b, 0), cur = S.steps[Math.min(S.si, S.steps.length - 1)] || 0;
+      S.shown = S.si >= S.steps.length ? S.pr : done + cur * Math.min(1, (S.rt - S.si * C.fillOne) / C.fillOne);
+      if (S.rt >= C.fillOne * S.steps.length + 0.3) { S.shown = S.pr; S.ph = 'gone'; R.bump(S.x, S.y, 1.12); R.result([{ x: S.x, y: S.y, ok: true }]); } } },
+  drawMon(g, R, x, y, r) { const S = this.S; const b = Math.sin(S.t * 6) * 2;
+    R.blob(x, y + b, r, this.color);
+    g.fillStyle = '#fff'; g.beginPath(); g.ellipse(x, y + b + r * 0.45, r * 0.35, r * 0.18, 0, 0, 7); g.fill(); },
+  draw(g, R) { const S = this.S; if (!S) return;
+    if (S.mode === 'roam' || S.mode === 'enc') {
+      g.fillStyle = '#d9c39a'; g.beginPath(); g.ellipse(210, 520, 70, 260, 0, 0, 7); g.fill();      // 小路
+      if (S.ph === 'play') this.drawMon(g, R, S.x, S.y, 22);
+      R.person(S.px, S.py, { walk: S.mov > 0 });
+      if (S.mode === 'enc') { const k = 1 - S.et / this.C.enc;
+        g.strokeStyle = 'rgba(255,255,255,' + (0.6 * k) + ')'; g.lineWidth = 3; for (let i = 0; i < 28; i++) { const a = i / 28 * 6.28, r0 = 60 + 200 * (1 - k); g.beginPath(); g.moveTo(S.x + Math.cos(a) * r0, S.y + Math.sin(a) * r0); g.lineTo(S.x + Math.cos(a) * (r0 + 300), S.y + Math.sin(a) * (r0 + 300)); g.stroke(); }
+        g.fillStyle = '#e63946'; g.beginPath(); for (let i = 0; i < 16; i++) { const a = i / 16 * 6.28, r = i % 2 ? 18 : 34; g.lineTo(S.x + Math.cos(a) * r, S.y - 50 + Math.sin(a) * r); } g.fill();
+        R.label('!!', S.x, S.y - 50, 26, '#fff'); }
+      return; }
+    // 战斗画面
+    g.fillStyle = '#9fd38a'; g.fillRect(0, 380, R.W, 260);
+    if (S.ph === 'play') this.drawMon(g, R, S.x, S.y, 40);
+    R.person(S.px, S.py, { aim: S.wave > 0 || S.lx != null ? [S.x, S.y] : null });
+    this.PARTY.forEach(([x, y], i) => { const lit = S.mode === 'rate' && S.si > i; R.blob(x, y, 16, ['#f4a261', '#90be6d', '#b392f0'][i], true, lit ? 1 : 0.75);
+      if (lit) { g.strokeStyle = '#ffe066'; g.lineWidth = 3; g.beginPath(); g.arc(x, y, 26, 0, 7); g.stroke(); } R.label('队友', x, y + 26, 11, '#fff'); });
+    if (S.trail.length > 1) { g.strokeStyle = '#fff'; g.lineCap = 'round'; for (let i = 1; i < S.trail.length; i++) { const p = S.trail[i], q = S.trail[i - 1]; g.globalAlpha = p[2] / 0.4; g.lineWidth = 10 * p[2] / 0.4; g.beginPath(); g.moveTo(q[0], q[1]); g.lineTo(p[0], p[1]); g.stroke(); } g.globalAlpha = 1; }
+    if (S.mode === 'battle') { for (let i = 0; i < this.C.swings; i++) { g.fillStyle = i < S.sw ? '#ffe066' : 'rgba(255,255,255,.35)'; g.beginPath(); g.arc(180 + i * 30, 410, 9, 0, 7); g.fill(); } R.label('招募手势', 210, 436, 13, '#fff'); }
+    if (S.mode === 'rate' || S.ph === 'gone') { const [cx, cy, r] = this.RING, v = S.ph === 'gone' ? S.pr : S.shown;
+      g.lineWidth = 12; g.strokeStyle = 'rgba(0,0,0,.35)'; g.beginPath(); g.arc(cx, cy, r, 0, 7); g.stroke();
+      g.strokeStyle = '#4cc9f0'; g.beginPath(); g.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + 6.283 * v); g.stroke();
+      R.label((v * 100).toFixed(1) + '%', cx, cy, 20, '#fff'); R.label('成功率', cx, cy + r + 18, 12, '#fff');
+      if (S.mode === 'rate') { const k = Math.min(1, S.rt / 0.4); g.strokeStyle = 'rgba(255,255,255,' + 0.6 * k + ')'; g.lineWidth = 4; g.beginPath(); g.arc(S.x, S.y, 50 + 6 * Math.sin(S.t * 12), 0, 7); g.stroke(); } }
+    for (const p of S.pops) R.label(p.s, p.x, p.y - (1.2 - p.l) * 30, 16, '#ffe066'); },
+  tip(R) { const S = this.S; if (S.ph !== 'play') return '';
+    if (S.mode === 'roam') return '按住拖着跑,去碰它'; if (S.mode === 'enc') return '遇敌!';
+    if (S.mode === 'battle') return '在它身上按住左右挥 ' + this.C.swings + ' 下(' + S.sw + '/' + this.C.swings + ')'; return '队友在帮你加成功率…'; },
+};
+</script>
+<script src="jar.js"></script>
+</body></html>

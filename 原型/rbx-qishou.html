@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="zh"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>骑追跳背驯服</title>
+<style>
+html,body{margin:0;height:100%;background:#1d2a24;font-family:"Microsoft YaHei","PingFang SC",sans-serif}
+body{display:flex;align-items:center;justify-content:center}
+canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*740/420));aspect-ratio:420/740}
+</style></head><body>
+<canvas id="c" width="420" height="740"></canvas>
+<script>
+// 电系 · Ride To Tame Dinos式 · 骑追跳背。12-15 用户逐项看实录后选定,照 clips/rb_RB_RideToTameDinos.mp4 做。
+// 实录:背后视角,玩家骑着坐骑在草地上追,追近后按右下"跳"跳到目标背上;骑在它背上时它头上的驯服圈涨满,冒爱心 = 驯服成功。
+// 这里:拖动左右带坐骑对准它,追近到它脚下的黄圈里按"跳";落到背上后按住屏幕抓紧,驯服圈涨满就扔罐。数都是自拟。
+window.GAME = {
+  sys: '电系', name: 'Ride To Tame Dinos式·骑追跳背', beat: '骑着追近,进黄圈按跳,骑在背上按住等驯服圈涨满', color: '#ffd23f', bg: '#7fbf5a',
+  limit: 14,      // 时限(秒,自拟)= 正常一局(约 8~9 秒:追 4 秒 + 驯服 3 秒)+ 约 5 秒
+  flashColor: '#fff27a',
+  how: ['你骑着坐骑在追它,在画面上半拖动左右对准它', '追近到它脚下的黄圈里,按右下"跳"跳上它的背', '在背上按住屏幕抓紧,驯服圈涨满就成了'],
+  me: { x: 210, y: 600 },
+  C: { closeV: 70, sprintV: -60, jumpGap: 120, alignX: 48, jumpT: 0.45, tame: 2.6, drain: 0.5, fleeGap: 430, btn: [352, 590, 40] },
+  init(R) { this.S = { ph: 'play', mode: 'chase', t: 0, px: 210, steer: 210, tx: 210, ty: 300, gap: 300, sprint: 0, scroll: 0,
+    jt: 0, jx0: 0, jy0: 0, tame: 0, hold: false, buck: 0, hearts: [], miss: [] }; },
+  inBtn(x, y) { const b = this.C.btn; return Math.hypot(x - b[0], y - b[1]) <= b[2] + 8; },
+  down(x, y, R) { const S = this.S, C = this.C; if (S.ph !== 'play') return;
+    if (S.mode === 'chase' && this.inBtn(x, y)) { this.jump(R); return; }
+    if (S.mode === 'chase' && y > 540) { S.hold = true; return; }      // 下半是坐骑和跳键,只在上半拖动转向,免得误按跳
+    S.hold = true; if (S.mode === 'chase') S.steer = x; },
+  move(x, y, R) { const S = this.S; if (S.mode === 'chase' && y <= 540) S.steer = x; },
+  up(x, y, R) { this.S.hold = false; },
+  jump(R) { const S = this.S, C = this.C; R.sfx.flap();
+    S.mode = 'jump'; S.jt = 0; S.jx0 = S.px; S.jy0 = 600;
+    S.hit = S.gap <= C.jumpGap && Math.abs(S.px - S.tx) <= C.alignX; },
+  update(dt, R) { const S = this.S, C = this.C; S.t += dt;
+    for (const m of S.miss) m.l -= dt; S.miss = S.miss.filter(m => m.l > 0);
+    for (const h of S.hearts) { h.y -= 60 * dt; h.l -= dt; } S.hearts = S.hearts.filter(h => h.l > 0);
+    if (S.ph !== 'play') return;
+    // 目标左右蛇行,偶尔冲刺拉开距离
+    S.tx = 210 + Math.sin(S.t * 1.3) * 110 + Math.sin(S.t * 3.1) * 25;
+    if (S.mode === 'chase' || S.mode === 'jump') { S.scroll += 260 * dt;
+      if (S.sprint > 0) S.sprint -= dt; else if (Math.random() < dt * 0.25) { S.sprint = 0.8; R.say('它加速了', '#fff3b0'); }
+      S.gap = R.clamp(S.gap + (S.sprint > 0 ? -C.sprintV : -C.closeV) * dt, 60, 999);      // 平时追近 70/秒,它冲刺时拉开 60/秒
+      S.ty = 600 - S.gap; }
+    if (S.mode === 'chase') { S.px += R.clamp(S.steer - S.px, -260 * dt, 260 * dt);
+      if (S.gap > C.fleeGap) { S.ph = 'gone'; R.flee(S.tx, S.ty, '被它甩开了'); } }
+    else if (S.mode === 'jump') { S.jt += dt;
+      if (S.jt >= C.jumpT) {
+        if (S.hit) { S.mode = 'ride'; R.sfx.thump(); R.quake = 0.12; R.bump(S.tx, S.ty, 1.15); R.say('跳上去了!按住抓紧', '#fff27a'); }
+        else { S.mode = 'chase'; S.gap += 140; R.sfx.step(); R.say(S.gap - 140 > C.jumpGap ? '还太远,跳空了' : '没对准,跳空了', '#ffd0c8'); S.px = S.jx0; } } }
+    else if (S.mode === 'ride') { S.scroll += 300 * dt;
+      S.buck = Math.sin(S.t * 9) * (S.hold ? 3 : 8);
+      if (S.hold) S.tame = Math.min(1, S.tame + dt / C.tame); else S.tame = Math.max(0, S.tame - C.drain * dt);
+      if (Math.random() < dt * 4) S.hearts.push({ x: S.tx + R.rnd(-20, 20), y: S.ty - 50, l: 0.8 });
+      if (S.tame >= 1) { const x = S.tx, y = S.ty - 10;
+        for (let i = 0; i < 6; i++) S.hearts.push({ x: x + R.rnd(-40, 40), y: y - R.rnd(30, 70), l: 1.2 });
+        if (!R.throwJar(x, y)) { S.tame = 0.9; return; }
+        S.ph = 'gone'; R.sfx.win(); R.result([{ x, y, ok: true }]); } } },
+  drawDino(g, x, y, s, color, rider) {
+    g.fillStyle = 'rgba(0,0,0,.22)'; g.beginPath(); g.ellipse(x, y + 26 * s, 34 * s, 10 * s, 0, 0, 7); g.fill();
+    g.fillStyle = color; g.beginPath(); g.ellipse(x, y, 30 * s, 22 * s, 0, 0, 7); g.fill();
+    g.beginPath(); g.ellipse(x, y - 34 * s, 12 * s, 22 * s, 0, 0, 7); g.fill();
+    g.beginPath(); g.arc(x, y - 56 * s, 13 * s, 0, 7); g.fill();
+    const k = Math.sin(this.S.t * 14) * 5 * s; g.fillRect(x - 20 * s, y + 12 * s + k, 9 * s, 16 * s); g.fillRect(x + 11 * s, y + 12 * s - k, 9 * s, 16 * s);
+    g.fillStyle = '#222'; g.beginPath(); g.arc(x - 5 * s, y - 58 * s, 2.2 * s, 0, 7); g.arc(x + 5 * s, y - 58 * s, 2.2 * s, 0, 7); g.fill(); },
+  draw(g, R) { const S = this.S, C = this.C; if (!S) return;
+    // 草地往下滚 = 在往前跑
+    g.fillStyle = 'rgba(255,255,255,.08)'; for (let i = 0; i < 12; i++) { const y = ((i * 80 + S.scroll) % 960) - 120; g.fillRect(0, y, 420, 30); }
+    for (let i = 0; i < 6; i++) { const y = ((i * 170 + S.scroll * 1.1) % 1020) - 120, x = i % 2 ? 30 : 390;
+      g.fillStyle = '#5b3b1c'; g.fillRect(x - 4, y, 8, 26); g.fillStyle = '#3f8f3a'; g.beginPath(); g.arc(x, y - 6, 24, 0, 7); g.fill(); }
+    const riding = S.mode === 'ride' || (S.ph === 'gone' && S.tame >= 1);
+    // 目标脚下的黄圈 = 能跳的地方
+    if (S.ph === 'play' && (S.mode === 'chase' || S.mode === 'jump')) { const ok = S.gap <= C.jumpGap && Math.abs(S.px - S.tx) <= C.alignX;
+      g.strokeStyle = ok ? '#fff27a' : 'rgba(255,230,90,.55)'; g.lineWidth = ok ? 6 : 3; g.beginPath(); g.ellipse(S.tx, S.ty + 30, 52, 16, 0, 0, 7); g.stroke(); }
+    const ts = 0.75 + 0.35 * (1 - S.gap / 430);
+    if (S.ph === 'play' || riding) this.drawDino(g, S.tx + (S.mode === 'ride' ? S.buck : 0), S.ty, riding ? 1.1 : ts, this.color);
+    // 驯服圈(它头上)
+    if (riding || S.mode === 'ride') { const x = S.tx + S.buck, y = S.ty - 100;
+      g.lineWidth = 8; g.strokeStyle = 'rgba(0,0,0,.35)'; g.beginPath(); g.arc(x, y, 22, 0, 7); g.stroke();
+      g.strokeStyle = '#7ee081'; g.beginPath(); g.arc(x, y, 22, -Math.PI / 2, -Math.PI / 2 + S.tame * Math.PI * 2); g.stroke();
+      R.label(Math.round(S.tame * 100) + '%', x, y, 12, '#fff'); }
+    // 坐骑 + 你
+    if (S.mode === 'chase' || (S.mode === 'jump')) { const mx = S.mode === 'jump' ? S.jx0 : S.px; this.drawDino(g, mx, 600, 1.0, '#c98a4b'); }
+    if (S.mode === 'chase') R.person(S.px, 560, { walk: false });
+    else if (S.mode === 'jump') { const p = S.jt / C.jumpT, tx = S.hit ? S.tx : S.jx0 + (S.tx - S.jx0) * 0.5, ty = S.hit ? S.ty - 40 : 600 - S.gap * 0.5;
+      R.person(S.jx0 + (tx - S.jx0) * p, 560 + (ty - 560) * p - Math.sin(p * Math.PI) * 90, { tag: false }); }
+    else if (riding) R.person(S.tx + S.buck, S.ty - 40, { tag: false });
+    for (const h of S.hearts) { g.globalAlpha = Math.min(1, h.l * 2); R.label('♥', h.x, h.y, 22, '#ff5c8a', false); g.globalAlpha = 1; }
+    // 跳 键
+    if (S.ph === 'play' && S.mode === 'chase') { const [bx, by, br] = C.btn; const ok = S.gap <= C.jumpGap && Math.abs(S.px - S.tx) <= C.alignX;
+      g.fillStyle = ok ? 'rgba(255,230,80,.9)' : 'rgba(255,255,255,.35)'; g.beginPath(); g.arc(bx, by, br, 0, 7); g.fill();
+      R.label('跳', bx, by, 22, ok ? '#3a2a00' : '#fff', false); }
+    // 距离条
+    if (S.ph === 'play' && S.mode !== 'ride') { const k = R.clamp(1 - (S.gap - 60) / (C.fleeGap - 60), 0, 1);
+      g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(40, 96, 340, 10); g.fillStyle = k > 0.8 ? '#fff27a' : '#9fd3ff'; g.fillRect(40, 96, 340 * k, 10);
+      R.label(S.gap > C.fleeGap - 80 ? '快甩开了' : '追近', 40, 86, 11, '#fff', true, 'left'); } },
+  tip(R) { const S = this.S, C = this.C; if (S.ph !== 'play') return '';
+    if (S.mode === 'ride') return S.hold ? '抓紧了,驯服圈在涨' : '按住屏幕抓紧!';
+    if (S.mode === 'jump') return '跳!';
+    if (S.gap > C.jumpGap) return '拖左右对准它,继续追近';
+    return Math.abs(S.px - S.tx) <= C.alignX ? '进黄圈了,按"跳"!' : '对准它脚下的黄圈'; },
+};
+</script>
+<script src="jar.js"></script>
+</body></html>

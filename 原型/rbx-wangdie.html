@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="zh"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>冲进蝶群连挥网</title>
+<style>
+html,body{margin:0;height:100%;background:#1d2a24;font-family:"Microsoft YaHei","PingFang SC",sans-serif}
+body{display:flex;align-items:center;justify-content:center}
+canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*740/420));aspect-ratio:420/740}
+</style></head><body>
+<canvas id="c" width="420" height="740"></canvas>
+<script>
+// 电系 · Steal An Egg式 · 冲群连挥网。12-15 用户逐项看实录后选定,照 clips/rb_RB_StealAnEggButterfly.mp4 做。
+// 实录:玩家拿捕虫网冲进蝴蝶群,一路连续挥网,左下一条条刷"抓到 XX"计数。
+// 这里:按住拖动 = 跑过去;点一下 = 朝那边挥一网,扫到的蝴蝶都进网、左下刷"抓到 N 只";
+//   蝶群里混着一只发光的帕萌蝶,网扫到它就扔罐。数都是自拟。
+window.GAME = {
+  sys: '电系', name: 'Steal An Egg式·冲群连挥网', beat: '冲进蝶群连着挥网,扫到发光那只就扔罐', color: '#b18cff', bg: '#6aae5a',
+  limit: 13,      // 时限(秒,自拟)= 正常一局(约 6~8 秒)+ 约 5 秒
+  flashColor: '#e6d6ff',
+  how: ['按住拖动,带你跑进蝴蝶群', '点一下朝那边挥一网,扫到的蝴蝶都进网', '蝶群里那只发光的是帕萌,网扫到它就扔罐'],
+  me: { x: 210, y: 620 },
+  C: { n: 14, speed: 170, reach: 78, arc: 1.3, cd: 0.3, tapT: 0.22, tapD: 14, scatter: 120, flee: 0.9, dodge: 0.75 },      // dodge = 网扫到帕萌蝶时它闪开的概率(自拟),所以要连挥好几网,
+  init(R) { const bs = [];
+    for (let i = 0; i < this.C.n; i++) bs.push(this.mk(R, false));
+    const p = this.mk(R, true); p.y = 170; bs.push(p);
+    this.S = { ph: 'play', t: 0, px: 210, py: 620, tx: 210, ty: 620, holding: false, dt0: 0, dx0: 0, dy0: 0, moved: false,
+      cd: 0, swing: null, bs, pet: p, got: 0, feed: [], cx: 210, cy: 260 }; },
+  mk(R, pet) { return { x: 210 + R.rnd(-110, 110), y: 260 + R.rnd(-90, 90), ph: R.rnd(0, 7), vx: 0, vy: 0, pet, c: ['#9fd3ff', '#ff9ad5', '#c4a6ff', '#9ff0c0'][Math.floor(Math.random() * 4)], scare: 0 }; },
+  down(x, y, R) { const S = this.S; if (S.ph !== 'play') return; S.holding = true; S.dt0 = S.t; S.dx0 = x; S.dy0 = y; S.moved = false; S.tx = x; S.ty = y; },
+  move(x, y, R) { const S = this.S; if (!S.holding) return; if (R.dist(x, y, S.dx0, S.dy0) > this.C.tapD) S.moved = true; S.tx = x; S.ty = y; },
+  up(x, y, R) { const S = this.S, C = this.C; if (!S.holding) return; S.holding = false;
+    if (S.ph === 'play' && !S.moved && S.t - S.dt0 <= C.tapT) { S.tx = S.px; S.ty = S.py; this.swing(x, y, R); } },
+  swing(x, y, R) { const S = this.S, C = this.C; if (S.cd > 0) return; S.cd = C.cd;
+    const a = Math.atan2(y - S.py, x - S.px); S.swing = { a, l: 0.22 }; R.sfx.net();
+    let n = 0, petHit = false;
+    for (const b of S.bs) { if (b.gone) continue; const d = R.dist(b.x, b.y, S.px, S.py - 20); let da = Math.atan2(b.y - S.py + 20, b.x - S.px) - a;
+      while (da > Math.PI) da -= Math.PI * 2; while (da < -Math.PI) da += Math.PI * 2;
+      if (d <= C.reach && Math.abs(da) <= C.arc / 2) { if (b.pet) { if (Math.random() < C.dodge) { b.scare = 0.7; b.vx += Math.cos(a) * 260; b.vy += Math.sin(a) * 260; R.say('它闪开了,再挥!', '#fff3b0'); } else petHit = true; } else { b.gone = true; n++; } }
+      else if (d <= C.scatter) b.scare = 0.6; }
+    if (n) { S.got += n; R.sfx.pop(); S.feed.unshift({ s: '抓到蝴蝶了!(' + S.got + ' 只)', l: 2.2 }); S.feed = S.feed.slice(0, 4); }
+    if (petHit) { const p = S.pet; if (!R.throwJar(p.x, p.y)) return; S.ph = 'gone'; R.sfx.hit(); R.bump(p.x, p.y, 1.12); R.result([{ x: p.x, y: p.y, ok: true }]); }
+    else if (!n) R.say('挥空了', '#ffd0c8'); },
+  update(dt, R) { const S = this.S, C = this.C; S.t += dt; if (S.cd > 0) S.cd -= dt;
+    if (S.swing) { S.swing.l -= dt; if (S.swing.l <= 0) S.swing = null; }
+    for (const f of S.feed) f.l -= dt; S.feed = S.feed.filter(f => f.l > 0);
+    if (S.ph !== 'play') return;
+    // 跑:按住时朝手指跑
+    if (S.holding && S.moved) { const d = R.dist(S.tx, S.ty, S.px, S.py); if (d > 4) { const k = Math.min(1, C.speed * dt / d); S.px += (S.tx - S.px) * k; S.py += (S.ty - S.py) * k; if (Math.random() < dt * 6) R.sfx.step(); } }
+    S.px = R.clamp(S.px, 20, 400); S.py = R.clamp(S.py, 120, 650);
+    // 蝶群:整体慢慢漂,个体扑腾;被惊到就往外散,帕萌蝶更躲人
+    S.cx = 210 + Math.sin(S.t * 0.6) * 80; S.cy = 270 + Math.sin(S.t * 0.45) * 60;
+    for (const b of S.bs) { if (b.gone) continue; b.ph += dt * 3;
+      let ax = (S.cx - b.x) * 0.8 + Math.sin(b.ph * 1.7) * 90, ay = (S.cy - b.y) * 0.8 + Math.cos(b.ph * 1.3) * 90;
+      const d = R.dist(b.x, b.y, S.px, S.py - 20);
+      if (b.pet && d < 110) { ax += (b.x - S.px) / d * 420 * C.flee; ay += (b.y - S.py) / d * 420 * C.flee; }
+      if (b.scare > 0) { b.scare -= dt; ax += (b.x - S.px) / (d || 1) * 500; ay += (b.y - S.py) / (d || 1) * 500; }
+      b.vx = (b.vx + ax * dt) * 0.92; b.vy = (b.vy + ay * dt) * 0.92; b.x = R.clamp(b.x + b.vx * dt, 20, 400); b.y = R.clamp(b.y + b.vy * dt, 110, 600); }
+    // 普通蝴蝶抓光了就再飞来几只
+    if (S.bs.filter(b => !b.gone && !b.pet).length < 5) for (let i = 0; i < 4; i++) { const b = this.mk(R, false); b.y = 100; S.bs.push(b); } },
+  drawFly(g, b, R) { const w = Math.abs(Math.sin(b.ph * 5)) * (b.pet ? 16 : 11) + 3, s = b.pet ? 1.5 : 1;
+    if (b.pet) { g.fillStyle = 'rgba(255,255,160,.35)'; g.beginPath(); g.arc(b.x, b.y, 26 + Math.sin(b.ph * 4) * 4, 0, 7); g.fill(); }
+    g.fillStyle = b.pet ? this.color : b.c;
+    g.beginPath(); g.ellipse(b.x - w * 0.7, b.y, w, 9 * s, -0.4, 0, 7); g.ellipse(b.x + w * 0.7, b.y, w, 9 * s, 0.4, 0, 7); g.fill();
+    g.fillStyle = '#333'; g.fillRect(b.x - 1.5, b.y - 7 * s, 3, 14 * s);
+    if (b.pet) R.blob(b.x, b.y - 4, 9, '#ffe680'); },
+  draw(g, R) { const S = this.S, C = this.C; if (!S) return;
+    g.fillStyle = 'rgba(255,255,255,.06)'; for (let i = 0; i < 8; i++) g.fillRect(0, i * 100, 420, 50);
+    g.fillStyle = '#4aa3d8'; g.fillRect(0, 660, 420, 16);
+    for (const b of S.bs) if (!b.gone && (S.ph === 'play' || !b.pet)) this.drawFly(g, b, R);
+    // 网:挥的那一下画扇形
+    const a = S.swing ? S.swing.a : -Math.PI / 2, hx = S.px + Math.cos(a) * 26, hy = S.py - 26 + Math.sin(a) * 26;
+    if (S.swing) { const k = 1 - S.swing.l / 0.22; g.fillStyle = 'rgba(255,255,255,' + (0.35 * (1 - k)) + ')'; g.beginPath(); g.moveTo(S.px, S.py - 20); g.arc(S.px, S.py - 20, C.reach, a - C.arc / 2, a + C.arc / 2); g.closePath(); g.fill(); }
+    const na = S.swing ? a - C.arc / 2 + C.arc * (1 - S.swing.l / 0.22) : -Math.PI / 2 + 0.5, nx = S.px + Math.cos(na) * 56, ny = S.py - 20 + Math.sin(na) * 56;
+    g.strokeStyle = '#8a6a45'; g.lineWidth = 4; g.beginPath(); g.moveTo(S.px, S.py - 26); g.lineTo(nx, ny); g.stroke();
+    g.strokeStyle = '#eee'; g.lineWidth = 2; g.fillStyle = 'rgba(255,255,255,.3)'; g.beginPath(); g.arc(nx + Math.cos(na) * 12, ny + Math.sin(na) * 12, 13, 0, 7); g.fill(); g.stroke();
+    R.person(S.px, S.py, { walk: S.holding && S.moved, aim: S.swing ? [hx, hy] : null });
+    // 左下"抓到"计数一条条刷
+    S.feed.forEach((f, i) => { g.globalAlpha = Math.min(1, f.l * 2); R.label(f.s, 14, 560 - i * 22, 13, i ? '#c9ffd6' : '#7cff9e', true, 'left'); g.globalAlpha = 1; }); },
+  tip(R) { const S = this.S; if (S.ph !== 'play') return ''; const d = R.dist(S.pet.x, S.pet.y, S.px, S.py - 20);
+    return d <= this.C.reach ? '发光那只在网边上,点它那边挥!' : d < 200 ? '冲进去,点一下挥一网' : '按住拖动,跑进蝶群'; },
+};
+</script>
+<script src="jar.js"></script>
+</body></html>

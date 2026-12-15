@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="zh"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>弹射台进罐</title>
+<style>
+html,body{margin:0;height:100%;background:#1d2a24;font-family:"Microsoft YaHei","PingFang SC",sans-serif}
+body{display:flex;align-items:center;justify-content:center}
+canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*740/420));aspect-ratio:420/740}
+</style></head><body>
+<canvas id="c" width="420" height="740"></canvas>
+<script>
+// 土系 · 虫子快餐店式·弹射台进罐。12-15 用户逐项看实录后选定,照 clips/虫子快餐店.mp4 做。数都是自拟。
+// 实录(10 秒,看了 8 帧):虫子沿一圈紫色虚线来回跑;玩家从道具轮盘里选弹射台,摆在虚线上,按"激活";
+//   台子上出现倒计时(10、8…),虫子跑到台上被弹飞,落进摆好的陷阱,弹出捕获卡。
+// 这里:点虚线放弹射台(没激活前可以挪);点"激活"后台子只亮几秒,它这几秒内跑过台子就被弹进罐子(此时扣罐);灭了再激活。
+window.GAME = {
+  sys: '土系', name: '虫子快餐店式·弹射台进罐', beat: '台子摆在它的路上,算准它到之前激活', color: '#b9875a', bg: '#5a4a6a',
+  limit: 16,      // 时限(秒,自拟)= 正常一局(约 10~11 秒)+ 约 5 秒
+  flashColor: '#ffd54a',
+  how: ['它沿紫色虚线绕圈跑', '点虚线放弹射台(激活前可以挪)', '按"激活",台子亮几秒;它这时跑过就被弹进罐子'],
+  C: { cx: 210, cy: 330, rx: 150, ry: 110, lap: 6.5, pause: [0.4, 0.9], pauseP: 0.35, onPath: 26, armT: 3, cool: 0.8, hitA: 0.16, jarX: 210, jarY: 560, btn: { x: 150, y: 470, w: 120, h: 42 } },
+  pt(a) { const C = this.C; return [C.cx + Math.cos(a) * C.rx, C.cy + Math.sin(a) * C.ry]; },
+  init(R) { this.S = { ph: 'play', t: 0, a: R.rnd(0, 6.28), dir: Math.random() < 0.5 ? 1 : -1, pause: 0, pad: null, arm: 0, cool: 0, fly: null, miss: [] }; },
+  inBtn(x, y) { const b = this.C.btn; return x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h; },
+  down(x, y, R) { const S = this.S, C = this.C; if (S.ph !== 'play' || S.fly) return;
+    if (S.pad != null && this.inBtn(x, y)) {
+      if (S.arm > 0) { R.say('已经亮着了', '#fff'); return; }
+      if (S.cool > 0) { R.say('台子还在回弹', '#ffd0c8'); return; }
+      if (R.n <= 0 && R.gr <= 0) { R.say('罐子用完了', '#ff8a80'); return; }
+      S.arm = C.armT; R.sfx.click(); R.say('激活!', '#ffd54a'); return; }
+    // 找虚线上离点击最近的位置
+    let best = null, bd = 1e9; for (let i = 0; i < 72; i++) { const a = i / 72 * 6.283, [px, py] = this.pt(a), d = R.dist(x, y, px, py); if (d < bd) { bd = d; best = a; } }
+    if (bd <= C.onPath) { if (S.arm > 0) { R.say('亮着时不能挪', '#ffd0c8'); return; } S.pad = best; R.sfx.pop(); R.say(S.pad != null ? '弹射台放好了' : '', '#fff'); return; }
+    R.say('要放在它跑的虚线上', '#ffd0c8'); S.miss.push({ x, y, l: 0.4 }); },
+  move() {}, up() {},
+  update(dt, R) { const S = this.S, C = this.C; S.t += dt;
+    for (const m of S.miss) m.l -= dt; S.miss = S.miss.filter(m => m.l > 0);
+    if (S.ph !== 'play') return;
+    if (S.fly) { S.fly.t += dt; if (S.fly.t >= 0.7) { S.ph = 'gone'; R.bump(C.jarX, C.jarY - 20, 1.12); R.result([{ x: C.jarX, y: C.jarY - 20, ok: true }]); } return; }
+    if (S.cool > 0) S.cool -= dt;
+    if (S.arm > 0) { const s0 = Math.ceil(S.arm); S.arm -= dt; if (Math.ceil(S.arm) !== s0 && S.arm > 0) R.sfx.di(); if (S.arm <= 0) { S.cool = C.cool; R.say('灭了,它没赶上', '#ffd0c8'); } }
+    if (S.pause > 0) S.pause -= dt;
+    else { S.a += S.dir * 6.283 / C.lap * dt; if (Math.random() < dt * 0.25) { if (Math.random() < C.pauseP) S.pause = R.rnd(C.pause[0], C.pause[1]); else S.dir = Math.random() < 0.2 ? -S.dir : S.dir; } }
+    if (S.pad != null && S.arm > 0) { let d = Math.abs(((S.a - S.pad) % 6.283 + 9.4245) % 6.283 - 3.1415); if (d < C.hitA) {
+      const [px, py] = this.pt(S.pad); if (!R.throwJar(C.jarX, C.jarY - 20)) return;
+      S.arm = 0; S.fly = { x0: px, y0: py, t: 0 }; R.sfx.twang(); R.quake = 0.15; R.say('弹飞了!', '#ffd54a'); } } },
+  draw(g, R) { const S = this.S, C = this.C; if (!S) return;
+    g.fillStyle = '#7a6a8a'; g.fillRect(0, 0, R.W, 160); g.fillStyle = '#e9a7b5'; g.beginPath(); g.ellipse(90, 70, 50, 14, 0, 0, 7); g.fill();
+    g.fillStyle = '#4c3f52'; g.beginPath(); g.ellipse(C.cx, C.cy, C.rx + 46, C.ry + 40, 0, 0, 7); g.fill();
+    g.strokeStyle = '#d46bd8'; g.setLineDash([10, 8]); g.lineWidth = 3; g.beginPath(); g.ellipse(C.cx, C.cy, C.rx, C.ry, 0, 0, 7); g.stroke(); g.setLineDash([]);
+    // 罐子(陷阱)摆在它要落的地方
+    if (S.ph === 'play') R.jar(C.jarX, C.jarY - 20, 1, R.useGreat);
+    if (S.pad != null) { const [px, py] = this.pt(S.pad), on = S.arm > 0;
+      g.fillStyle = on ? '#ffd54a' : '#8a6a3a'; g.beginPath(); g.ellipse(px, py, 22, 10, 0, 0, 7); g.fill();
+      g.strokeStyle = on ? '#fff' : '#3a2a1a'; g.lineWidth = 2; g.stroke();
+      if (on) { R.label(Math.ceil(S.arm) + '', px, py - 34, 20, '#3a2a1a'); g.strokeStyle = '#ffd54a'; g.lineWidth = 4; g.beginPath(); g.arc(px, py - 34, 16, -1.57, -1.57 + 6.283 * S.arm / C.armT); g.stroke(); } }
+    if (S.pad != null && S.ph === 'play' && !S.fly) { const b = C.btn, ok = S.arm <= 0 && S.cool <= 0;
+      g.fillStyle = ok ? '#ffd54a' : 'rgba(255,255,255,.25)'; g.beginPath(); g.roundRect(b.x, b.y, b.w, b.h, 10); g.fill(); R.label(S.arm > 0 ? '亮着' : '激活', b.x + b.w / 2, b.y + b.h / 2, 18, ok ? '#3a2a1a' : '#fff'); }
+    if (S.ph === 'play') {
+      if (S.fly) { const k = Math.min(1, S.fly.t / 0.7), x = S.fly.x0 + (C.jarX - S.fly.x0) * k, y = S.fly.y0 + (C.jarY - 20 - S.fly.y0) * k - Math.sin(k * 3.14) * 160; R.blob(x, y, 18, this.color); }
+      else { const [x, y] = this.pt(S.a), hop = S.pause > 0 ? 0 : Math.abs(Math.sin(S.t * 14)) * 4; R.blob(x, y - 12 - hop, 18, this.color); } }
+    for (const m of S.miss) { g.strokeStyle = 'rgba(255,255,255,' + m.l * 2 + ')'; g.lineWidth = 3; g.beginPath(); g.arc(m.x, m.y, 18 + (0.4 - m.l) * 40, 0, 7); g.stroke(); } },
+  tip(R) { const S = this.S; if (S.ph !== 'play') return ''; if (S.fly) return '飞进罐子…';
+    if (S.pad == null) return '点紫色虚线放弹射台'; if (S.arm > 0) return '台子亮着,等它跑过'; return '算好它快到时按"激活"'; },
+};
+</script>
+<script src="jar.js"></script>
+</body></html>

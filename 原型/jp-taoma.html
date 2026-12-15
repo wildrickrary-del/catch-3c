@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="zh"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>套索驯野马</title>
+<style>
+html,body{margin:0;height:100%;background:#1d2a24;font-family:"Microsoft YaHei","PingFang SC",sans-serif}
+body{display:flex;align-items:center;justify-content:center}
+canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*740/420));aspect-ratio:420/740}
+</style></head><body>
+<canvas id="c" width="420" height="740"></canvas>
+<script>
+// 电系 · 荒野大镖客2式·套索驯野马。12-15 用户逐项看实录后选定,照 clips/荒野大镖客2.mp4 做。数都是自拟。
+// 实录(10 秒,看了 8 帧):玩家站在草原上"召唤马来引起它的注意",野马朝人走过来;套索套上它脖子;玩家边走近边"安抚",马抬头立住、慢慢安静。
+//   片里没拍到骑马和上马,这里不做;以片里玩家的操作为准。
+// 这里:点远处的它 = 唤它过来;它走近后从你身上往它拖、松手甩套索;套住后按住它 = 走近安抚,它要扬蹄时松手,安抚满了点它扔罐子。
+window.GAME = {
+  sys: '电系', name: '荒野大镖客2式·套索驯马', beat: '唤它过来、甩套索、按住安抚,扬蹄时松手', color: '#f2d03b', bg: '#b59a55',
+  limit: 15,      // 时限(秒,自拟)= 正常一局(约 9~10 秒)+ 约 5 秒
+  flashColor: '#fff27a',
+  me: { x: 210, y: 600 },
+  how: ['点远处的它,唤它过来', '它走近后,从你身上往它拖、松手甩套索', '套住后按住它安抚;它扬蹄时松手,满了点它扔罐子'],
+  C: { far: 190, near: 380, walkT: 1.6, sway: 70, ropeR: 48, minDrag: 50, calmT: 2.4, rearEvery: [1.0, 1.6], warn: 0.5, rear: 0.6, rearLoss: 0.35, hitR: 56 },
+  init(R) { this.S = { ph: 'play', t: 0, mode: 'graze', x: 210, y: this.C.far, mt: 0, rope: null, drag: null, calm: 0, hold: false, rear: 0, warn: 0, nextRear: 1.2, miss: [], fly: null }; },
+  down(x, y, R) { const S = this.S, C = this.C; if (S.ph !== 'play') return;
+    const onHorse = R.dist(x, y, S.x, S.y - 20) <= C.hitR;
+    if (S.mode === 'graze') { if (onHorse) { S.mode = 'come'; S.mt = 0; R.sfx.di(); R.say('它抬头看你,走过来了', '#fff6c8'); } else S.miss.push({ x, y, l: 0.4 }); return; }
+    if (S.mode === 'aim') { if (R.dist(x, y, R.me.x, R.me.y - 26) <= 60) S.drag = { x, y }; else R.say('从你身上往它拖', '#fff6c8'); return; }
+    if (S.mode === 'calm') { if (onHorse) S.hold = true; else S.miss.push({ x, y, l: 0.4 }); return; }
+    if (S.mode === 'tame') { if (!onHorse) { S.miss.push({ x, y, l: 0.4 }); return; }
+      if (!R.throwJar(S.x, S.y - 20)) return; S.ph = 'gone'; R.bump(S.x, S.y - 20, 1.12); R.result([{ x: S.x, y: S.y - 20, ok: true }]); } },
+  move(x, y, R, isDown) { const S = this.S; if (S.drag) { S.drag.x = x; S.drag.y = y; } },
+  up(x, y, R) { const S = this.S, C = this.C; S.hold = false;
+    if (S.mode === 'aim' && S.drag) { const sx = R.me.x, sy = R.me.y - 26, d = R.dist(x, y, sx, sy); S.drag = null;
+      if (d < C.minDrag) { R.say('拖远一点再松手', '#fff6c8'); return; }
+      const k = R.dist(S.x, S.y - 20, sx, sy) / d, tx = sx + (x - sx) * k, ty = sy + (y - sy) * k;      // 套索飞到和它一样远的地方
+      S.fly = { tx, ty, t: 0 }; R.sfx.whoosh(); } },
+  update(dt, R) { const S = this.S, C = this.C; S.t += dt;
+    for (const m of S.miss) m.l -= dt; S.miss = S.miss.filter(m => m.l > 0);
+    if (S.ph !== 'play') return;
+    if (S.mode === 'graze') { S.x = 210 + Math.sin(S.t * 0.8) * 30; return; }
+    if (S.mode === 'come') { S.mt += dt; const k = Math.min(1, S.mt / C.walkT); S.y = C.far + (C.near - C.far) * k; S.x += (210 - S.x) * dt * 2;
+      if (k >= 1) { S.mode = 'aim'; S.mt = 0; R.say('够近了,甩套索', '#fff6c8'); } return; }
+    if (S.mode === 'aim') { S.mt += dt; S.x = 210 + Math.sin(S.mt * 1.6) * C.sway;      // 它在你面前左右踱步
+      if (S.fly) { S.fly.t += dt; if (S.fly.t >= 0.3) { const hit = R.dist(S.fly.tx, S.fly.ty, S.x, S.y - 20) <= C.ropeR; S.fly = null;
+        if (hit) { S.mode = 'calm'; S.rope = true; R.sfx.hit(); R.quake = 0.12; R.say('套住了!按住它安抚', '#fff27a'); }
+        else { R.sfx.net(); R.say('套空了,再甩', '#ffd0c8'); } } } return; }
+    if (S.mode === 'calm') {
+      if (S.rear > 0) { S.rear -= dt; if (S.hold) { S.calm = Math.max(0, S.calm - C.rearLoss * dt / C.rear); R.quake = Math.max(R.quake, 0.06); } if (S.rear <= 0) S.nextRear = R.rnd(C.rearEvery[0], C.rearEvery[1]); }
+      else if (S.warn > 0) { S.warn -= dt; if (S.warn <= 0) { S.rear = C.rear; R.sfx.hum(); } }
+      else { S.nextRear -= dt; if (S.nextRear <= 0) { S.warn = C.warn; R.sfx.di(); } }
+      if (S.hold && S.rear <= 0) { S.calm += dt / C.calmT; if (Math.random() < dt * 3) R.sfx.step(); }
+      S.x += (210 - S.x) * dt * 3;
+      if (S.calm >= 1) { S.calm = 1; S.mode = 'tame'; S.hold = false; R.sfx.win(); R.say('它安静了,点它扔罐子', '#fff27a'); } } },
+  draw(g, R) { const S = this.S, C = this.C; if (!S) return;
+    g.fillStyle = '#8fb3d9'; g.fillRect(0, 0, R.W, 120); g.fillStyle = '#3f6b3a'; g.beginPath(); g.arc(300, 112, 26, 0, 7); g.fill();      // 天和远处的树
+    g.fillStyle = 'rgba(120,95,40,.35)'; for (let i = 0; i < 18; i++) { const gx = (i * 97) % 420, gy = 140 + (i * 53) % 480; g.fillRect(gx, gy, 3, 10); g.fillRect(gx + 5, gy + 2, 3, 8); }
+    const sx = R.me.x, sy = R.me.y - 26, hy = S.y - 20;
+    if (S.mode === 'aim' && S.drag) { g.strokeStyle = 'rgba(255,255,255,.7)'; g.setLineDash([6, 6]); g.lineWidth = 2; g.beginPath(); g.moveTo(sx, sy); g.lineTo(S.drag.x, S.drag.y); g.stroke(); g.setLineDash([]); }
+    if (S.fly) { const k = S.fly.t / 0.3, fx = sx + (S.fly.tx - sx) * k, fy = sy + (S.fly.ty - sy) * k - Math.sin(k * 3.14) * 40;
+      g.strokeStyle = '#d8c08a'; g.lineWidth = 2; g.beginPath(); g.moveTo(sx, sy); g.quadraticCurveTo((sx + fx) / 2, (sy + fy) / 2 - 30, fx, fy); g.stroke(); g.beginPath(); g.arc(fx, fy, 14, 0, 7); g.stroke(); }
+    if (S.ph === 'play') {
+      if (S.rope) { g.strokeStyle = '#d8c08a'; g.lineWidth = 3; g.beginPath(); g.moveTo(sx, sy); g.lineTo(S.x, hy + 8); g.stroke(); }
+      const up = S.rear > 0 ? -18 : 0, jx = S.rear > 0 ? Math.sin(S.t * 50) * 4 : 0, sc = 0.6 + 0.4 * (S.y - C.far) / (C.near - C.far);
+      R.blob(S.x + jx, hy + up, 40 * sc, this.color);
+      if (S.rope) { g.strokeStyle = '#d8c08a'; g.lineWidth = 3; g.beginPath(); g.ellipse(S.x + jx, hy + up + 16 * sc, 22 * sc, 8 * sc, 0, 0, 7); g.stroke(); }
+      if (S.warn > 0) R.label('!', S.x + 40, hy - 50, 30, '#ff6b5a');
+      if (S.rear > 0) R.label('扬蹄!', S.x, hy - 70, 18, '#ff6b5a');
+      if (S.mode === 'aim') { g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 2; g.beginPath(); g.arc(S.x, hy, C.ropeR, 0, 7); g.stroke(); }
+      if (S.mode === 'calm' || S.mode === 'tame') { g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(S.x - 50, hy - 66, 100, 8); g.fillStyle = S.mode === 'tame' ? '#7be07b' : '#fff27a'; g.fillRect(S.x - 50, hy - 66, 100 * S.calm, 8); R.label('安抚', S.x - 66, hy - 62, 12, '#fff'); } }
+    R.person(sx, R.me.y, { walk: S.hold && S.rear <= 0, aim: S.drag ? [S.drag.x, S.drag.y] : (S.rope ? [S.x, hy] : null) });
+    for (const m of S.miss) { g.strokeStyle = 'rgba(255,255,255,' + m.l * 2 + ')'; g.lineWidth = 3; g.beginPath(); g.arc(m.x, m.y, 18 + (0.4 - m.l) * 40, 0, 7); g.stroke(); } },
+  tip(R) { const S = this.S; if (S.ph !== 'play') return '';
+    return { graze: '点远处的它,唤它过来', come: '它在走过来…', aim: '从你身上往它拖,松手甩套索', calm: S.rear > 0 || S.warn > 0 ? '它要扬蹄,松手!' : '按住它安抚', tame: '点它扔罐子' }[S.mode] || ''; },
+};
+</script>
+<script src="jar.js"></script>
+</body></html>
