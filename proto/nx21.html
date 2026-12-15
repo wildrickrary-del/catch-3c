@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>竖线瞄准撒网</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #1d2a24; color: #cfd8d3;
+    font-family: "Microsoft YaHei", "PingFang SC", sans-serif; }
+  body { display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  canvas { background: #6f9a5a; border-radius: 10px; touch-action: none;
+    height: min(calc(100vh - 40px), 740px); aspect-ratio: 420 / 740; }
+  p { margin: 6px 12px 0; font-size: 12px; line-height: 1.5; max-width: 520px; text-align: center; opacity: .8; }
+</style>
+</head>
+<body>
+<canvas id="c" width="420" height="740"></canvas>
+<p>操作:小兽从上面滚下来往底下红线逃。点画面(鼠标点、手机点)任意一处,网车移到那一竖列,网沿竖线往上撒,竖线上最低的那只被抓到。</p>
+<script>
+// ===== 竖线瞄准撒网(nx21,2026-12-15,从 playable 母版复制起手)=====
+// 这一版的三句话(开工约束,用户已认):
+//   1. 要回答:这种"抓"的操作放进抓宠里,连着抓 20 次还想不想玩(手感好不好、失败烦不烦)。
+//   2. 做到哪:单个网页,一屏,一种会动的目标(母版的圆身子小兽画法,换成浅蓝色),只有一个核心操作(点一下撒网);
+//      一局 60 秒或抓满 10 只结束;不做背包、养成、美术;不用原游戏的名字、角色、画面、文字。
+//   3. 怎么算回答了:电脑替人玩 30 局 0 报错 0 卡死,抓中率(抓到 ÷ 出手次数)在 30%~80%;用户自己玩。
+// 借来的操作(只按文字,没有逐秒卡片):原玩法是移动角色把炮台准线对准、射击冒出来的小怪,别让它们逃过线。
+//   这里换成:小兽从上方冒出往下滚、边滚边左右乱拐,要逃过底下红线;玩家点哪一竖列,网车就移到那一列往上撒网。
+// 推断(原文没写,自己定的):
+//   - "移动角色 + 射击"合成一个操作"点一下":点到哪一列就在哪一列撒,省掉单独走位,保证"点中小兽就算抓到"。
+//   - 网是瞬间判定:点下那一刻,竖线(画出来的那条半透明带)里离网车最近的一只被抓到;动画只是画给人看。
+//   - 竖线带宽 = 网宽,判定范围 = 画出来的带子 + 小兽身子半径,点在小兽身上一定在带子里。
+//   - 撒完要装网 reload 秒才能再撒;装网中点了不算出手,飘字提示。
+// 失败两种,都飘字:点的那列没有小兽 = "偏了"(竖线变红闪一下);小兽滚过红线 = "逃了"(不算出手,但单独计数)。
+
+// ================= 可调的数(改这里调手感) =================
+const CFG = {
+  time: 60,           // 一局几秒
+  goal: 10,           // 抓满几只就提前结束
+  pets: 2,            // 场上同时最多几只小兽
+  spawnGap: 1.0,      // 场上不满时,隔几秒冒出一只
+  rollSpeed: 95,      // 小兽每秒往下滚多少像素(从冒出到逃过线约 5 秒多)
+  sideSpeed: 150,     // 小兽每秒左右乱拐多少像素(越大越难对准)
+  turnMin: 0.25,      // 小兽最快多少秒换一次左右方向
+  turnMax: 0.8,       // 小兽最慢多少秒换一次左右方向
+  netW: 18,           // 网有多宽(竖线带的宽度,像素)
+  reload: 0.45,       // 撒完一网后几秒才能再撒
+};
+// 工作台上点"几组数"时,数放在网址后缀 #cfg={...} 里带进来
+try { const m = location.hash.match(/cfg=([^&]*)/); if (m) Object.assign(CFG, JSON.parse(decodeURIComponent(m[1]))); } catch (e) {}
+
+// ================= 规则(不碰画布) =================
+const W = 420, H = 740, TOPY = 110, LINEY = 600, CARTY = 650, PR = 16;      // 冒出的高度、逃跑红线、网车高度、小兽半径
+let S;
+function turnTime() { return CFG.turnMin + Math.random() * Math.max(0, CFG.turnMax - CFG.turnMin); }
+function newPet() { return { x: 40 + Math.random() * (W - 80), y: TOPY, vx: Math.random() < 0.5 ? -1 : 1, turn: turnTime(), pop: 0.3 }; }
+function reset() {
+  S = { state: 'ready', t: 0, cartX: W / 2, pets: [], gap: 0.2, cool: 0, shot: null, texts: [],
+    shots: 0, got: 0, miss: 0, esc: 0, early: 0 };
+}
+function say(x, y, s, color) { S.texts.push({ x, y, s, color: color || '#fff', life: 1.0 }); }
+function start() { reset(); S.state = 'play'; }
+function inNet(p, x) { return Math.abs(p.x - x) <= CFG.netW / 2 + PR; }      // 判定范围:网带加小兽半径
+function fire(x, y) {      // 点一下:网车移到这一列,往上撒网
+  if (S.state !== 'play') return;
+  x = Math.max(20, Math.min(W - 20, x));
+  if (S.cool > 0) { S.early++; if (!S.texts.some(t => t.s === '网还没装好')) say(x, Math.min(y, LINEY - 30), '网还没装好', '#ccc'); return; }
+  S.cartX = x; S.shots++; S.cool = CFG.reload;
+  let best = -1;
+  S.pets.forEach((p, i) => { if (inNet(p, x) && (best < 0 || p.y > S.pets[best].y)) best = i; });
+  if (best >= 0) {
+    const p = S.pets[best]; S.got++; S.shot = { x, top: p.y, ok: true, life: 0.3 };
+    say(p.x, p.y - 26, '抓到!', '#ffe066'); S.pets.splice(best, 1);
+    if (S.got >= CFG.goal) S.state = 'over';
+  } else { S.miss++; S.shot = { x, top: TOPY - 30, ok: false, life: 0.35 }; say(x, Math.min(y, LINEY - 30), '偏了', '#ff8a8a'); }
+}
+function update(dt) {
+  for (const t of S.texts) { t.life -= dt; t.y -= 30 * dt; }
+  S.texts = S.texts.filter(t => t.life > 0);
+  if (S.shot) { S.shot.life -= dt; if (S.shot.life <= 0) S.shot = null; }
+  if (S.state !== 'play') return;
+  S.t += dt; S.cool -= dt;
+  if (S.pets.length < CFG.pets) { S.gap -= dt; if (S.gap <= 0) { S.pets.push(newPet()); S.gap = CFG.spawnGap; } }
+  for (const p of S.pets) {
+    p.pop = Math.max(0, p.pop - dt);
+    p.y += CFG.rollSpeed * dt;
+    p.turn -= dt; if (p.turn <= 0) { p.vx = Math.random() < 0.5 ? -1 : 1; p.turn = turnTime(); }
+    p.x += p.vx * CFG.sideSpeed * dt;
+    if (p.x < 24) { p.x = 24; p.vx = 1; } if (p.x > W - 24) { p.x = W - 24; p.vx = -1; }
+  }
+  for (const p of S.pets.filter(p => p.y >= LINEY)) { S.esc++; say(p.x, LINEY - 30, '逃了', '#ff8a8a'); }
+  S.pets = S.pets.filter(p => p.y < LINEY);
+  if (S.t >= CFG.time) S.state = 'over';
+}
+
+// ================= 画面(只读 S) =================
+const cv = document.getElementById('c'), g = cv.getContext('2d'); cv.width = W; cv.height = H;
+function blob(x, y, r, color, face) {      // 画一只小兽:圆身子加两只耳朵(母版画法)
+  g.fillStyle = color;
+  g.beginPath(); g.arc(x - r * 0.55, y - r * 0.75, r * 0.38, 0, 7); g.arc(x + r * 0.55, y - r * 0.75, r * 0.38, 0, 7); g.fill();
+  g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
+  if (face) { g.fillStyle = '#222'; g.beginPath(); g.arc(x - r * 0.33, y - r * 0.1, r * 0.11, 0, 7); g.arc(x + r * 0.33, y - r * 0.1, r * 0.11, 0, 7); g.fill(); }
+}
+function label(s, x, y, size, color, stroke) {      // 写字,默认带黑边
+  g.font = 'bold ' + size + 'px "Microsoft YaHei", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  if (stroke !== false) { g.lineWidth = 5; g.lineJoin = 'round'; g.strokeStyle = 'rgba(0,0,0,.85)'; g.strokeText(s, x, y); }
+  g.fillStyle = color || '#fff'; g.fillText(s, x, y);
+}
+const BTN = [120, 450, 180, 56];      // 开始按钮的位置和大小
+function button(s) { g.fillStyle = '#ffb703'; g.beginPath(); g.roundRect(...BTN, 14); g.fill(); label(s, BTN[0] + BTN[2] / 2, BTN[1] + BTN[3] / 2, 22, '#222', false); }
+function drawTexts() {      // 飘字:同时出现的往上错开不叠,不压顶部计数,贴边往里收
+  g.font = 'bold 20px "Microsoft YaHei", sans-serif';
+  const placed = [], topY = 80;
+  for (const t of S.texts.slice().sort((a, b) => b.y - a.y)) {
+    const w = g.measureText(t.s).width + 8; const x = Math.min(W - w / 2 - 6, Math.max(w / 2 + 6, t.x)); let y = Math.max(topY, t.y);
+    for (let i = 0; i < 20 && placed.some(r => Math.abs(r.x - x) < (r.w + w) / 2 && Math.abs(r.y - y) < 26); i++) y += 26;
+    placed.push({ x, y, w }); label(t.s, x, y, 20, t.color);
+  }
+}
+let hoverX = null;      // 鼠标停在哪一列(只画瞄准带,手机没有)
+function draw() {
+  g.fillStyle = '#6f9a5a'; g.fillRect(0, 0, W, H);
+  g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(0, TOPY - 36, W, 6);      // 上面冒出的地方
+  g.fillStyle = 'rgba(200,40,40,.85)'; g.fillRect(0, LINEY, W, 4); label('逃跑线', 40, LINEY + 16, 13, '#ffb0b0');
+  const ax = S.state === 'play' && hoverX != null ? hoverX : null;
+  if (ax != null) { g.fillStyle = S.cool > 0 ? 'rgba(255,255,255,.07)' : 'rgba(255,255,255,.16)'; g.fillRect(ax - CFG.netW / 2, TOPY - 30, CFG.netW, CARTY - TOPY + 30); }
+  if (S.shot) {      // 撒网:这一列整条亮一下,抓到是黄,偏了是红
+    const sh = S.shot; g.fillStyle = sh.ok ? 'rgba(255,224,102,.55)' : 'rgba(255,90,90,.5)';
+    g.fillRect(sh.x - CFG.netW / 2, sh.top, CFG.netW, CARTY - sh.top);
+    g.strokeStyle = sh.ok ? '#ffe066' : '#ff6b6b'; g.lineWidth = 2; g.strokeRect(sh.x - CFG.netW / 2, sh.top, CFG.netW, CARTY - sh.top);
+  }
+  for (const p of S.pets) blob(p.x, p.y, PR * (1 - p.pop), '#7fd1ff', true);
+  g.fillStyle = S.cool > 0 ? '#8a8a8a' : '#4d96ff'; g.beginPath(); g.roundRect(S.cartX - 26, CARTY - 12, 52, 26, 8); g.fill();      // 网车
+  if (S.cool > 0) { g.fillStyle = '#ffe066'; g.fillRect(S.cartX - 24, CARTY + 18, 48 * (1 - S.cool / CFG.reload), 4); }      // 装网进度
+  label('抓到 ' + S.got + '/' + CFG.goal + '   出手 ' + S.shots + '   逃了 ' + S.esc + '   剩 ' + Math.max(0, Math.ceil(CFG.time - S.t)) + ' 秒', W / 2, 36, 16);
+  drawTexts();
+  if (S.state === 'ready') { label('点小兽所在的那一列,网沿竖线往上撒', W / 2, 400, 17); button('开始'); }
+  if (S.state === 'over') {
+    g.fillStyle = 'rgba(10,16,30,.8)'; g.fillRect(0, 0, W, H);
+    label((S.got >= CFG.goal ? '抓满了!' : '时间到,') + '抓到 ' + S.got + ' 只', W / 2, 360, 24);
+    label('出手 ' + S.shots + ' 次,偏了 ' + S.miss + ' 次,逃了 ' + S.esc + ' 只', W / 2, 400, 17);
+    button('再来一局');
+  }
+}
+
+// ================= 操作 =================
+function pos(ev) { const r = cv.getBoundingClientRect(); return [(ev.clientX - r.left) / r.width * W, (ev.clientY - r.top) / r.height * H]; }
+const onBtn = (x, y) => x > BTN[0] && x < BTN[0] + BTN[2] && y > BTN[1] && y < BTN[1] + BTN[3];
+cv.addEventListener('pointermove', ev => { if (ev.pointerType === 'mouse') hoverX = pos(ev)[0]; });
+cv.addEventListener('pointerdown', ev => { const [x, y] = pos(ev); if (S.state !== 'play') { if (onBtn(x, y)) start(); return; } fire(x, y); });
+addEventListener('keydown', ev => { if ((ev.key === ' ' || ev.key === 'Enter') && S.state !== 'play') start(); });
+
+// ================= 主循环 =================
+reset();
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  update(dt); draw(); requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+// ================= 试玩接口(给自动玩、调数面板、工作台用) =================
+function gauss() { return (Math.random() + Math.random() + Math.random() - 1.5) * 2; }      // 约 -3~3,大多在 -1~1
+function aimAt(p, sd) {      // 像人一样点小兽:手有偏差,还会慢半拍(点在它 0.2 秒前的位置附近,人的反应时间)
+  const lag = 0.2 * p.vx * CFG.sideSpeed;
+  return { name: sd > 20 ? '随手点' : '瞄着点', tap: [p.x - lag + gauss() * sd, p.y + gauss() * 10] };
+}
+window.PROTO = {
+  name: 'nx21', cfg: CFG,
+  params: [      // 调数面板里出滑杆的数
+    { key: 'rollSpeed', label: '小兽每秒往下滚多少像素', min: 40, max: 200, step: 5 },
+    { key: 'sideSpeed', label: '小兽每秒左右拐多少像素', min: 0, max: 250, step: 10 },
+    { key: 'netW', label: '网多宽(像素)', min: 10, max: 80, step: 2 },
+    { key: 'reload', label: '撒完几秒能再撒', min: 0.1, max: 1.5, step: 0.05 },
+    { key: 'pets', label: '场上最多几只', min: 1, max: 6, step: 1 },
+  ],
+  state() { return S.state; },
+  done() { return S.state === 'over'; },
+  stats() { return { 出手次数: S.shots, 抓到: S.got, 抓中率: S.shots ? +(S.got / S.shots).toFixed(3) : 0,
+    失败: S.shots - S.got, 偏了: S.miss, 逃了: S.esc, 装网中乱点: S.early, 用时秒: Math.round(S.t) }; },
+  moveEvery: 0.6,
+  moves() {      // 现在玩家能做什么:自动玩从里面随手挑一个(写法见自动玩.js 开头)
+    if (S.state === 'ready') return [{ name: '开始', tap: [BTN[0] + BTN[2] / 2, BTN[1] + BTN[3] / 2] }];
+    if (S.state !== 'play') return [];
+    const wait = { name: '等一等', do() {} };
+    if (S.cool > 0 || !S.pets.length) return [wait];
+    const low = S.pets.reduce((a, b) => b.y > a.y ? b : a);      // 先盯快逃的那只
+    const any = S.pets[Math.floor(Math.random() * S.pets.length)];
+    return [aimAt(low, 14), aimAt(low, 14), aimAt(any, 14), aimAt(low, 30), wait];
+  },
+  restart() { start(); },
+};
+
+// ================= 调数面板(通用片段,同 调数面板_片段.js) =================
+(function () {
+  if (window.PROTO_HEADLESS || !window.PROTO || !document.body || !document.body.appendChild) return;
+  const P = window.PROTO, KEY = 'proto_preset_' + (P.name || 'x'), base = { ...P.cfg };
+  // 在工作台里打开时:不出右上角按钮,滑杆放在工作台右边的"调数"格子里,两边用 postMessage 传话
+  if (window.parent !== window) {
+    const say = () => parent.postMessage({ proto: 'hello', params: P.params, cfg: { ...P.cfg }, base }, '*');
+    addEventListener('message', e => {
+      if (e.source !== parent || !e.data) return; const d = e.data;
+      if (d.proto === 'set' && d.key in P.cfg) P.cfg[d.key] = +d.value;
+      if (d.proto === 'reset') { Object.assign(P.cfg, base); say(); }
+      if (d.proto === 'restart' && P.restart) P.restart();
+    });
+    say(); return;
+  }
+  const box = document.createElement('div');
+  box.style.cssText = 'position:fixed;right:8px;top:8px;z-index:99;font:13px/1.5 "Microsoft YaHei",sans-serif;color:#222';
+  box.innerHTML = '<button id="pk_t" style="padding:4px 10px">调数</button><div id="pk_p" style="display:none;background:#fffd;border:1px solid #999;border-radius:6px;padding:8px 10px;margin-top:4px;width:270px;max-height:80vh;overflow:auto"></div>';
+  document.body.appendChild(box);
+  const pane = box.querySelector('#pk_p'); box.querySelector('#pk_t').onclick = () => { pane.style.display = pane.style.display === 'none' ? 'block' : 'none'; };
+  const load = () => { try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) { return {}; } };
+  function draw() {
+    const sv = load();
+    pane.innerHTML = P.params.map(p => `<div>${p.label}:<b id="pk_v_${p.key}">${P.cfg[p.key]}</b><span style="color:#888">(原来 ${base[p.key]})</span><br><input type="range" data-k="${p.key}" min="${p.min}" max="${p.max}" step="${p.step}" value="${P.cfg[p.key]}" style="width:100%"></div>`).join('') +
+      `<div style="margin-top:6px">${['A', 'B'].map(n => `<button data-save="${n}">存成 ${n}</button> <button data-use="${n}" ${sv[n] ? '' : 'disabled'}>用 ${n}</button>`).join(' ')}</div>` +
+      '<div style="margin-top:6px"><button data-reset="1">回到原来的数</button> <button data-go="1">重开</button></div><div id="pk_n" style="color:#666;margin-top:4px"></div>';
+    pane.querySelectorAll('input').forEach(i => i.oninput = () => { P.cfg[i.dataset.k] = +i.value; pane.querySelector('#pk_v_' + i.dataset.k).textContent = i.value; });
+    pane.querySelectorAll('[data-save]').forEach(b => b.onclick = () => { const s = load(); s[b.dataset.save] = { ...P.cfg }; localStorage.setItem(KEY, JSON.stringify(s)); draw(); pane.querySelector('#pk_n').textContent = '已存成 ' + b.dataset.save; });
+    pane.querySelectorAll('[data-use]').forEach(b => b.onclick = () => { Object.assign(P.cfg, load()[b.dataset.use]); draw(); if (P.restart) P.restart(); pane.querySelector('#pk_n').textContent = '现在用的是 ' + b.dataset.use + ' 组,已重开'; });
+    pane.querySelector('[data-reset]').onclick = () => { Object.assign(P.cfg, base); draw(); };
+    pane.querySelector('[data-go]').onclick = () => { if (P.restart) P.restart(); };
+  }
+  draw();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>撒饵落帘</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #1d2a24; color: #cfd8d3;
+    font-family: "Microsoft YaHei", "PingFang SC", sans-serif; }
+  body { display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  canvas { background: #5d8a4e; border-radius: 10px; touch-action: none;
+    height: min(calc(100dvh - 70px), 740px, calc((100vw - 8px) * 740 / 420)); aspect-ratio: 420 / 740; }
+  p { margin: 6px 12px 0; font-size: 12px; line-height: 1.5; max-width: 520px; text-align: center; opacity: .8; }
+</style>
+</head>
+<body>
+<canvas id="c" width="420" height="740"></canvas>
+<p>操作:在小兽的绿色虚线圈里、红圈外按住(鼠标按住)撒饵,小兽走进帘圈变金色时松手落帘就抓到。</p>
+<script>
+// ===== 撒饵落帘(nx27,2026-12-15,从 playable 母版复制起手)=====
+// 这一版的三句话(开工约束,用户已认):
+//   1. 要回答:这种"抓"的操作放进抓宠里,连着抓 20 次还想不想玩(手感好不好、失败烦不烦)。
+//   2. 做到哪:单个网页,一屏,一种会动的目标(母版的圆身子小兽画法,换成橙色),只有一个核心操作(按住撒饵、松手落帘);
+//      一局 60 秒或抓满 10 只结束;不做背包、养成、美术;不用原游戏的名字、角色、画面、文字。
+//   3. 怎么算回答了:电脑替人玩 30 局 0 报错 0 卡死,抓中率(抓到 ÷ 出手次数)在 30%~80%;用户自己玩。
+// 借的抓法:把怪引进一个帘子里再关住(陷阱式抓法)。来源只有一句文字、没有逐秒拆过的视频卡片,下面这些规则都是推断:
+//   按住的地方放下饵和一圈开着的帘;饵落在某只小兽的"闻得到"圈(绿虚线)里,它就走过去吃;
+//   饵落在它的"受惊"圈(红)里会把它吓跑;小兽身子中心进了帘圈(白虚线)就变金色,这时松手落帘 = 抓到;
+//   松早了(还没进帘)它受惊跑开;等太久它吃完就溜;没有小兽闻到饵就白撒。
+// 12-15 修:没有小兽闻到时底部提示原来写"松手重来",照做却算一次失败;改成说清松手算失败(只改字,出手口径不变);窄屏手机画布不出界。
+
+// ================= 可调的数(改这里调手感) =================
+const CFG = {
+  time: 60,           // 一局几秒
+  goal: 10,           // 抓满几只就提前结束
+  beasts: 2,          // 场上同时有几只小兽
+  wander: 45,         // 小兽平时闲逛每秒走多少像素
+  lureR: 140,         // 饵离小兽多近它闻得到、会走过来(绿虚线圈半径,像素)
+  scareR: 70,         // 饵离小兽多近会把它吓跑(红圈半径,像素)
+  trapR: 42,          // 帘圈多大:小兽身子中心进了这一圈,落帘就抓到(白虚线圈半径,像素)
+  walkSpeed: 110,     // 闻到饵后走过来每秒多少像素
+  eatTime: 0.7,       // 走到饵跟前吃几秒,吃完就溜
+  maxHold: 5,         // 按住最多几秒,超过帘子自己落下
+  wary: 1.5,          // 被惊过的小兽几秒内不理饵(身上发红)
+  respawn: 0.6,       // 抓到或跑掉以后,几秒补一只
+  cooldown: 0.2,      // 每次出手结束后几秒才能再按(防连点)
+};
+// 工作台上点"几组数"时,数放在网址后缀 #cfg={...} 里带进来
+try { const m = location.hash.match(/cfg=([^&]*)/); if (m) Object.assign(CFG, JSON.parse(decodeURIComponent(m[1]))); } catch (e) {}
+
+// ================= 规则(不碰画布) =================
+const W = 420, H = 740, TOP = 80, BOT = 640, BR = 15;      // 小兽活动在 TOP~BOT 之间,身子半径 BR
+let S;
+function rnd(a, b) { return a + Math.random() * (b - a); }
+function newBeast() {      // 从左右两边走进来
+  const left = Math.random() < 0.5;
+  const b = { x: left ? -20 : W + 20, y: rnd(TOP + 40, BOT - 40), wx: 0, wy: 0, wary: 0, fleeing: false, mode: 'roam', eat: 0 };
+  pickWay(b); return b;
+}
+function pickWay(b) { b.wx = rnd(40, W - 40); b.wy = rnd(TOP + 30, BOT - 30); }
+function reset() {
+  S = { state: 'ready', t: 0, beasts: [], gaps: [], trap: null, cool: 0, flash: null, texts: [],
+    shots: 0, got: 0, scared: 0, early: 0, ate: 0, none: 0, fled: 0 };
+  for (let i = 0; i < CFG.beasts; i++) S.beasts.push(newBeast());
+}
+function say(x, y, s, color) { S.texts.push({ x, y, s, color: color || '#fff', life: 1.1 }); }
+function start() { reset(); S.state = 'play'; }
+const dist = (a, x, y) => Math.hypot(a.x - x, a.y - y);
+function inTrap(b) { return !!S.trap && dist(b, S.trap.x, S.trap.y) <= CFG.trapR; }      // 算抓到的范围 = 画出来的白虚线圈
+function canPress() { return S.state === 'play' && !S.trap && S.cool <= 0; }
+function scare(b, word) {      // 小兽受惊:往远离饵的方向跑出屏幕
+  b.fleeing = true; b.mode = 'roam'; S.fled++;
+  const dx = b.x - (S.trap ? S.trap.x : W / 2) || 1; b.wx = dx < 0 ? -80 : W + 80; b.wy = b.y + rnd(-60, 60);
+  if (word) say(b.x, b.y - 26, word, '#ff8a8a');
+}
+function press(x, y) {      // 按下:在这一点撒饵、张开帘
+  if (!canPress()) return;
+  y = Math.max(TOP, Math.min(BOT, y));
+  S.trap = { x, y, hold: 0, target: null };
+  const near = S.beasts.filter(b => !b.fleeing && dist(b, x, y) <= CFG.scareR);
+  if (near.length) {      // 饵砸在小兽红圈里:吓跑,这次出手直接算失败
+    for (const b of near) scare(b, null);
+    endTry(false, '离太近,吓跑了', near[0].x, near[0].y, 'scared'); return;
+  }
+  lure();
+}
+function lure() {      // 找一只闻得到饵、没受惊的小兽走过来
+  const t = S.trap; if (!t || t.target) return;
+  let best = null, bd = 1e9;
+  for (const b of S.beasts) { if (b.fleeing || b.wary > 0) continue; const d = dist(b, t.x, t.y); if (d <= CFG.lureR && d < bd) { bd = d; best = b; } }
+  if (best) { t.target = best; best.mode = 'come'; }
+}
+function endTry(ok, word, x, y, kind) {      // 一次出手结束(抓到或失败都走这里)
+  S.shots++; S.cool = CFG.cooldown;
+  const t = S.trap; S.flash = t ? { x: t.x, y: t.y, ok, life: 0.4 } : null;
+  if (t && t.target && !ok) t.target.mode = 'roam';
+  S.trap = null;
+  if (ok) S.got++; else S[kind]++;
+  say(x, y - 26, word, ok ? '#ffe066' : '#ffb38a');
+  if (S.got >= CFG.goal) S.state = 'over';
+}
+function release() {      // 松手:落帘
+  const t = S.trap; if (!t || S.state !== 'play') return;
+  const b = t.target;
+  if (b && inTrap(b)) { const i = S.beasts.indexOf(b); S.beasts.splice(i, 1); S.gaps.push(CFG.respawn); endTry(true, '抓到!', b.x, b.y); return; }
+  if (b) { b.wary = CFG.wary; b.mode = 'roam'; pickWay(b); endTry(false, '落早了,还没进帘', t.x, t.y, 'early'); return; }
+  endTry(false, '没有小兽闻到饵', t.x, t.y, 'none');
+}
+function update(dt) {
+  for (const t of S.texts) { t.life -= dt; t.y -= 26 * dt; }
+  S.texts = S.texts.filter(t => t.life > 0);
+  if (S.flash) { S.flash.life -= dt; if (S.flash.life <= 0) S.flash = null; }
+  if (S.state !== 'play') return;
+  S.t += dt; S.cool -= dt;
+  for (let i = S.gaps.length - 1; i >= 0; i--) { S.gaps[i] -= dt; if (S.gaps[i] <= 0) { S.gaps.splice(i, 1); S.beasts.push(newBeast()); } }
+  const t = S.trap;
+  if (t) { t.hold += dt; lure(); }
+  for (const b of S.beasts.slice()) {
+    b.wary = Math.max(0, b.wary - dt);
+    if (b.mode === 'come' && t && t.target === b) {
+      const d = dist(b, t.x, t.y), v = CFG.walkSpeed * dt;
+      if (d > 4) { const s = Math.min(v, d - 4) / d; b.x += (t.x - b.x) * s; b.y += (t.y - b.y) * s; }
+      else { b.eat += dt; if (b.eat >= CFG.eatTime) { b.eat = 0; b.wary = CFG.wary; b.mode = 'roam'; pickWay(b); endTry(false, '吃完溜了', b.x, b.y, 'ate'); } }
+      continue;
+    }
+    b.eat = 0;
+    const sp = CFG.wander * (b.fleeing ? 4 : b.wary > 0 ? 2 : 1) * dt;
+    const dx = b.wx - b.x, dy = b.wy - b.y, d = Math.hypot(dx, dy);
+    if (d > sp) { b.x += dx / d * sp; b.y += dy / d * sp; }
+    else if (b.fleeing) { S.beasts.splice(S.beasts.indexOf(b), 1); S.gaps.push(CFG.respawn); }
+    else pickWay(b);
+  }
+  if (S.trap && S.trap.hold >= CFG.maxHold) release();
+  if (S.t >= CFG.time) { S.state = 'over'; S.trap = null; }
+}
+
+// ================= 画面(只读 S) =================
+const cv = document.getElementById('c'), g = cv.getContext('2d'); cv.width = W; cv.height = H;
+function blob(x, y, r, color, face) {      // 画一只小兽:圆身子加两只耳朵(母版画法)
+  g.fillStyle = color;
+  g.beginPath(); g.arc(x - r * 0.55, y - r * 0.75, r * 0.38, 0, 7); g.arc(x + r * 0.55, y - r * 0.75, r * 0.38, 0, 7); g.fill();
+  g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
+  if (face) { g.fillStyle = '#222'; g.beginPath(); g.arc(x - r * 0.33, y - r * 0.1, r * 0.11, 0, 7); g.arc(x + r * 0.33, y - r * 0.1, r * 0.11, 0, 7); g.fill(); }
+}
+function label(s, x, y, size, color, stroke) {      // 写字,默认带黑边
+  g.font = 'bold ' + size + 'px "Microsoft YaHei", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  if (stroke !== false) { g.lineWidth = 5; g.lineJoin = 'round'; g.strokeStyle = 'rgba(0,0,0,.85)'; g.strokeText(s, x, y); }
+  g.fillStyle = color || '#fff'; g.fillText(s, x, y);
+}
+function circle(x, y, r, stroke, fill, dash) {
+  g.setLineDash(dash || []); g.beginPath(); g.arc(x, y, r, 0, 7);
+  if (fill) { g.fillStyle = fill; g.fill(); } if (stroke) { g.lineWidth = 2; g.strokeStyle = stroke; g.stroke(); } g.setLineDash([]);
+}
+const BTN = [120, 520, 180, 56];      // 开始按钮的位置和大小
+function button(s) { g.fillStyle = '#ffb703'; g.beginPath(); g.roundRect(...BTN, 14); g.fill(); label(s, BTN[0] + BTN[2] / 2, BTN[1] + BTN[3] / 2, 22, '#222', false); }
+function drawTexts() {      // 飘字:同时出现的往上错开不压字,不压顶部计数,贴边往里收
+  g.font = 'bold 20px "Microsoft YaHei", sans-serif';
+  const placed = [], topY = 78;
+  for (const t of S.texts.slice().sort((a, b) => b.y - a.y)) {
+    const w = g.measureText(t.s).width + 8; const x = Math.min(W - w / 2 - 6, Math.max(w / 2 + 6, t.x)); let y = Math.max(topY, t.y);
+    for (let i = 0; i < 20 && placed.some(r => Math.abs(r.x - x) < (r.w + w) / 2 && Math.abs(r.y - y) < 26); i++) y += 26;
+    placed.push({ x, y, w }); label(t.s, x, y, 20, t.color);
+  }
+}
+function draw() {
+  g.fillStyle = '#5d8a4e'; g.fillRect(0, 0, W, H);
+  g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(0, 0, W, 60); g.fillRect(0, BOT + 26, W, H - BOT - 26);
+  // 每只小兽的两个圈:绿虚线 = 闻得到饵,红 = 饵落这里会吓跑
+  for (const b of S.beasts) if (!b.fleeing && !(S.trap && S.trap.target === b)) {
+    if (b.wary <= 0) circle(b.x, b.y, CFG.lureR, 'rgba(190,255,170,.45)', null, [6, 6]);
+    circle(b.x, b.y, CFG.scareR, 'rgba(255,90,90,.55)', 'rgba(255,60,60,.13)');
+  }
+  const t = S.trap;
+  if (t) {      // 张开的帘:白虚线圈 = 算抓到的范围;中间小点是饵;外圈细线是还能按多久
+    const ready = t.target && inTrap(t.target);
+    circle(t.x, t.y, CFG.trapR, ready ? '#ffd23f' : '#fff', ready ? 'rgba(255,210,63,.22)' : 'rgba(255,255,255,.1)', [7, 5]);
+    g.fillStyle = '#c98b3a'; g.beginPath(); g.arc(t.x, t.y, 5, 0, 7); g.fill();
+    g.lineWidth = 3; g.strokeStyle = 'rgba(255,255,255,.5)'; g.beginPath();
+    g.arc(t.x, t.y, CFG.trapR + 7, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0, 1 - t.hold / CFG.maxHold)); g.stroke();
+    if (t.target && t.target.eat > 0) {      // 正在吃:头顶小条 = 还剩多久吃完溜走
+      const b = t.target, f = 1 - b.eat / CFG.eatTime; g.fillStyle = 'rgba(0,0,0,.5)'; g.fillRect(b.x - 20, b.y - 34, 40, 6); g.fillStyle = '#ffd23f'; g.fillRect(b.x - 20, b.y - 34, 40 * f, 6);
+    }
+  }
+  if (S.flash) { const f = S.flash; circle(f.x, f.y, CFG.trapR, f.ok ? '#ffd23f' : '#ff8a8a', f.ok ? 'rgba(255,210,63,.45)' : 'rgba(255,120,120,.25)'); }
+  for (const b of S.beasts) {
+    const gold = S.trap && S.trap.target === b && inTrap(b);
+    blob(b.x, b.y, BR, gold ? '#ffd23f' : b.fleeing || b.wary > 0 ? '#ff7e7e' : '#ff9f43', true);
+  }
+  label('抓到 ' + S.got + '/' + CFG.goal + '   出手 ' + S.shots + '   剩 ' + Math.max(0, Math.ceil(CFG.time - S.t)) + ' 秒', W / 2, 30, 16);
+  if (S.state === 'play') {
+    const tip = !t ? '在绿虚线圈里、红圈外按住撒饵' : t.target && inTrap(t.target) ? '进帘了,松手!' : t.target ? '等它走进帘圈…' : '没小兽闻到:等它走近,或松手(算失败)';
+    label(tip, W / 2, BOT + 60, 18, t && t.target && inTrap(t.target) ? '#ffd23f' : '#fff');
+  }
+  drawTexts();
+  if (S.state === 'ready') { g.fillStyle = 'rgba(10,16,30,.6)'; g.fillRect(0, 0, W, H); label('按住撒饵,小兽进帘变金色时松手', W / 2, 470, 18); button('开始'); }
+  if (S.state === 'over') { g.fillStyle = 'rgba(10,16,30,.8)'; g.fillRect(0, 0, W, H); label((S.got >= CFG.goal ? '抓满了!' : '时间到,') + '抓到 ' + S.got + ' 只 / 出手 ' + S.shots + ' 次', W / 2, 470, 20); button('再来一局'); }
+}
+
+// ================= 操作 =================
+function pos(ev) { const r = cv.getBoundingClientRect(); return [(ev.clientX - r.left) / r.width * W, (ev.clientY - r.top) / r.height * H]; }
+const onBtn = (x, y) => x > BTN[0] && x < BTN[0] + BTN[2] && y > BTN[1] && y < BTN[1] + BTN[3];
+cv.addEventListener('pointerdown', ev => { const [x, y] = pos(ev); if (S.state !== 'play') { if (onBtn(x, y)) start(); return; }
+  try { cv.setPointerCapture && cv.setPointerCapture(ev.pointerId); } catch (e) {} press(x, y); });
+addEventListener('pointerup', () => release());
+addEventListener('pointercancel', () => release());
+
+// ================= 主循环 =================
+reset();
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  update(dt); draw(); requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+// ================= 试玩接口(给自动玩、调数面板、工作台用) =================
+function gauss() { return (Math.random() + Math.random() + Math.random() - 1.5) * 2; }      // 约 -3~3,大多在 -1~1
+function aim(b, sd) {      // 像人一样:在小兽红圈外、绿圈里挑一点按住,估它走进帘要多久再松手,加点手抖
+  const mid = (CFG.scareR + CFG.lureR) / 2, d = mid + gauss() * sd * 60;
+  let a = Math.atan2(H / 2 - b.y, W / 2 - b.x) + gauss() * 0.5;      // 大致朝画面中间撒,别撒出屏
+  const x = Math.max(20, Math.min(W - 20, b.x + Math.cos(a) * d)), y = Math.max(TOP, Math.min(BOT, b.y + Math.sin(a) * d));
+  const walk = Math.max(0, Math.hypot(x - b.x, y - b.y) - CFG.trapR * 0.5) / CFG.walkSpeed;
+  const secs = Math.max(0.1, walk + 0.15 + CFG.eatTime * 0.35 + gauss() * sd * 1.5);
+  return { name: sd > 0.4 ? '随手撒' : '瞄着撒', drag: [x, y, x, y], secs };
+}
+window.PROTO = {
+  name: 'nx27', cfg: CFG,
+  params: [      // 调数面板里出滑杆的数
+    { key: 'lureR', label: '闻得到饵的圈多大(像素)', min: 80, max: 250, step: 10 },
+    { key: 'scareR', label: '吓跑的红圈多大(像素)', min: 20, max: 120, step: 5 },
+    { key: 'trapR', label: '帘圈多大(像素)', min: 20, max: 80, step: 2 },
+    { key: 'walkSpeed', label: '闻到后走过来多快', min: 40, max: 250, step: 10 },
+    { key: 'eatTime', label: '吃几秒就溜', min: 0.3, max: 3, step: 0.1 },
+    { key: 'wander', label: '平时闲逛多快', min: 10, max: 120, step: 5 },
+    { key: 'beasts', label: '场上几只(重开生效)', min: 1, max: 4, step: 1 },
+  ],
+  state() { return S.state; },
+  done() { return S.state === 'over'; },
+  stats() { return { 出手次数: S.shots, 抓到: S.got, 抓中率: S.shots ? +(S.got / S.shots).toFixed(3) : 0,
+    失败: S.shots - S.got, 吓跑: S.scared, 落早: S.early, 吃完溜: S.ate, 没闻到: S.none, 用时秒: Math.round(S.t) }; },
+  moveEvery: 0.4,
+  moves() {      // 现在玩家能做什么:自动玩从里面随手挑一个(写法见自动玩.js 开头)
+    if (S.state === 'ready') return [{ name: '开始', tap: [BTN[0] + BTN[2] / 2, BTN[1] + BTN[3] / 2] }];
+    if (S.state !== 'play') return [];
+    const wait = { name: '等一等', do() {} };
+    if (!canPress()) return [wait];
+    const ok = S.beasts.filter(b => !b.fleeing && b.wary <= 0 && b.x > 10 && b.x < W - 10);
+    if (!ok.length) return [wait, wait, { name: '乱撒', drag: [rnd(40, W - 40), rnd(TOP, BOT), 0, 0].map((v, i, a) => i > 1 ? a[i - 2] : v), secs: 0.6 }];
+    const ms = [];
+    for (const b of ok) ms.push(aim(b, 0.25), aim(b, 0.25), aim(b, 0.25), aim(b, 0.6));
+    ms.push(wait);
+    return ms;
+  },
+  restart() { start(); },
+};
+
+// ================= 调数面板(通用片段,同 调数面板_片段.js) =================
+(function () {
+  if (window.PROTO_HEADLESS || !window.PROTO || !document.body || !document.body.appendChild) return;
+  const P = window.PROTO, KEY = 'proto_preset_' + (P.name || 'x'), base = { ...P.cfg };
+  // 在工作台里打开时:不出右上角按钮,滑杆放在工作台右边的"调数"格子里,两边用 postMessage 传话
+  if (window.parent !== window) {
+    const say = () => parent.postMessage({ proto: 'hello', params: P.params, cfg: { ...P.cfg }, base }, '*');
+    addEventListener('message', e => {
+      if (e.source !== parent || !e.data) return; const d = e.data;
+      if (d.proto === 'set' && d.key in P.cfg) P.cfg[d.key] = +d.value;
+      if (d.proto === 'reset') { Object.assign(P.cfg, base); say(); }
+      if (d.proto === 'restart' && P.restart) P.restart();
+    });
+    say(); return;
+  }
+  const box = document.createElement('div');
+  box.style.cssText = 'position:fixed;right:8px;top:8px;z-index:99;font:13px/1.5 "Microsoft YaHei",sans-serif;color:#222';
+  box.innerHTML = '<button id="pk_t" style="padding:4px 10px">调数</button><div id="pk_p" style="display:none;background:#fffd;border:1px solid #999;border-radius:6px;padding:8px 10px;margin-top:4px;width:270px;max-height:80vh;overflow:auto"></div>';
+  document.body.appendChild(box);
+  const pane = box.querySelector('#pk_p'); box.querySelector('#pk_t').onclick = () => { pane.style.display = pane.style.display === 'none' ? 'block' : 'none'; };
+  const load = () => { try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) { return {}; } };
+  function draw() {
+    const sv = load();
+    pane.innerHTML = P.params.map(p => `<div>${p.label}:<b id="pk_v_${p.key}">${P.cfg[p.key]}</b><span style="color:#888">(原来 ${base[p.key]})</span><br><input type="range" data-k="${p.key}" min="${p.min}" max="${p.max}" step="${p.step}" value="${P.cfg[p.key]}" style="width:100%"></div>`).join('') +
+      `<div style="margin-top:6px">${['A', 'B'].map(n => `<button data-save="${n}">存成 ${n}</button> <button data-use="${n}" ${sv[n] ? '' : 'disabled'}>用 ${n}</button>`).join(' ')}</div>` +
+      '<div style="margin-top:6px"><button data-reset="1">回到原来的数</button> <button data-go="1">重开</button></div><div id="pk_n" style="color:#666;margin-top:4px"></div>';
+    pane.querySelectorAll('input').forEach(i => i.oninput = () => { P.cfg[i.dataset.k] = +i.value; pane.querySelector('#pk_v_' + i.dataset.k).textContent = i.value; });
+    pane.querySelectorAll('[data-save]').forEach(b => b.onclick = () => { const s = load(); s[b.dataset.save] = { ...P.cfg }; localStorage.setItem(KEY, JSON.stringify(s)); draw(); pane.querySelector('#pk_n').textContent = '已存成 ' + b.dataset.save; });
+    pane.querySelectorAll('[data-use]').forEach(b => b.onclick = () => { Object.assign(P.cfg, load()[b.dataset.use]); draw(); if (P.restart) P.restart(); pane.querySelector('#pk_n').textContent = '现在用的是 ' + b.dataset.use + ' 组,已重开'; });
+    pane.querySelector('[data-reset]').onclick = () => { Object.assign(P.cfg, base); draw(); };
+    pane.querySelector('[data-go]').onclick = () => { if (P.restart) P.restart(); };
+  }
+  draw();
+})();
+</script>
+</body>
+</html>

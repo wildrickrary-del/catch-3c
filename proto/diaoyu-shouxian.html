@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>钓鱼收线条</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #1d2a24; color: #cfd8d3;
+    font-family: "Microsoft YaHei", "PingFang SC", sans-serif; }
+  body { display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  canvas { background: #7fb069; border-radius: 10px; touch-action: none; user-select: none; -webkit-user-select: none;
+    height: min(calc(100vh - 40px), 740px); aspect-ratio: 420 / 740; }
+  p { margin: 6px 12px 0; font-size: 12px; line-height: 1.5; max-width: 520px; text-align: center; opacity: .8; }
+</style>
+</head>
+<body>
+<canvas id="c" width="420" height="740"></canvas>
+<p>操作:点水面抛竿,冒水花时点一下钩住;之后按住光标往右、松开往左,让光标待在亮框里,进度涨满就抓到。</p>
+<script>
+// ===== 钓鱼收线条(从 playable 母版复制起手,2026-12-15 第一版)=====
+// 这一版的三句话(开工约束,用户已认):
+//   1. 要回答:这种"抓"的操作放进抓宠里,连着抓 20 次还想不想玩(手感好不好、失败烦不烦)。
+//   2. 做到哪:单个网页,一屏,一种会动的目标(母版的圆身子小兽,换成紫色),只有一个核心操作(按画面:点 / 按住);
+//      一局 60 秒或抓满 10 只结束;不做背包、养成、美术;不用原游戏的名字、角色、画面、文字。
+//   3. 怎么算回答了:电脑替人玩 30 局 0 报错 0 卡死,抓中率(抓到 ÷ 出手次数)在 30%~80%;用户每个玩 3 局,说前 3 名。
+// 参考(只借操作):实机录像核过的是——对着看得见的鱼抛竿,等咬钩(水花+字),按左键提竿;
+//   拉扯时顶部一条横轨道,上面一个会左右走的亮框和一根竖线光标,光标在框里时左端进度条涨,出框整条变红、进度变淡;约 5 秒涨满。
+//   "按住往右、松开往左"录像里没看清,是推断(按住/连点画面看不出)。
+// 一次出手 = 抛一竿并有了结果(抓到 / 没钩住 / 脱钩);时间到时还没结果的那一竿不算。
+
+// ================= 可调的数(改这里调手感) =================
+const CFG = {
+  time: 60,           // 一局几秒
+  maxCatch: 10,       // 抓满几只提前结束
+  pets: 3,            // 水里同时游着几只
+  waitMin: 0.4,       // 抛竿后最少等几秒才咬钩(抛得离它越远,等得越久)
+  waitMax: 1.2,       // 抛竿后最多等几秒咬钩
+  hookWindow: 0.8,    // 冒水花后几秒内点下去才钩得住
+  boxW: 0.28,         // 亮框占整条的多宽(0~1)
+  fishSpeed: 0.35,    // 亮框每秒最多跑多远(整条长=1)
+  fishTurn: 0.9,      // 亮框平均几秒换一次方向
+  holdAcc: 1.6,       // 按住时光标往右加速多猛
+  dropAcc: 1.2,       // 松开时光标往左掉多猛
+  fillRate: 0.55,     // 光标在框里时进度每秒涨多少(满=1)
+  drainRate: 0.5,     // 光标出框时进度每秒掉多少;掉到 0 就脱钩
+  startProg: 0.45,    // 钩住那一刻进度先给多少
+  coolDown: 0.6,      // 抓到或失败后,几秒后能再抛
+};
+// 工作台上点"几组数"时,数放在网址后缀 #cfg={...} 里带进来
+try { const m = location.hash.match(/cfg=([^&]*)/); if (m) Object.assign(CFG, JSON.parse(decodeURIComponent(m[1]))); } catch (e) {}
+
+// ================= 规则(不碰画布) =================
+const W = 420, H = 740;
+const POND = [20, 150, 400, 600];      // 水面范围 x1,y1,x2,y2
+const ROD = [210, 640];                // 竿尖的位置
+let S;
+function newPet() { const a = Math.random() * Math.PI * 2; return { x: 50 + Math.random() * 320, y: 190 + Math.random() * 360, vx: Math.cos(a), vy: Math.sin(a) }; }
+function reset() {
+  S = { state: 'ready', t: 0, pets: [], texts: [], got: 0, tries: 0, miss: 0, lost: 0,
+    phase: 'idle', pt: 0, bob: null, who: -1, waitFor: 0, from: null,
+    cur: 0.5, vel: 0, box: 0.5, boxV: 0, turnIn: 0, prog: 0, inBox: true, hold: false, fightT: 0, fightSum: 0, splash: 0 };
+  for (let i = 0; i < CFG.pets; i++) S.pets.push(newPet());
+}
+function say(x, y, s, color) { S.texts.push({ x, y, s, color: color || '#fff', life: 1.1 }); }
+function start() { reset(); S.state = 'play'; }
+function inPond(x, y) { return x > POND[0] && x < POND[2] && y > POND[1] && y < POND[3]; }
+function cast(x, y) {      // 抛竿:浮漂落在点的地方,最近的一只游过来
+  x = Math.max(POND[0] + 20, Math.min(POND[2] - 20, x)); y = Math.max(POND[1] + 30, Math.min(POND[3] - 30, y));
+  S.bob = { x, y }; let best = 0, bd = 1e9;
+  S.pets.forEach((p, i) => { const d = Math.hypot(p.x - x, p.y - y); if (d < bd) { bd = d; best = i; } });
+  S.who = best; S.from = { x: S.pets[best].x, y: S.pets[best].y };
+  S.waitFor = Math.min(CFG.waitMax, CFG.waitMin + bd / 150 + Math.random() * 0.6);
+  S.phase = 'wait'; S.pt = 0;
+}
+function endRound(ok, why) {
+  const p = S.pets[S.who] || S.bob; S.tries++;
+  if (ok) { S.got++; say(p.x, p.y - 30, '抓到!', '#ffe066'); }
+  else { if (why === '没钩住') S.miss++; else S.lost++; say(p.x, p.y - 30, why, '#ff8a80'); }
+  if (S.who >= 0) S.pets[S.who] = newPet();
+  S.phase = 'cool'; S.pt = 0; S.bob = null; S.who = -1; S.hold = false;
+  if (S.got >= CFG.maxCatch) S.state = 'over';
+}
+function press() {      // 按下(点、按住都从这里进)
+  if (S.state !== 'play') return;
+  if (S.phase === 'bite') { S.phase = 'fight'; S.pt = 0; S.cur = S.box = 0.5; S.vel = S.boxV = 0; S.turnIn = 0; S.prog = CFG.startProg; S.inBox = true; S.texts = S.texts.filter(t => t.s !== '上钩了!快点!'); say(S.bob.x, S.bob.y - 40, '钩住了', '#9be7ff'); }
+  if (S.phase === 'fight') S.hold = true;
+}
+function release() { S.hold = false; }
+function update(dt) {
+  for (const t of S.texts) { t.life -= dt; t.y -= 30 * dt; }
+  S.texts = S.texts.filter(t => t.life > 0);
+  if (S.splash > 0) S.splash -= dt;
+  if (S.state !== 'play') return;
+  S.t += dt; S.pt += dt;
+  S.pets.forEach((p, i) => {      // 没上钩的随便游
+    if (i === S.who && S.phase !== 'idle' && S.phase !== 'cool') return;
+    p.x += p.vx * 40 * dt; p.y += p.vy * 40 * dt;
+    if (p.x < 50 || p.x > 370) p.vx *= -1; if (p.y < 190 || p.y > 560) p.vy *= -1;
+    p.x = Math.max(50, Math.min(370, p.x)); p.y = Math.max(190, Math.min(560, p.y));
+  });
+  if (S.phase === 'cool' && S.pt >= CFG.coolDown) { S.phase = 'idle'; S.pt = 0; }
+  if (S.phase === 'wait') {      // 上钩的那只游向浮漂
+    const p = S.pets[S.who], f = Math.min(1, S.pt / S.waitFor);
+    p.x = S.from.x + (S.bob.x - S.from.x) * f; p.y = S.from.y + (S.bob.y + 14 - S.from.y) * f;
+    if (S.pt >= S.waitFor) { S.phase = 'bite'; S.pt = 0; S.splash = 0.5; say(S.bob.x, S.bob.y - 40, '上钩了!快点!', '#ffffff'); }
+  } else if (S.phase === 'bite') {
+    if (S.pt >= CFG.hookWindow) endRound(false, '没钩住');
+  } else if (S.phase === 'fight') {
+    S.fightT = S.pt;
+    S.turnIn -= dt;      // 亮框:隔一会儿换个方向和快慢
+    if (S.turnIn <= 0) { S.boxV = (Math.random() * 2 - 1) * CFG.fishSpeed; S.turnIn = CFG.fishTurn * (0.5 + Math.random()); }
+    const half = CFG.boxW / 2;
+    S.box += S.boxV * dt;
+    if (S.box < half) { S.box = half; S.boxV = Math.abs(S.boxV); } if (S.box > 1 - half) { S.box = 1 - half; S.boxV = -Math.abs(S.boxV); }
+    S.vel += (S.hold ? CFG.holdAcc : -CFG.dropAcc) * dt;      // 光标:按住往右加速,松开往左掉
+    S.vel = Math.max(-1.2, Math.min(1.2, S.vel)); S.cur += S.vel * dt;
+    if (S.cur < 0) { S.cur = 0; S.vel = 0; } if (S.cur > 1) { S.cur = 1; S.vel = 0; }
+    S.inBox = Math.abs(S.cur - S.box) <= half;
+    S.prog += (S.inBox ? CFG.fillRate : -CFG.drainRate) * dt;
+    const p = S.pets[S.who]; p.x = S.bob.x + (S.box - 0.5) * 120; p.y = S.bob.y + 14 + Math.sin(S.pt * 12) * 3;      // 小兽跟着亮框左右挣
+    if (S.prog >= 1) { S.fightSum += S.pt; endRound(true); }
+    else if (S.prog <= 0) { S.fightSum += S.pt; endRound(false, '脱钩了'); }
+  }
+  if (S.t >= CFG.time) S.state = 'over';
+  if (S.state === 'over') { S.bob = null; S.hold = false; S.splash = 0; }      // 结束时收起鱼线
+}
+
+// ================= 画面(只读 S) =================
+const cv = document.getElementById('c'), g = cv.getContext('2d'); cv.width = W; cv.height = H;
+function blob(x, y, r, color, face) {      // 画一只小兽:圆身子加两只耳朵
+  g.fillStyle = color;
+  g.beginPath(); g.arc(x - r * 0.55, y - r * 0.75, r * 0.38, 0, 7); g.arc(x + r * 0.55, y - r * 0.75, r * 0.38, 0, 7); g.fill();
+  g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
+  if (face) { g.fillStyle = '#222'; g.beginPath(); g.arc(x - r * 0.33, y - r * 0.1, r * 0.11, 0, 7); g.arc(x + r * 0.33, y - r * 0.1, r * 0.11, 0, 7); g.fill(); }
+}
+function label(s, x, y, size, color, stroke) {      // 写字,默认带黑边
+  g.font = 'bold ' + size + 'px "Microsoft YaHei", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  if (stroke !== false) { g.lineWidth = 4; g.strokeStyle = 'rgba(0,0,0,.55)'; g.strokeText(s, x, y); }
+  g.fillStyle = color || '#fff'; g.fillText(s, x, y);
+}
+const BTN = [120, 450, 180, 56];      // 开始按钮的位置和大小
+const BAR = [30, 92, 360, 26];        // 顶部收线条的位置和大小
+function button(s) { g.fillStyle = '#ffb703'; g.beginPath(); g.roundRect(...BTN, 14); g.fill(); label(s, BTN[0] + BTN[2] / 2, BTN[1] + BTN[3] / 2, 22, '#222', false); }
+function drawBar() {
+  const [x, y, w, h] = BAR, half = CFG.boxW / 2, red = !S.inBox;
+  g.fillStyle = red ? '#5a1f1f' : '#1f3b4a'; g.beginPath(); g.roundRect(x, y, w, h, 8); g.fill();
+  g.fillStyle = red ? 'rgba(255,120,120,.45)' : '#4dd0e1'; g.fillRect(x, y + h - 6, w * Math.max(0, Math.min(1, S.prog)), 6);      // 进度:底边一条,越涨越长
+  g.fillStyle = red ? 'rgba(255,150,150,.35)' : 'rgba(255,255,255,.4)'; g.fillRect(x + (S.box - half) * w, y + 2, CFG.boxW * w, h - 9);      // 亮框
+  g.strokeStyle = '#fff'; g.lineWidth = 2; g.strokeRect(x + (S.box - half) * w, y + 2, CFG.boxW * w, h - 9);
+  g.fillStyle = red ? '#ff5252' : '#ffe066'; g.fillRect(x + S.cur * w - 2, y - 4, 4, h + 2);      // 光标:一根竖线
+  label(S.hold ? '收线中' : '松开', x + w / 2, y + h + 14, 13, S.hold ? '#ffe066' : '#cfd8d3');
+}
+function drawTexts() {      // 飘字:只在画面上错开,不改 S;贴边往里收,不压顶部计数,黑边加粗
+  g.font = 'bold 18px "Microsoft YaHei", sans-serif';
+  const placed = [];
+  for (const t of S.texts) {
+    const w = g.measureText(t.s).width, h = 22;
+    const x = Math.max(w / 2 + 6, Math.min(W - w / 2 - 6, t.x));
+    let y = Math.max(76, t.y);
+    for (let k = 0; k < 40; k++) {
+      const hit = placed.some(q => Math.abs(q.x - x) < (q.w + w) / 2 && Math.abs(q.y - y) < h);
+      if (!hit) break; y -= h;
+    }
+    y = Math.max(76, y);
+    placed.push({ x, y, w });
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = 5; g.strokeStyle = 'rgba(0,0,0,.85)'; g.strokeText(t.s, x, y);
+    g.fillStyle = t.color || '#fff'; g.fillText(t.s, x, y);
+  }
+}
+function draw() {
+  g.fillStyle = '#7fb069'; g.fillRect(0, 0, W, H);
+  g.fillStyle = '#3d7ea6'; g.beginPath(); g.roundRect(POND[0], POND[1], POND[2] - POND[0], POND[3] - POND[1], 30); g.fill();
+  for (const p of S.pets) blob(p.x, p.y, 15, '#b388eb', true);
+  blob(ROD[0], ROD[1] + 40, 20, '#4d96ff', true);      // 自己,站在岸边
+  g.strokeStyle = '#6b4f2a'; g.lineWidth = 4; g.beginPath(); g.moveTo(ROD[0] + 10, ROD[1] + 40); g.lineTo(ROD[0], ROD[1]); g.stroke();
+  if (S.bob) {
+    g.strokeStyle = 'rgba(255,255,255,.7)'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(...ROD);
+    const tight = S.phase === 'fight' ? 0 : 30; g.quadraticCurveTo((ROD[0] + S.bob.x) / 2, (ROD[1] + S.bob.y) / 2 + tight, S.bob.x, S.bob.y); g.stroke();
+    g.fillStyle = '#ff5252'; g.beginPath(); g.arc(S.bob.x, S.bob.y + (S.phase === 'bite' ? 4 : 0), 6, 0, 7); g.fill();
+  }
+  if (S.splash > 0 && S.bob) { g.strokeStyle = '#fff'; g.lineWidth = 3; for (let k = 0; k < 3; k++) { g.beginPath(); g.arc(S.bob.x, S.bob.y, 12 + k * 10 + (0.5 - S.splash) * 40, 0, 7); g.stroke(); } }
+  label('抓到 ' + S.got + '/' + CFG.maxCatch + '   出手 ' + S.tries + '   剩 ' + Math.max(0, Math.ceil(CFG.time - S.t)) + ' 秒', W / 2, 40, 20);
+  if (S.state === 'play') {
+    if (S.phase === 'fight') drawBar();
+    if (S.phase === 'idle') label('点水面抛竿(对着小兽抛,咬得快)', W / 2, 620 - 40, 15, '#ffffff');
+    if (S.phase === 'wait') label('等它咬钩……', W / 2, 620 - 40, 15, '#cfd8d3');
+  }
+  drawTexts();
+  if (S.state === 'ready') { label('冒水花时点一下,再按住/松开守住亮框', W / 2, 380, 19); button('开始'); }
+  if (S.state === 'over') { g.fillStyle = 'rgba(10,20,30,.72)'; g.fillRect(0, 0, W, H); label((S.got >= CFG.maxCatch ? '抓满了!' : '时间到,') + '抓到 ' + S.got + ' / 出手 ' + S.tries, W / 2, 380, 24); button('再来一局'); }
+}
+
+// ================= 操作 =================
+function pos(ev) { const r = cv.getBoundingClientRect(); return [(ev.clientX - r.left) / r.width * W, (ev.clientY - r.top) / r.height * H]; }
+const onBtn = (x, y) => x > BTN[0] && x < BTN[0] + BTN[2] && y > BTN[1] && y < BTN[1] + BTN[3];
+cv.addEventListener('pointerdown', ev => {
+  const [x, y] = pos(ev);
+  if (S.state !== 'play') { if (onBtn(x, y)) start(); return; }
+  if (S.phase === 'idle') { cast(x, y); return; }
+  press();
+});
+cv.addEventListener('pointerup', release);
+cv.addEventListener('pointercancel', release);
+cv.addEventListener('pointerleave', release);
+addEventListener('keydown', ev => {
+  if (ev.repeat) return;
+  if ((ev.key === ' ' || ev.key === 'Enter') && S.state !== 'play') { start(); return; }
+  if (ev.key === ' ' && S.state === 'play') { if (S.phase === 'idle') { const p = S.pets[0]; cast(p.x, p.y); } else press(); }
+});
+addEventListener('keyup', ev => { if (ev.key === ' ') release(); });
+
+// ================= 主循环 =================
+reset();
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  update(dt); draw(); requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+// ================= 试玩接口(给自动玩、调数面板、工作台用) =================
+let aimErr = 0;      // 电脑替人玩时,这一下瞄偏多少(每次重抽)
+window.PROTO = {
+  name: 'diaoyu-shouxian', cfg: CFG,
+  params: [      // 调数面板里出滑杆的数
+    { key: 'boxW', label: '亮框多宽(占整条)', min: 0.08, max: 0.5, step: 0.02 },
+    { key: 'fishSpeed', label: '亮框跑多快', min: 0.05, max: 1, step: 0.05 },
+    { key: 'fishTurn', label: '亮框几秒换方向', min: 0.2, max: 2, step: 0.1 },
+    { key: 'holdAcc', label: '按住往右多猛', min: 0.5, max: 5, step: 0.1 },
+    { key: 'dropAcc', label: '松开往左多猛', min: 0.5, max: 5, step: 0.1 },
+    { key: 'fillRate', label: '框里进度每秒涨', min: 0.05, max: 0.6, step: 0.01 },
+    { key: 'drainRate', label: '框外进度每秒掉', min: 0.05, max: 0.6, step: 0.01 },
+    { key: 'hookWindow', label: '冒水花后几秒内点', min: 0.3, max: 2, step: 0.1 },
+  ],
+  state() { return S.state === 'play' ? 'play:' + S.phase : S.state; },
+  done() { return S.state === 'over'; },
+  stats() {
+    return { 出手: S.tries, 抓到: S.got, 抓中率: S.tries ? +(S.got / S.tries).toFixed(3) : 0, 逃走或失败: S.miss + S.lost,
+      没钩住: S.miss, 脱钩: S.lost, 拉扯平均秒: S.got + S.lost ? +(S.fightSum / (S.got + S.lost)).toFixed(2) : 0, 用时秒: Math.round(S.t) };
+  },
+  moveEvery: 0.12,
+  moves() {      // 现在玩家能做什么:自动玩从里面随手挑一个(写法见自动玩.js 开头);合理的多放几份,乱来的少放
+    const idle = { name: '松开', do() {} };
+    if (S.state === 'ready') return [{ name: '开始', tap: [BTN[0] + BTN[2] / 2, BTN[1] + BTN[3] / 2] }];
+    if (S.state !== 'play') return [];
+    if (S.phase === 'idle') {      // 对着某只小兽抛,带点偏差;偶尔随手抛
+      const aim = S.pets.map(p => ({ name: '对着小兽抛', tap: [p.x + (Math.random() - 0.5) * 60, p.y + (Math.random() - 0.5) * 60] }));
+      return [...aim, ...aim, { name: '随手抛', tap: [60 + Math.random() * 300, 180 + Math.random() * 380] }];
+    }
+    if (S.phase === 'wait' || S.phase === 'cool') return [idle, idle, idle, idle, { name: '乱点', tap: [210, 400] }];
+    if (S.phase === 'bite') {      // 人反应要 0.2 秒,之后多半点得上
+      if (S.pt < 0.2) return [idle];
+      return [{ name: '提竿', tap: [210, 400] }, { name: '提竿', tap: [210, 400] }, idle];
+    }
+    if (S.phase === 'fight') {      // 看光标在框左还是框右、往哪走,带点眼误差地按一下或松开
+      aimErr = (Math.random() - 0.5) * CFG.boxW * 0.8;
+      const guess = S.cur + S.vel * 0.25, want = S.box + S.boxV * 0.25 + aimErr, gap = want - guess;
+      const hold = { name: '按住收线', drag: [210, 400, 210, 400], secs: Math.min(0.4, 0.08 + gap * 1.2) };
+      const smart = gap > 0 ? hold : idle;
+      return [smart, smart, smart, smart, smart, { name: '按太久', drag: [210, 400, 210, 400], secs: 0.45 }, idle];
+    }
+    return [];
+  },
+  restart() { start(); },
+};
+
+// ================= 调数面板(通用片段,同 调数面板_片段.js) =================
+(function () {
+  if (window.PROTO_HEADLESS || !window.PROTO || !document.body || !document.body.appendChild) return;
+  const P = window.PROTO, KEY = 'proto_preset_' + (P.name || 'x'), base = { ...P.cfg };
+  // 在工作台里打开时:不出右上角按钮,滑杆放在工作台右边的"调数"格子里,两边用 postMessage 传话
+  if (window.parent !== window) {
+    const say = () => parent.postMessage({ proto: 'hello', params: P.params, cfg: { ...P.cfg }, base }, '*');
+    addEventListener('message', e => {
+      if (e.source !== parent || !e.data) return; const d = e.data;
+      if (d.proto === 'set' && d.key in P.cfg) P.cfg[d.key] = +d.value;
+      if (d.proto === 'reset') { Object.assign(P.cfg, base); say(); }
+      if (d.proto === 'restart' && P.restart) P.restart();
+    });
+    say(); return;
+  }
+  const box = document.createElement('div');
+  box.style.cssText = 'position:fixed;right:8px;top:8px;z-index:99;font:13px/1.5 "Microsoft YaHei",sans-serif;color:#222';
+  box.innerHTML = '<button id="pk_t" style="padding:4px 10px">调数</button><div id="pk_p" style="display:none;background:#fffd;border:1px solid #999;border-radius:6px;padding:8px 10px;margin-top:4px;width:270px;max-height:80vh;overflow:auto"></div>';
+  document.body.appendChild(box);
+  const pane = box.querySelector('#pk_p'); box.querySelector('#pk_t').onclick = () => { pane.style.display = pane.style.display === 'none' ? 'block' : 'none'; };
+  const load = () => { try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) { return {}; } };
+  function draw() {
+    const sv = load();
+    pane.innerHTML = P.params.map(p => `<div>${p.label}:<b id="pk_v_${p.key}">${P.cfg[p.key]}</b><span style="color:#888">(原来 ${base[p.key]})</span><br><input type="range" data-k="${p.key}" min="${p.min}" max="${p.max}" step="${p.step}" value="${P.cfg[p.key]}" style="width:100%"></div>`).join('') +
+      `<div style="margin-top:6px">${['A', 'B'].map(n => `<button data-save="${n}">存成 ${n}</button> <button data-use="${n}" ${sv[n] ? '' : 'disabled'}>用 ${n}</button>`).join(' ')}</div>` +
+      '<div style="margin-top:6px"><button data-reset="1">回到原来的数</button> <button data-go="1">重开</button></div><div id="pk_n" style="color:#666;margin-top:4px"></div>';
+    pane.querySelectorAll('input').forEach(i => i.oninput = () => { P.cfg[i.dataset.k] = +i.value; pane.querySelector('#pk_v_' + i.dataset.k).textContent = i.value; });
+    pane.querySelectorAll('[data-save]').forEach(b => b.onclick = () => { const s = load(); s[b.dataset.save] = { ...P.cfg }; localStorage.setItem(KEY, JSON.stringify(s)); draw(); pane.querySelector('#pk_n').textContent = '已存成 ' + b.dataset.save; });
+    pane.querySelectorAll('[data-use]').forEach(b => b.onclick = () => { Object.assign(P.cfg, load()[b.dataset.use]); draw(); if (P.restart) P.restart(); pane.querySelector('#pk_n').textContent = '现在用的是 ' + b.dataset.use + ' 组,已重开'; });
+    pane.querySelector('[data-reset]').onclick = () => { Object.assign(P.cfg, base); draw(); };
+    pane.querySelector('[data-go]').onclick = () => { if (P.restart) P.restart(); };
+  }
+  draw();
+})();
+// 改动记录 2026-12-15:等咬钩 1~3 秒改 0.4~1.2 秒,进度涨速 0.3→0.55、钩住起始进度 0.3→0.45、出框掉速 0.2→0.5(电脑 30 局一只约 4.9 秒、拉扯约 1.7 秒,原来 60 秒最多 6 只、拉扯约 7 秒);顶部计数改"抓到 N/10";钩住时先抹掉"上钩了"再写"钩住了",不再叠字;一局结束收起鱼线。
+// 改动记录 2026-12-15 修字压字:飘字画面上自动错开(往上叠)、贴边往里收、不压顶部计数、黑边加粗;结束时画半透明深色底板再写结束字和按钮;只改画面,规则和手感没动。
+</script>
+</body>
+</html>

@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>冒头就抓</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #1d2a24; color: #cfd8d3;
+    font-family: "Microsoft YaHei", "PingFang SC", sans-serif; }
+  body { display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  canvas { background: #7fb069; border-radius: 10px; touch-action: none;
+    height: min(calc(100dvh - 70px), 740px, calc((100vw - 8px) * 740 / 420)); aspect-ratio: 420 / 740; }
+  p { margin: 6px 12px 0; font-size: 12px; line-height: 1.5; max-width: 520px; text-align: center; opacity: .8; }
+</style>
+</head>
+<body>
+<canvas id="c" width="420" height="740"></canvas>
+<p>操作:小兽从洞里冒头时,点(手机点按)它所在的洞圈把它抓住;缩回去前抓不到就溜了。</p>
+<script>
+// ===== 冒头就抓(nx17,从 playable 母版复制起手,2026-12-15)=====
+// 借的是"打地鼠"式的抓法:小兽从洞里轮流冒头,趁冒着的时候点下去就抓住;只做抓宠里"抓"这一步。
+// 这一版的三句话(用户已认):
+//   1. 要回答什么:这种"冒头就点"的抓法放进抓宠里,连着抓 20 次还想不想玩(手感好不好、失败烦不烦)。
+//   2. 玩到哪为止:单个网页,一屏,一种会动的目标(母版的圆身子小兽,换成粉紫色),只有一个核心操作(点洞);
+//      一局 60 秒或抓满 10 只结束;不做背包、养成、美术;不用原游戏的名字、角色、画面、文字。
+//   3. 怎么算回答了:电脑替人玩 30 局 0 报错 0 卡死,抓中率(抓到 ÷ 出手次数)在 30%~80%;用户自己玩。
+// 规则(文字来源只有一句"旅鼠轮流冒头,趁冒出时打中",以下细节是推断):
+//   - 12 个洞(3 列 4 行),每隔 spawnGap 秒在空洞里冒出一只,场上最多 maxUp 只同时冒着。
+//   - 冒头分三段:钻出 riseTime 秒 → 停 upTime 秒 → 缩回 sinkTime 秒。钻出和停着的时候都能抓,开始缩回就抓不到了。
+//   - 点一下 = 出手一次:手伸下去要 grabTime 秒才合上,合上那一刻小兽还没开始缩回就算抓到。
+//   - 能点的范围 = 算抓到的范围 = 洞上画的虚线圈(半径 holeR)。点在圈外不算出手。
+//   - 失败两种:点了空洞("空洞,没冒头")、合手时已在缩回("慢了,缩回去了")。失败后 missCD 秒手才能再伸。
+//   - 没被抓的小兽缩回去算"溜走",不算出手失败。
+// 12-15 修:小兽在"现在点也来不及"的最后 grabTime 秒就提前变暗;手伸下去时小兽正缩回,等这一手判完才移走,飘字统一写"慢了"(原来会错写成"空洞");窄屏手机画布不出界。判定规则和数都没改。
+
+// ================= 可调的数(改这里调手感) =================
+const CFG = {
+  time: 60,           // 一局几秒
+  goal: 10,           // 抓满几只提前结束
+  spawnGap: 1.2,      // 隔几秒冒出一只新的
+  maxUp: 2,           // 场上最多同时冒着几只
+  riseTime: 0.15,     // 从洞里钻出来要几秒(这段也能抓)
+  upTime: 0.55,       // 钻出来后停几秒才开始缩回
+  sinkTime: 0.2,      // 缩回去要几秒(这段抓不到)
+  grabTime: 0.12,     // 点下去后手要几秒才合上(合上时还没缩回才算抓到)
+  holeR: 50,          // 每个洞能点的圈有多大(像素),点在圈里才算出手,画面上的虚线圈就是它
+  missCD: 0.25,       // 抓空后几秒手才能再伸
+};
+// 工作台上点"几组数"时,数放在网址后缀 #cfg={...} 里带进来
+try { const m = location.hash.match(/cfg=([^&]*)/); if (m) Object.assign(CFG, JSON.parse(decodeURIComponent(m[1]))); } catch (e) {}
+
+// ================= 规则(不碰画布) =================
+const W = 420, H = 740;
+const HOLES = [];
+for (let r = 0; r < 4; r++) for (let c = 0; c < 3; c++) HOLES.push({ x: 90 + c * 120, y: 230 + r * 125 });
+let S;
+function reset() {
+  S = { state: 'ready', t: 0, mobs: [], texts: [], got: 0, shots: 0, empty: 0, late: 0, fled: 0,
+    spawnT: 0.3, grab: null, cd: 0, flash: [] };
+}
+function say(hole, s, color) {      // 飘字:一个洞只留一条,新的顶掉旧的,不压顶部计数
+  S.texts = S.texts.filter(t => t.hole !== hole);
+  const h = HOLES[hole]; S.texts.push({ hole, x: h.x, y: Math.max(100, h.y - 62), s, color: color || '#fff', life: 0.9 });
+}
+function start() { reset(); S.state = 'play'; }
+function phase(m) {      // 这只小兽现在在哪一段
+  if (m.age < CFG.riseTime) return 'rise';
+  if (m.age < CFG.riseTime + CFG.upTime) return 'up';
+  if (m.age < CFG.riseTime + CFG.upTime + CFG.sinkTime) return 'sink';
+  return 'gone';
+}
+function lift(m) {      // 露出多少(0~1),画面用
+  const p = phase(m);
+  if (p === 'rise') return m.age / CFG.riseTime;
+  if (p === 'up') return 1;
+  if (p === 'sink') return 1 - (m.age - CFG.riseTime - CFG.upTime) / CFG.sinkTime;
+  return 0;
+}
+function holeAt(x, y) { return HOLES.findIndex(h => Math.hypot(x - h.x, y - h.y) <= CFG.holeR); }
+function tapAt(x, y) {
+  if (S.state !== 'play' || S.grab || S.cd > 0) return;
+  const i = holeAt(x, y); if (i < 0) return;      // 圈外不算出手
+  S.shots++; S.grab = { hole: i, left: CFG.grabTime };
+}
+function resolveGrab() {
+  const i = S.grab.hole; S.grab = null;
+  const m = S.mobs.find(o => o.hole === i);
+  if (m && (phase(m) === 'rise' || phase(m) === 'up')) {
+    S.got++; S.mobs.splice(S.mobs.indexOf(m), 1); say(i, '抓到!', '#ffe066'); S.flash.push({ hole: i, life: 0.3, ok: true });
+    if (S.got >= CFG.goal) S.state = 'over';
+  } else if (m) { S.late++; say(i, '慢了,缩回去了', '#ff8a8a'); S.flash.push({ hole: i, life: 0.3, ok: false }); S.cd = CFG.missCD; }
+  else { S.empty++; say(i, '空洞,没冒头', '#ff8a8a'); S.flash.push({ hole: i, life: 0.3, ok: false }); S.cd = CFG.missCD; }
+}
+function update(dt) {
+  for (const t of S.texts) { t.life -= dt; t.y -= 20 * dt; }
+  S.texts = S.texts.filter(t => t.life > 0);
+  for (const f of S.flash) f.life -= dt; S.flash = S.flash.filter(f => f.life > 0);
+  if (S.state !== 'play') return;
+  S.t += dt; S.cd = Math.max(0, S.cd - dt);
+  for (const m of S.mobs) m.age += dt;
+  if (S.grab) { S.grab.left -= dt; if (S.grab.left <= 0) resolveGrab(); if (S.state !== 'play') return; }
+  for (const m of S.mobs) if (phase(m) === 'gone' && !(S.grab && S.grab.hole === m.hole)) { S.fled++; m.dead = true; }      // 手正伸向它的洞:等这一手判完再移走
+  S.mobs = S.mobs.filter(m => !m.dead);
+  S.spawnT -= dt;
+  if (S.spawnT <= 0 && S.mobs.filter(m => phase(m) !== 'gone').length < CFG.maxUp) {
+    const free = HOLES.map((h, i) => i).filter(i => !S.mobs.some(m => m.hole === i) && !(S.grab && S.grab.hole === i));
+    if (free.length) { S.mobs.push({ hole: free[Math.floor(Math.random() * free.length)], age: 0 }); S.spawnT = CFG.spawnGap; }
+  }
+  if (S.t >= CFG.time) S.state = 'over';
+}
+
+// ================= 画面(只读 S) =================
+const cv = document.getElementById('c'), g = cv.getContext('2d'); cv.width = W; cv.height = H;
+function blob(x, y, r, color, face) {      // 画一只小兽:圆身子加两只耳朵
+  g.fillStyle = color;
+  g.beginPath(); g.arc(x - r * 0.55, y - r * 0.75, r * 0.38, 0, 7); g.arc(x + r * 0.55, y - r * 0.75, r * 0.38, 0, 7); g.fill();
+  g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
+  if (face) { g.fillStyle = '#222'; g.beginPath(); g.arc(x - r * 0.33, y - r * 0.1, r * 0.11, 0, 7); g.arc(x + r * 0.33, y - r * 0.1, r * 0.11, 0, 7); g.fill(); }
+}
+function label(s, x, y, size, color, stroke) {      // 写字,默认带黑边
+  g.font = 'bold ' + size + 'px "Microsoft YaHei", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  if (stroke !== false) { g.lineWidth = 4; g.strokeStyle = 'rgba(0,0,0,.55)'; g.strokeText(s, x, y); }
+  g.fillStyle = color || '#fff'; g.fillText(s, x, y);
+}
+const BTN = [120, 450, 180, 56];      // 开始按钮的位置和大小
+function button(s) { g.fillStyle = '#ffb703'; g.beginPath(); g.roundRect(...BTN, 14); g.fill(); label(s, BTN[0] + BTN[2] / 2, BTN[1] + BTN[3] / 2, 22, '#222', false); }
+function draw() {
+  g.fillStyle = '#7fb069'; g.fillRect(0, 0, W, H);
+  HOLES.forEach((h, i) => {
+    const f = S.flash.find(o => o.hole === i);
+    g.fillStyle = f ? (f.ok ? 'rgba(255,224,102,.45)' : 'rgba(255,90,90,.4)') : 'rgba(255,255,255,.08)';
+    g.beginPath(); g.arc(h.x, h.y, CFG.holeR, 0, 7); g.fill();
+    g.setLineDash && g.setLineDash([6, 5]); g.lineWidth = 2; g.strokeStyle = 'rgba(255,255,255,.55)';
+    g.beginPath(); g.arc(h.x, h.y, CFG.holeR, 0, 7); g.stroke(); g.setLineDash && g.setLineDash([]);
+    g.fillStyle = '#3b2a1e'; g.beginPath(); g.ellipse(h.x, h.y + 18, 34, 12, 0, 0, 7); g.fill();
+  });
+  for (const m of S.mobs) {
+    const h = HOLES[m.hole], k = lift(m), p = phase(m), tooLate = p === 'sink' || m.age > CFG.riseTime + CFG.upTime - CFG.grabTime;      // 现在点下去手合上时已在缩回:提前变暗
+    if (k <= 0) continue;
+    g.save(); g.beginPath(); g.rect(h.x - 50, h.y - 70, 100, 88); g.clip();      // 洞口以下藏起来
+    blob(h.x, h.y + 18 + 22 - k * 42, 20, tooLate ? '#9a7fb8' : '#c38bff', true);
+    g.restore();
+  }
+  if (S.grab) { const h = HOLES[S.grab.hole], k = 1 - S.grab.left / CFG.grabTime;
+    g.strokeStyle = '#fff'; g.lineWidth = 4; g.beginPath(); g.arc(h.x, h.y, CFG.holeR * (1 - 0.5 * k), 0, 7); g.stroke(); }
+  g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(0, 0, W, 76);
+  label('抓到 ' + S.got + '/' + CFG.goal + '   出手 ' + S.shots + '   剩 ' + Math.max(0, Math.ceil(CFG.time - S.t)) + ' 秒', W / 2, 38, 20);
+  for (const t of S.texts) label(t.s, t.x, t.y, 17, t.color);
+  if (S.state !== 'play') { g.fillStyle = 'rgba(0,0,0,.6)'; g.fillRect(0, 0, W, H); }
+  if (S.state === 'ready') { label('小兽冒头时点它的洞圈,抓住它', W / 2, 330, 21); label('变暗就来不及了', W / 2, 370, 18, '#ddd'); button('开始'); }
+  if (S.state === 'over') {
+    label((S.got >= CFG.goal ? '抓满了!' : '时间到') + ' 抓到 ' + S.got + ' 只', W / 2, 300, 26);
+    label('出手 ' + S.shots + ' 次,抓中率 ' + (S.shots ? Math.round(S.got / S.shots * 100) : 0) + '%', W / 2, 345, 18, '#ddd');
+    label('空洞 ' + S.empty + '  慢了 ' + S.late + '  溜走 ' + S.fled + ',用时 ' + Math.round(S.t) + ' 秒', W / 2, 380, 16, '#ddd');
+    button('再来一局');
+  }
+}
+
+// ================= 操作 =================
+function pos(ev) { const r = cv.getBoundingClientRect(); return [(ev.clientX - r.left) / r.width * W, (ev.clientY - r.top) / r.height * H]; }
+const onBtn = (x, y) => x > BTN[0] && x < BTN[0] + BTN[2] && y > BTN[1] && y < BTN[1] + BTN[3];
+cv.addEventListener('pointerdown', ev => { const [x, y] = pos(ev); if (S.state !== 'play') { if (onBtn(x, y)) start(); return; } tapAt(x, y); });
+addEventListener('keydown', ev => { if ((ev.key === ' ' || ev.key === 'Enter') && S.state !== 'play') start(); });
+
+// ================= 主循环 =================
+reset();
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  update(dt); draw(); requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+// ================= 试玩接口(给自动玩、调数面板、工作台用) =================
+window.PROTO = {
+  name: 'nx17', cfg: CFG,
+  params: [      // 调数面板里出滑杆的数
+    { key: 'upTime', label: '钻出后停几秒才缩回', min: 0.3, max: 2, step: 0.1 },
+    { key: 'spawnGap', label: '隔几秒冒出一只', min: 0.3, max: 2, step: 0.1 },
+    { key: 'maxUp', label: '最多同时冒几只', min: 1, max: 5, step: 1 },
+    { key: 'grabTime', label: '手合上要几秒', min: 0, max: 0.4, step: 0.02 },
+    { key: 'holeR', label: '洞圈多大(像素)', min: 30, max: 60, step: 2 },
+    { key: 'missCD', label: '抓空后几秒能再伸手', min: 0, max: 1, step: 0.05 },
+  ],
+  state() { return S.state; },
+  done() { return S.state === 'over'; },
+  stats() { return { 出手次数: S.shots, 抓到: S.got, 抓中率: S.shots ? +(S.got / S.shots).toFixed(3) : 0,
+    失败: S.shots - S.got, 空洞: S.empty, 慢了: S.late, 溜走: S.fled, 用时秒: Math.round(S.t) }; },
+  moveEvery: 0.4,
+  moves() {      // 随手但会瞄:看到冒头的就点它的洞(手有点抖),偶尔手快点个空洞,没东西时多半等着
+    if (S.state === 'ready') return [{ name: '开始', tap: [BTN[0] + BTN[2] / 2, BTN[1] + BTN[3] / 2] }];
+    if (S.state !== 'play') return [];
+    const wait = { name: '等一等', do() {} }, jit = () => (Math.random() - 0.5) * 50;
+    const L = [wait];
+    for (const m of S.mobs) { const h = HOLES[m.hole]; for (let k = 0; k < 3; k++) L.push({ name: '点冒头的', tap: [h.x + jit(), h.y + jit()] }); }
+    const r = HOLES[Math.floor(Math.random() * HOLES.length)];
+    L.push({ name: '随手点洞', tap: [r.x, r.y] });
+    if (!S.mobs.length) L.push(wait, wait);
+    return L;
+  },
+  restart() { start(); },
+};
+
+// ================= 调数面板(通用片段,同 调数面板_片段.js) =================
+(function () {
+  if (window.PROTO_HEADLESS || !window.PROTO || !document.body || !document.body.appendChild) return;
+  const P = window.PROTO, KEY = 'proto_preset_' + (P.name || 'x'), base = { ...P.cfg };
+  // 在工作台里打开时:不出右上角按钮,滑杆放在工作台右边的"调数"格子里,两边用 postMessage 传话
+  if (window.parent !== window) {
+    const say = () => parent.postMessage({ proto: 'hello', params: P.params, cfg: { ...P.cfg }, base }, '*');
+    addEventListener('message', e => {
+      if (e.source !== parent || !e.data) return; const d = e.data;
+      if (d.proto === 'set' && d.key in P.cfg) P.cfg[d.key] = +d.value;
+      if (d.proto === 'reset') { Object.assign(P.cfg, base); say(); }
+      if (d.proto === 'restart' && P.restart) P.restart();
+    });
+    say(); return;
+  }
+  const box = document.createElement('div');
+  box.style.cssText = 'position:fixed;right:8px;top:8px;z-index:99;font:13px/1.5 "Microsoft YaHei",sans-serif;color:#222';
+  box.innerHTML = '<button id="pk_t" style="padding:4px 10px">调数</button><div id="pk_p" style="display:none;background:#fffd;border:1px solid #999;border-radius:6px;padding:8px 10px;margin-top:4px;width:270px;max-height:80vh;overflow:auto"></div>';
+  document.body.appendChild(box);
+  const pane = box.querySelector('#pk_p'); box.querySelector('#pk_t').onclick = () => { pane.style.display = pane.style.display === 'none' ? 'block' : 'none'; };
+  const load = () => { try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) { return {}; } };
+  function draw() {
+    const sv = load();
+    pane.innerHTML = P.params.map(p => `<div>${p.label}:<b id="pk_v_${p.key}">${P.cfg[p.key]}</b><span style="color:#888">(原来 ${base[p.key]})</span><br><input type="range" data-k="${p.key}" min="${p.min}" max="${p.max}" step="${p.step}" value="${P.cfg[p.key]}" style="width:100%"></div>`).join('') +
+      `<div style="margin-top:6px">${['A', 'B'].map(n => `<button data-save="${n}">存成 ${n}</button> <button data-use="${n}" ${sv[n] ? '' : 'disabled'}>用 ${n}</button>`).join(' ')}</div>` +
+      '<div style="margin-top:6px"><button data-reset="1">回到原来的数</button> <button data-go="1">重开</button></div><div id="pk_n" style="color:#666;margin-top:4px"></div>';
+    pane.querySelectorAll('input').forEach(i => i.oninput = () => { P.cfg[i.dataset.k] = +i.value; pane.querySelector('#pk_v_' + i.dataset.k).textContent = i.value; });
+    pane.querySelectorAll('[data-save]').forEach(b => b.onclick = () => { const s = load(); s[b.dataset.save] = { ...P.cfg }; localStorage.setItem(KEY, JSON.stringify(s)); draw(); pane.querySelector('#pk_n').textContent = '已存成 ' + b.dataset.save; });
+    pane.querySelectorAll('[data-use]').forEach(b => b.onclick = () => { Object.assign(P.cfg, load()[b.dataset.use]); draw(); if (P.restart) P.restart(); pane.querySelector('#pk_n').textContent = '现在用的是 ' + b.dataset.use + ' 组,已重开'; });
+    pane.querySelector('[data-reset]').onclick = () => { Object.assign(P.cfg, base); draw(); };
+    pane.querySelector('[data-go]').onclick = () => { if (P.restart) P.restart(); };
+  }
+  draw();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>潜近再出手</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #1d2a24; color: #cfd8d3;
+    font-family: "Microsoft YaHei", "PingFang SC", sans-serif; }
+  body { display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  canvas { background: #7fb069; border-radius: 10px; touch-action: none;
+    height: min(calc(100vh - 40px), 740px); aspect-ratio: 420 / 740; }
+  p { margin: 6px 12px 0; font-size: 12px; line-height: 1.5; max-width: 520px; text-align: center; opacity: .8; }
+</style>
+</head>
+<body>
+<canvas id="c" width="420" height="740"></canvas>
+<p>操作:点草地人走过去;小兽进了虚线圈、它没回头时,点它出手(出手要站定一小会儿,这时它回头就跑了)。</p>
+<script>
+// ===== 潜近再出手(playable 原型,2026-12-15 从母版复制起手)=====
+// 这一版的三句话(用户已认):
+//   1. 要回答:这种"抓"的操作放进抓宠里,连着抓 20 次还想不想玩(手感好不好、失败烦不烦)。
+//   2. 做到哪:单个网页,一屏,一种会动的目标(母版的圆身子小兽画法,换成紫色),只有一个核心操作(点:点草地走、点小兽出手);
+//      一局 60 秒或抓满 10 只结束;不做背包、养成、美术;不用原游戏的名字、角色、画面、文字。
+//   3. 怎么算回答了:电脑替人玩 30 局 0 报错 0 卡死,抓中率(抓到 ÷ 出手次数)在 30%~80%;用户每个玩 3 局,说前 3 名。
+// 参考(只借操作):一款二游大世界里"冲过去贴近、停下、举枪打中即得"的实机片段。核过的实机:先冲刺贴近,停下站定再出手,
+//   出手约 2~3.5 秒、打中立刻弹获得提示,没有过场;实机里没看到警觉提示,也没拍到被发现飞走。
+//   所以这里照实机加了"出手要先站定一小会儿",回头张望、被看见就跑是本次想法里的,不是实机看到的。
+
+// ================= 可调的数(改这里调手感) =================
+const CFG = {
+  time: 60,           // 一局几秒
+  goal: 10,           // 抓满几只提前结束
+  pets: 2,            // 场上同时有几只小兽
+  speed: 170,         // 人每秒走多少像素
+  petSpeed: 28,       // 小兽低头吃草时每秒挪多少像素
+  range: 120,         // 射程:人离小兽多近才能出手(像素,画面上是人周围的虚线圈)
+  aim: 0.55,          // 出手要站定几秒才打出去(这段时间它回头就跑了)
+  hitR: 19,           // 点的位置离小兽中心多近算点中(像素;小兽身子半径 16)。点中就锁定它,出手时准星跟着它走,站定那会儿它挪了也不偏
+  tapR: 44,           // 点的位置离小兽多近算"点的是它"(比 hitR 宽,好点;落在 hitR 外、tapR 内算点偏了,出手后打偏)
+  fan: 70,            // 小兽回头时画面上视线扇形的张角(度,只管画,不改规则:被看见仍按 sight 的距离算)
+  sight: 190,         // 小兽回头时看多远:这么近之内你在走或在出手,就被看见
+  lookEvery: 2.0,     // 小兽平均几秒回头一次(2026-12-15 修完打偏后抓中率到 0.87,从 2.6 调到 2.0)
+  lookJitter: 1.2,    // 回头间隔随机上下浮动几秒(越大越难猜)
+  warn: 0.3,          // 回头前头顶冒"?"提前几秒
+  lookTime: 1.3,      // 一次回头张望看几秒
+  missScare: 1,       // 打偏了小兽会不会被吓跑(1 会,0 不会)
+  respawn: 1.0,       // 跑掉或抓到后,几秒补一只新的
+};
+// 工作台上点"几组数"时,数放在网址后缀 #cfg={...} 里带进来
+try { const m = location.hash.match(/cfg=([^&]*)/); if (m) Object.assign(CFG, JSON.parse(decodeURIComponent(m[1]))); } catch (e) {}
+
+// ================= 规则(不碰画布) =================
+const W = 420, H = 740;
+let S;
+function nextLook() { return Math.max(0.6, CFG.lookEvery + (Math.random() * 2 - 1) * CFG.lookJitter); }
+function newPet() {
+  const a = Math.random() * Math.PI * 2;
+  return { x: 50 + Math.random() * 320, y: 110 + Math.random() * 360, vx: Math.cos(a), vy: Math.sin(a),
+    mode: 'graze', timer: nextLook(), alive: true, fade: 0 };      // mode: graze 低头 / warn 要回头 / look 张望 / flee 逃 / gone 不在
+}
+function reset() {
+  S = { state: 'ready', t: 0, px: W / 2, py: 640, tx: W / 2, ty: 640, pets: [], texts: [], fx: [],
+    got: 0, shots: 0, miss: 0, fled: 0, fledShot: 0, aim: null, lastEnd: '' };
+  for (let i = 0; i < CFG.pets; i++) S.pets.push(newPet());
+}
+function say(x, y, s, color) { S.texts.push({ x, y, s, color: color || '#fff', life: 1.0 }); }
+function start() { reset(); S.state = 'play'; }
+function moving() { return Math.hypot(S.tx - S.px, S.ty - S.py) > 1; }
+function scare(p, why) {      // 小兽逃走
+  if (p.mode === 'flee' || p.mode === 'gone') return;
+  const a = Math.atan2(p.y - S.py, p.x - S.px);
+  p.mode = 'flee'; p.vx = Math.cos(a); p.vy = Math.sin(a); p.timer = 0.6;
+  say(p.x, p.y - 26, why, '#ff8fa3');
+}
+function petAt(x, y) {      // 点的位置附近有没有能出手的小兽(点得宽一点,好点)
+  let best = null, bd = 1e9;
+  for (const p of S.pets) { if (p.mode === 'flee' || p.mode === 'gone') continue; const d = Math.hypot(p.x - x, p.y - y); if (d < CFG.tapR && d < bd) { bd = d; best = p; } }
+  return best;
+}
+function tap(x, y) {      // 唯一的核心操作:点
+  if (S.state !== 'play' || S.aim) return;
+  const p = petAt(x, y);
+  if (p && Math.hypot(p.x - S.px, p.y - S.py) <= CFG.range) {      // 射程内点到小兽:站定出手
+    S.tx = S.px; S.ty = S.py; S.shots++;
+    S.aim = { p, ox: x - p.x, oy: y - p.y, x, y, t: 0, lock: Math.hypot(x - p.x, y - p.y) <= CFG.hitR }; return;      // 记下点在小兽身上哪,准星跟着它走
+  }
+  if (p) say(S.px, S.py - 30, '太远了', '#ffffffcc');
+  S.tx = Math.max(20, Math.min(W - 20, x)); S.ty = Math.max(90, Math.min(H - 30, y));
+}
+function update(dt) {
+  for (const t of S.texts) { t.life -= dt; t.y -= 30 * dt; }
+  S.texts = S.texts.filter(t => t.life > 0);
+  for (const f of S.fx) f.life -= dt; S.fx = S.fx.filter(f => f.life > 0);
+  if (S.state !== 'play') return;
+  S.t += dt;
+  // 人走
+  const dx = S.tx - S.px, dy = S.ty - S.py, d = Math.hypot(dx, dy), step = CFG.speed * dt;
+  if (d > step) { S.px += dx / d * step; S.py += dy / d * step; } else { S.px = S.tx; S.py = S.ty; }
+  // 小兽
+  for (let i = 0; i < S.pets.length; i++) {
+    const p = S.pets[i];
+    p.timer -= dt;
+    if (p.mode === 'gone') { if (p.timer <= 0) S.pets[i] = newPet(); continue; }
+    if (p.mode === 'flee') { p.x += p.vx * 320 * dt; p.y += p.vy * 320 * dt; if (p.timer <= 0) { p.mode = 'gone'; p.timer = CFG.respawn; } continue; }
+    if (p.mode === 'graze') { p.x += p.vx * CFG.petSpeed * dt; p.y += p.vy * CFG.petSpeed * dt;
+      if (p.x < 40 || p.x > W - 40) p.vx *= -1; if (p.y < 110 || p.y > 560) p.vy *= -1;
+      p.x = Math.max(40, Math.min(W - 40, p.x)); p.y = Math.max(110, Math.min(560, p.y));
+      if (p.timer <= 0) { p.mode = 'warn'; p.timer = CFG.warn; } }
+    else if (p.mode === 'warn') { if (p.timer <= 0) { p.mode = 'look'; p.timer = CFG.lookTime; } }
+    else if (p.mode === 'look') {
+      const near = Math.hypot(p.x - S.px, p.y - S.py) < CFG.sight;
+      if (near && (moving() || S.aim)) { if (S.aim && S.aim.p === p) { S.fledShot++; S.aim = null; } S.fled++; scare(p, '被看见,跑了'); continue; }
+      if (p.timer <= 0) { p.mode = 'graze'; p.timer = nextLook(); }
+    }
+  }
+  // 出手
+  if (S.aim) {
+    const a = S.aim; a.t += dt;
+    a.x = a.p.x + a.ox; a.y = a.p.y + a.oy;      // 准星跟着小兽走
+    if (a.p.mode === 'flee' || a.p.mode === 'gone') S.aim = null;
+    else if (a.t >= CFG.aim) {
+      const p = a.p; S.aim = null;
+      S.fx.push({ x: a.x, y: a.y, life: 0.35 });
+      if (a.lock) {      // 点中了就算打中;打偏只在点在小兽外面时发生
+        S.got++; say(p.x, p.y - 26, '抓到!', '#ffe066'); S.fx.push({ x: p.x, y: p.y, life: 0.5, star: 1 });
+        p.mode = 'gone'; p.timer = CFG.respawn;
+      } else {
+        S.miss++; say(a.x, a.y - 20, '打偏', '#ff8fa3');
+        if (CFG.missScare) scare(p, '吓跑了');
+      }
+    }
+  }
+  if (S.t >= CFG.time || S.got >= CFG.goal) { S.state = 'over'; S.lastEnd = S.got >= CFG.goal ? '抓满了' : '时间到'; S.aim = null; }
+}
+
+// ================= 画面(只读 S) =================
+const cv = document.getElementById('c'), g = cv.getContext('2d'); cv.width = W; cv.height = H;
+function blob(x, y, r, color, face) {      // 画一只小兽:圆身子加两只耳朵
+  g.fillStyle = color;
+  g.beginPath(); g.arc(x - r * 0.55, y - r * 0.75, r * 0.38, 0, 7); g.arc(x + r * 0.55, y - r * 0.75, r * 0.38, 0, 7); g.fill();
+  g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
+  if (face) { g.fillStyle = '#222'; g.beginPath(); g.arc(x - r * 0.33, y - r * 0.1, r * 0.11, 0, 7); g.arc(x + r * 0.33, y - r * 0.1, r * 0.11, 0, 7); g.fill(); }
+}
+function label(s, x, y, size, color, stroke) {      // 写字,默认带黑边
+  g.font = 'bold ' + size + 'px "Microsoft YaHei", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  if (stroke !== false) { g.lineWidth = 4; g.strokeStyle = 'rgba(0,0,0,.55)'; g.strokeText(s, x, y); }
+  g.fillStyle = color || '#fff'; g.fillText(s, x, y);
+}
+const BTN = [120, 450, 180, 56];      // 开始按钮的位置和大小
+function button(s) { g.fillStyle = '#ffb703'; g.beginPath(); g.roundRect(...BTN, 14); g.fill(); label(s, BTN[0] + BTN[2] / 2, BTN[1] + BTN[3] / 2, 22, '#222', false); }
+function draw() {
+  g.fillStyle = '#7fb069'; g.fillRect(0, 0, W, H);
+  // 小兽张望时的视线圈
+  for (const p of S.pets) if (p.mode === 'look') {
+    g.fillStyle = 'rgba(255,80,80,.10)'; g.beginPath(); g.arc(p.x, p.y, CFG.sight, 0, 7); g.fill();      // 淡圈:真正会被看见的范围
+    const a = Math.atan2(S.py - p.y, S.px - p.x), h = CFG.fan * Math.PI / 360;      // 扇形:它回头朝你这边看
+    g.fillStyle = 'rgba(255,60,60,.32)'; g.beginPath(); g.moveTo(p.x, p.y); g.arc(p.x, p.y, CFG.sight, a - h, a + h); g.closePath(); g.fill();
+    g.strokeStyle = 'rgba(255,40,40,.85)'; g.lineWidth = 2; g.stroke();
+  }
+  // 人的射程圈
+  if (S.state === 'play') { g.setLineDash([6, 6]); g.strokeStyle = 'rgba(255,255,255,.55)'; g.lineWidth = 2; g.beginPath(); g.arc(S.px, S.py, CFG.range, 0, 7); g.stroke(); g.setLineDash([]); }
+  for (const p of S.pets) {
+    if (p.mode === 'gone') continue;
+    g.globalAlpha = p.mode === 'flee' ? Math.max(0, p.timer / 0.6) : 1;
+    blob(p.x, p.y, 16, p.mode === 'look' ? '#c77dff' : '#9d4edd', p.mode === 'look' || p.mode === 'flee');
+    g.globalAlpha = 1;
+    if (p.mode === 'graze') { g.fillStyle = 'rgba(46,125,50,.9)'; g.beginPath(); g.roundRect(p.x - 17, p.y + 19, 34, 17, 6); g.fill(); label('吃草', p.x, p.y + 28, 12, '#fff', false); }      // 背对着、低头吃草
+    if (p.mode === 'warn') label('?', p.x, p.y - 34, 22, '#ffe066');
+    if (p.mode === 'look') label('!', p.x, p.y - 34, 24, '#ff5d5d');
+  }
+  blob(S.px, S.py, 20, '#4d96ff', true);
+  if (S.aim) {      // 出手蓄力:准星圈收紧
+    const k = 1 - S.aim.t / CFG.aim; g.strokeStyle = '#ffe066'; g.lineWidth = 3;
+    g.beginPath(); g.arc(S.aim.x, S.aim.y, CFG.hitR + 26 * k, 0, 7); g.stroke();
+    g.beginPath(); g.moveTo(S.px, S.py); g.lineTo(S.aim.x, S.aim.y); g.stroke();
+    // 人身上也画一个正在收紧的准星圈:告诉你"正在出手,别动"
+    const r = 24 + 30 * k; g.strokeStyle = '#ff9f1c'; g.lineWidth = 4;
+    g.beginPath(); g.arc(S.px, S.py, r, 0, 7); g.stroke();
+    g.lineWidth = 3; g.beginPath();
+    for (let i = 0; i < 4; i++) { const t = i * Math.PI / 2; g.moveTo(S.px + Math.cos(t) * (r - 8), S.py + Math.sin(t) * (r - 8)); g.lineTo(S.px + Math.cos(t) * (r + 8), S.py + Math.sin(t) * (r + 8)); }
+    g.stroke(); label('出手中', S.px, S.py + r + 14, 14, '#ff9f1c');
+  }
+  for (const f of S.fx) { g.fillStyle = f.star ? 'rgba(255,224,102,' + f.life * 1.6 + ')' : 'rgba(255,160,60,' + f.life * 2 + ')'; g.beginPath(); g.arc(f.x, f.y, (f.star ? 30 : 14) * (1.3 - f.life), 0, 7); g.fill(); }
+  label('抓到 ' + S.got + '/' + CFG.goal + '   出手 ' + S.shots + '   剩 ' + Math.max(0, Math.ceil(CFG.time - S.t)) + ' 秒', W / 2, 40, 18);
+  const placed = [];      // 飘字错开:贴边往里收,重叠的往上叠,不压顶部计数
+  g.font = 'bold 18px "Microsoft YaHei", sans-serif';
+  for (const t of S.texts) {
+    const hw = g.measureText(t.s).width / 2 + 4, x = Math.min(W - hw, Math.max(hw, t.x));
+    let y = Math.max(70, t.y), n = 0;
+    while (n++ < 30 && placed.some(q => Math.abs(q.x - x) < q.hw + hw && Math.abs(q.y - y) < 22)) y -= 22;
+    if (y < 70) { y = Math.max(70, t.y); n = 0; while (n++ < 30 && placed.some(q => Math.abs(q.x - x) < q.hw + hw && Math.abs(q.y - y) < 22)) y += 22; }
+    placed.push({ x, y, hw }); label(t.s, x, y, 18, t.color);
+  }
+  if (S.state === 'ready') { label('它低头时靠近,进圈点它出手', W / 2, 360, 22); label('它头顶冒"?"就停下别动', W / 2, 395, 18); button('开始'); }
+  if (S.state === 'over') { g.fillStyle = 'rgba(10,15,30,.78)'; g.fillRect(0, 0, W, H); label(S.lastEnd + ',抓到 ' + S.got + ' 只', W / 2, 360, 26); label('出手 ' + S.shots + ' 次,打偏 ' + S.miss + ',被看见跑了 ' + S.fled, W / 2, 400, 16); button('再来一局'); }
+}
+
+// ================= 操作 =================
+function pos(ev) { const r = cv.getBoundingClientRect(); return [(ev.clientX - r.left) / r.width * W, (ev.clientY - r.top) / r.height * H]; }
+const onBtn = (x, y) => x > BTN[0] && x < BTN[0] + BTN[2] && y > BTN[1] && y < BTN[1] + BTN[3];
+cv.addEventListener('pointerdown', ev => { const [x, y] = pos(ev); if (S.state !== 'play') { if (onBtn(x, y)) start(); return; } tap(x, y); });
+addEventListener('keydown', ev => { if ((ev.key === ' ' || ev.key === 'Enter') && S.state !== 'play') start(); });
+
+// ================= 主循环 =================
+reset();
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  update(dt); draw(); requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+// ================= 试玩接口(给自动玩、调数面板、工作台用) =================
+function gauss() { return (Math.random() + Math.random() + Math.random() - 1.5) * 1.4; }      // 约等于标准正态,替玩家手抖用
+window.PROTO = {
+  name: 'qianjin-chushou', cfg: CFG,
+  params: [      // 调数面板里出滑杆的数
+    { key: 'petSpeed', label: '小兽每秒挪多少像素', min: 0, max: 80, step: 2 },
+    { key: 'range', label: '射程(像素)', min: 60, max: 220, step: 10 },
+    { key: 'aim', label: '出手要站定几秒', min: 0, max: 1.2, step: 0.05 },
+    { key: 'hitR', label: '离中心多近算打中', min: 10, max: 44, step: 2 },
+    { key: 'sight', label: '小兽回头看多远', min: 80, max: 320, step: 10 },
+    { key: 'lookEvery', label: '平均几秒回头一次', min: 1, max: 6, step: 0.2 },
+    { key: 'warn', label: '回头前"?"提前几秒', min: 0, max: 1.2, step: 0.05 },
+    { key: 'lookTime', label: '回头看几秒', min: 0.4, max: 3, step: 0.1 },
+  ],
+  state() { return S.state; },
+  done() { return S.state === 'over'; },
+  stats() { return { 出手次数: S.shots, 抓到: S.got, 抓中率: S.shots ? +(S.got / S.shots).toFixed(3) : 0, 失败: S.miss + S.fledShot,
+    打偏: S.miss, 被看见跑了: S.fled, 出手中被看见: S.fledShot, 用时秒: Math.round(S.t) }; },
+  moveEvery: 0.5,
+  moves() {      // 现在玩家能做什么:自动玩从里面随手挑一个。像个"随手但会瞄"的人:多是走近、瞄准出手,偶尔停一下,少量乱点
+    if (S.state === 'ready') return [{ name: '开始', tap: [BTN[0] + BTN[2] / 2, BTN[1] + BTN[3] / 2] }];
+    if (S.state !== 'play') return [];
+    const out = [{ name: '乱点', tap: [20 + Math.random() * (W - 40), 100 + Math.random() * (H - 140)] }];
+    for (const p of S.pets) {
+      if (p.mode === 'flee' || p.mode === 'gone') continue;
+      const d = Math.hypot(p.x - S.px, p.y - S.py);
+      if (d <= CFG.range * 0.95) {      // 射程内:瞄着点它,手有点抖
+        const k = p.mode === 'graze' ? 3 : 1;      // 看见它低头更爱出手,看到"?""!"也有时手快
+        for (let i = 0; i < k; i++) out.push({ name: '出手', tap: [p.x + gauss() * 9, p.y + gauss() * 9] });
+        if (p.mode !== 'graze') out.push({ name: '站着等', tap: [S.px, S.py] }, { name: '站着等', tap: [S.px, S.py] });
+      } else {      // 射程外:往它那边走到射程里
+        const a = Math.atan2(S.py - p.y, S.px - p.x), r = CFG.range * 0.75;
+        const go = { name: '走近', tap: [p.x + Math.cos(a) * r + gauss() * 15, p.y + Math.sin(a) * r + gauss() * 15] };
+        if (p.mode === 'graze') out.push(go, go, go); else out.push(go, { name: '站着等', tap: [S.px, S.py] }, { name: '站着等', tap: [S.px, S.py] });
+      }
+    }
+    return out;
+  },
+  restart() { start(); },
+};
+
+// ================= 调数面板(通用片段,同 调数面板_片段.js) =================
+(function () {
+  if (window.PROTO_HEADLESS || !window.PROTO || !document.body || !document.body.appendChild) return;
+  const P = window.PROTO, KEY = 'proto_preset_' + (P.name || 'x'), base = { ...P.cfg };
+  // 在工作台里打开时:不出右上角按钮,滑杆放在工作台右边的"调数"格子里,两边用 postMessage 传话
+  if (window.parent !== window) {
+    const say = () => parent.postMessage({ proto: 'hello', params: P.params, cfg: { ...P.cfg }, base }, '*');
+    addEventListener('message', e => {
+      if (e.source !== parent || !e.data) return; const d = e.data;
+      if (d.proto === 'set' && d.key in P.cfg) P.cfg[d.key] = +d.value;
+      if (d.proto === 'reset') { Object.assign(P.cfg, base); say(); }
+      if (d.proto === 'restart' && P.restart) P.restart();
+    });
+    say(); return;
+  }
+  const box = document.createElement('div');
+  box.style.cssText = 'position:fixed;right:8px;top:8px;z-index:99;font:13px/1.5 "Microsoft YaHei",sans-serif;color:#222';
+  box.innerHTML = '<button id="pk_t" style="padding:4px 10px">调数</button><div id="pk_p" style="display:none;background:#fffd;border:1px solid #999;border-radius:6px;padding:8px 10px;margin-top:4px;width:270px;max-height:80vh;overflow:auto"></div>';
+  document.body.appendChild(box);
+  const pane = box.querySelector('#pk_p'); box.querySelector('#pk_t').onclick = () => { pane.style.display = pane.style.display === 'none' ? 'block' : 'none'; };
+  const load = () => { try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) { return {}; } };
+  function draw() {
+    const sv = load();
+    pane.innerHTML = P.params.map(p => `<div>${p.label}:<b id="pk_v_${p.key}">${P.cfg[p.key]}</b><span style="color:#888">(原来 ${base[p.key]})</span><br><input type="range" data-k="${p.key}" min="${p.min}" max="${p.max}" step="${p.step}" value="${P.cfg[p.key]}" style="width:100%"></div>`).join('') +
+      `<div style="margin-top:6px">${['A', 'B'].map(n => `<button data-save="${n}">存成 ${n}</button> <button data-use="${n}" ${sv[n] ? '' : 'disabled'}>用 ${n}</button>`).join(' ')}</div>` +
+      '<div style="margin-top:6px"><button data-reset="1">回到原来的数</button> <button data-go="1">重开</button></div><div id="pk_n" style="color:#666;margin-top:4px"></div>';
+    pane.querySelectorAll('input').forEach(i => i.oninput = () => { P.cfg[i.dataset.k] = +i.value; pane.querySelector('#pk_v_' + i.dataset.k).textContent = i.value; });
+    pane.querySelectorAll('[data-save]').forEach(b => b.onclick = () => { const s = load(); s[b.dataset.save] = { ...P.cfg }; localStorage.setItem(KEY, JSON.stringify(s)); draw(); pane.querySelector('#pk_n').textContent = '已存成 ' + b.dataset.save; });
+    pane.querySelectorAll('[data-use]').forEach(b => b.onclick = () => { Object.assign(P.cfg, load()[b.dataset.use]); draw(); if (P.restart) P.restart(); pane.querySelector('#pk_n').textContent = '现在用的是 ' + b.dataset.use + ' 组,已重开'; });
+    pane.querySelector('[data-reset]').onclick = () => { Object.assign(P.cfg, base); draw(); };
+    pane.querySelector('[data-go]').onclick = () => { if (P.restart) P.restart(); };
+  }
+  draw();
+})();
+// 改动记录 2026-12-15:修"点中了却判打偏"——点中(离中心 hitR 内)就锁定小兽,出手 0.55 秒准星跟着它走,打偏只在点在小兽外面时发生;
+//   能点的范围 44 挪进 CFG.tapR;小兽回头画红色视线扇形(CFG.fan,只管画)、低头画"吃草"小标;出手时人身上画收紧的准星圈和"出手中"。
+//   修完自动玩抓中率 0.87 超出 0.3~0.8,把 lookEvery 默认从 2.6 调到 2.0。
+// 改动记录 2026-12-15 修字压字:飘字自动错开(往上叠、贴边往里收、不压顶部计数);结束时画半透明深色底板再写结束字和按钮;只改画面,规则和 CFG 没动。
+</script>
+</body>
+</html>

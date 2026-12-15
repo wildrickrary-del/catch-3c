@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>投网罩鱼群</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #1d2a24; color: #cfd8d3;
+    font-family: "Microsoft YaHei", "PingFang SC", sans-serif; }
+  body { display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  canvas { background: #2f6f8f; border-radius: 10px; touch-action: none;
+    height: min(calc(100vh - 40px), 740px); aspect-ratio: 420 / 740; }
+  p { margin: 6px 12px 0; font-size: 12px; line-height: 1.5; max-width: 520px; text-align: center; opacity: .8; }
+</style>
+</head>
+<body>
+<canvas id="c" width="420" height="740"></canvas>
+<p>操作:点(手机按)池子里哪里,网就投到哪里,网飞过去要一小会儿,落下罩住的鱼有机会抓到。</p>
+<script>
+// ===== 投网罩鱼群(2026-12-15 从 playable 母版复制起手)=====
+// 这一版的三句话(开工约束,用户已认):
+//   1. 要回答:这种"抓"的操作放进抓宠里,连着抓 20 次还想不想玩(手感好不好、失败烦不烦)。
+//   2. 做到哪:单个网页,一屏,一种会动的目标(用母版的圆身子小兽画法,换颜色即可),只有一个核心操作(点哪投哪);
+//      一局 60 秒或抓满 10 只结束(网 20 张用完也结束);不做背包、养成、美术;不用原游戏的名字、角色、画面、文字。
+//   3. 怎么算回答了:电脑替人玩 30 局 0 报错 0 卡死,抓中率(抓到 ÷ 出手次数)在 30%~80%;用户每个玩 3 局,说前 3 名。
+// 借的操作(参考实机卡片,核过的为准):人站池边不动只管投网;俯看整池,点落点投出,网飞一下再铺开;
+//   网圈里的鱼逐条判定,同一网里可以有抓到、也有"脱网"的;网数有限(实机是行动点,这里简化成张数)。
+//   实机出手到出分约 3.5 秒,这里缩到 0.6 秒落网、马上出分(为了 60 秒里能投 20 网);实机有大中小三种网,这里只留一种。
+//   "鱼群会躲开刚落网的位置"是初步想法,卡片里没看到,保留待人试。
+
+// ================= 可调的数(改这里调手感) =================
+const CFG = {
+  time: 60,           // 一局几秒
+  goal: 10,           // 抓满几只就提前结束
+  nets: 20,           // 一局有几张网(投一次用一张)
+  fish: 10,           // 池子里同时有几条鱼
+  fishSpeed: 55,      // 鱼平时每秒游多少像素
+  schoolPull: 0.8,    // 鱼往鱼群中心靠的劲,越大越抱团(0 就是各游各的)
+  flyTime: 0.6,       // 网从出手到落下要几秒(这段时间鱼还在游)
+  reload: 0.35,       // 投完一网后隔几秒才能投下一网
+  netR: 42,           // 网落下罩住的半径(像素)
+  catchChance: 0.7,   // 罩住的每条鱼有多大机会真抓到(0~1),没抓到就"脱网"
+  maxPerNet: 2,       // 一网最多抓几条
+  scareR: 120,        // 网落下时,离落点多近的鱼会吓跑(像素)
+  fleeSpeed: 170,     // 吓跑时每秒游多少像素
+  fleeTime: 0.9,      // 吓跑持续几秒
+  respawn: 1.2,       // 抓走一条后几秒补一条新的
+};
+// 工作台上点"几组数"时,数放在网址后缀 #cfg={...} 里带进来
+try { const m = location.hash.match(/cfg=([^&]*)/); if (m) Object.assign(CFG, JSON.parse(decodeURIComponent(m[1]))); } catch (e) {}
+
+// ================= 规则(不碰画布) =================
+const W = 420, H = 740, POOL = { x1: 24, y1: 90, x2: 396, y2: 610 };      // 池子范围
+const PLAYER = [W / 2, 668];      // 人站在池边不动
+let S;
+function inPool(x, y) { return x > POOL.x1 && x < POOL.x2 && y > POOL.y1 && y < POOL.y2; }
+function newFish(edge) {
+  const a = Math.random() * Math.PI * 2;
+  let x, y;
+  if (edge) { const side = Math.floor(Math.random() * 4);      // 新鱼从池边游进来
+    x = side === 0 ? POOL.x1 + 8 : side === 1 ? POOL.x2 - 8 : POOL.x1 + Math.random() * (POOL.x2 - POOL.x1);
+    y = side === 2 ? POOL.y1 + 8 : side === 3 ? POOL.y2 - 8 : POOL.y1 + Math.random() * (POOL.y2 - POOL.y1); }
+  else { x = S.cx + (Math.random() - 0.5) * 160; y = S.cy + (Math.random() - 0.5) * 160; }
+  return { x, y, vx: Math.cos(a), vy: Math.sin(a), flee: 0, fx: 0, fy: 0, wob: Math.random() * 6 };
+}
+function reset() {
+  S = { state: 'ready', t: 0, cx: W / 2, cy: 330, ca: Math.random() * 6.28, fish: [], net: null, splash: [], cd: 0,
+    texts: [], got: 0, thrown: 0, netsLeft: CFG.nets, miss: 0, slip: 0, pend: [] };
+  for (let i = 0; i < CFG.fish; i++) S.fish.push(newFish(false));
+}
+function say(x, y, s, color) { S.texts.push({ x, y, s, color: color || '#fff', life: 1.0 }); }
+function start() { reset(); S.state = 'play'; }
+function throwNet(x, y) {      // 点哪投哪:飞行中、冷却中、没网、点到池外都不算出手
+  if (S.state !== 'play' || S.net || S.cd > 0 || S.netsLeft <= 0) return false;
+  x = Math.max(POOL.x1, Math.min(POOL.x2, x)); y = Math.max(POOL.y1, Math.min(POOL.y2, y));
+  S.net = { x, y, t: 0 }; S.netsLeft--; S.thrown++; return true;
+}
+function land(n) {
+  const inside = S.fish.filter(f => Math.hypot(f.x - n.x, f.y - n.y) < CFG.netR)
+    .sort((a, b) => Math.hypot(a.x - n.x, a.y - n.y) - Math.hypot(b.x - n.x, b.y - n.y));
+  let caught = 0, slipped = 0;
+  for (const f of inside) {
+    if (caught < CFG.maxPerNet && S.got < CFG.goal && Math.random() < CFG.catchChance) { caught++; f.dead = true; S.got++; S.pend.push(CFG.respawn); }
+    else { S.slip++; slipped++; }
+  }
+  if (caught || slipped) say(n.x, n.y - 14, (caught ? '抓到 ' + caught + ' 条' : '') + (caught && slipped ? '、' : '') + (slipped ? '脱网 ' + slipped + ' 条' : ''), caught ? '#ffe066' : '#ff9a9a');
+  if (!inside.length) { S.miss++; say(n.x, n.y, '没罩住', '#ffb0b0'); }
+  S.splash.push({ x: n.x, y: n.y, life: 0.5, gold: caught > 0 });
+  S.fish = S.fish.filter(f => !f.dead);
+  for (const f of S.fish) { const dx = f.x - n.x, dy = f.y - n.y, d = Math.hypot(dx, dy) || 1;      // 鱼群躲开刚落网的地方
+    if (d < CFG.scareR) { f.flee = CFG.fleeTime; f.fx = dx / d; f.fy = dy / d; } }
+  const dx = S.cx - n.x, dy = S.cy - n.y, d = Math.hypot(dx, dy) || 1;
+  if (d < CFG.scareR * 1.5) S.ca = Math.atan2(dy, dx);      // 鱼群中心也转头往反方向走
+  S.cd = CFG.reload;
+}
+function update(dt) {
+  for (const t of S.texts) { t.life -= dt; t.y -= 30 * dt; }
+  S.texts = S.texts.filter(t => t.life > 0);
+  for (const s of S.splash) s.life -= dt; S.splash = S.splash.filter(s => s.life > 0);
+  if (S.state !== 'play') return;
+  S.t += dt; S.cd = Math.max(0, S.cd - dt);
+  // 鱼群中心慢慢游、碰边转头
+  S.ca += (Math.random() - 0.5) * 2.5 * dt;
+  S.cx += Math.cos(S.ca) * CFG.fishSpeed * 0.6 * dt; S.cy += Math.sin(S.ca) * CFG.fishSpeed * 0.6 * dt;
+  if (S.cx < POOL.x1 + 70 || S.cx > POOL.x2 - 70) { S.ca = Math.PI - S.ca; S.cx = Math.max(POOL.x1 + 70, Math.min(POOL.x2 - 70, S.cx)); }
+  if (S.cy < POOL.y1 + 70 || S.cy > POOL.y2 - 70) { S.ca = -S.ca; S.cy = Math.max(POOL.y1 + 70, Math.min(POOL.y2 - 70, S.cy)); }
+  for (const f of S.fish) {
+    if (f.flee > 0) { f.flee -= dt; f.x += f.fx * CFG.fleeSpeed * dt; f.y += f.fy * CFG.fleeSpeed * dt; }
+    else {
+      const a = Math.atan2(f.vy, f.vx) + (Math.random() - 0.5) * 4 * dt;
+      let vx = Math.cos(a), vy = Math.sin(a);
+      const dx = S.cx - f.x, dy = S.cy - f.y, d = Math.hypot(dx, dy) || 1;
+      vx += dx / d * CFG.schoolPull * Math.min(1, d / 60); vy += dy / d * CFG.schoolPull * Math.min(1, d / 60);
+      const m = Math.hypot(vx, vy) || 1; f.vx = vx / m; f.vy = vy / m;
+      f.x += f.vx * CFG.fishSpeed * dt; f.y += f.vy * CFG.fishSpeed * dt;
+    }
+    if (f.x < POOL.x1 + 8 || f.x > POOL.x2 - 8) { f.vx *= -1; f.fx *= -1; } if (f.y < POOL.y1 + 8 || f.y > POOL.y2 - 8) { f.vy *= -1; f.fy *= -1; }
+    f.x = Math.max(POOL.x1 + 8, Math.min(POOL.x2 - 8, f.x)); f.y = Math.max(POOL.y1 + 8, Math.min(POOL.y2 - 8, f.y));
+    f.wob += dt * 8;
+  }
+  if (S.net) { S.net.t += dt; if (S.net.t >= CFG.flyTime) { const n = S.net; S.net = null; land(n); } }
+  for (let i = S.pend.length - 1; i >= 0; i--) { S.pend[i] -= dt; if (S.pend[i] <= 0) { S.pend.splice(i, 1); S.fish.push(newFish(true)); } }
+  if (S.t >= CFG.time || S.got >= CFG.goal || (S.netsLeft <= 0 && !S.net)) S.state = 'over';
+}
+
+// ================= 画面(只读 S) =================
+const cv = document.getElementById('c'), g = cv.getContext('2d'); cv.width = W; cv.height = H;
+function blob(x, y, r, color, face) {      // 画一只小兽:圆身子加两只耳朵
+  g.fillStyle = color;
+  g.beginPath(); g.arc(x - r * 0.55, y - r * 0.75, r * 0.38, 0, 7); g.arc(x + r * 0.55, y - r * 0.75, r * 0.38, 0, 7); g.fill();
+  g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
+  if (face) { g.fillStyle = '#222'; g.beginPath(); g.arc(x - r * 0.33, y - r * 0.1, r * 0.11, 0, 7); g.arc(x + r * 0.33, y - r * 0.1, r * 0.11, 0, 7); g.fill(); }
+}
+function label(s, x, y, size, color, stroke) {      // 写字,默认带黑边
+  g.font = 'bold ' + size + 'px "Microsoft YaHei", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  if (stroke !== false) { g.lineWidth = 4; g.strokeStyle = 'rgba(0,0,0,.55)'; g.strokeText(s, x, y); }
+  g.fillStyle = color || '#fff'; g.fillText(s, x, y);
+}
+const BTN = [120, 450, 180, 56];      // 开始按钮的位置和大小
+function button(s) { g.fillStyle = '#ffb703'; g.beginPath(); g.roundRect(...BTN, 14); g.fill(); label(s, BTN[0] + BTN[2] / 2, BTN[1] + BTN[3] / 2, 22, '#222', false); }
+function netMesh(x, y, r, alpha) {      // 画一张网:圆圈加十字格
+  g.save(); g.globalAlpha = alpha; g.strokeStyle = '#f5f0e1'; g.lineWidth = 2;
+  g.beginPath(); g.arc(x, y, r, 0, 7); g.stroke();
+  g.beginPath(); g.arc(x, y, r, 0, 7); g.clip(); g.lineWidth = 1;
+  for (let k = -r; k <= r; k += 12) { g.beginPath(); g.moveTo(x + k, y - r); g.lineTo(x + k, y + r); g.moveTo(x - r, y + k); g.lineTo(x + r, y + k); g.stroke(); }
+  g.restore();
+}
+function drawTexts() {      // 飘字:同时出现的自动错开(往上叠),不压顶部计数,贴边往里收
+  g.font = 'bold 18px "Microsoft YaHei", sans-serif';
+  const placed = [];
+  for (const t of S.texts) {
+    const w = g.measureText(t.s).width + 10;
+    const x = Math.max(w / 2 + 4, Math.min(W - w / 2 - 4, t.x));
+    const hit = y => placed.some(p => Math.abs(p.x - x) < (p.w + w) / 2 && Math.abs(p.y - y) < 22);
+    let y = Math.max(70, t.y), tries = 0;
+    while (tries++ < 20 && hit(y)) y -= 22;
+    if (y < 70) { y = Math.max(70, t.y); tries = 0; while (tries++ < 20 && hit(y)) y += 22; }
+    placed.push({ x, y, w });
+    g.globalAlpha = Math.min(1, t.life * 2.5);
+    g.lineWidth = 5; g.strokeStyle = 'rgba(0,0,0,.85)'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.strokeText(t.s, x, y);
+    g.fillStyle = t.color; g.fillText(t.s, x, y); g.globalAlpha = 1;
+  }
+}
+function draw() {
+  g.fillStyle = '#7fb069'; g.fillRect(0, 0, W, H);
+  g.fillStyle = '#2f6f8f'; g.beginPath(); g.roundRect(POOL.x1 - 6, POOL.y1 - 6, POOL.x2 - POOL.x1 + 12, POOL.y2 - POOL.y1 + 12, 26); g.fill();
+  for (const s of S.splash) { if (s.gold) { g.fillStyle = 'rgba(255,215,80,' + (s.life * 1.2) + ')'; g.beginPath(); g.arc(s.x, s.y, CFG.netR * 1.1, 0, 7); g.fill(); } netMesh(s.x, s.y, CFG.netR, s.life * 2); }
+  for (const f of S.fish) blob(f.x + Math.sin(f.wob) * 1.2, f.y, 10, f.flee > 0 ? '#ff8fab' : '#ffc6d9', true);
+  if (S.net) { const n = S.net, k = Math.min(1, n.t / CFG.flyTime);
+    g.strokeStyle = 'rgba(255,255,255,.7)'; g.setLineDash([6, 6]); g.lineWidth = 2; g.beginPath(); g.arc(n.x, n.y, CFG.netR, 0, 7); g.stroke(); g.setLineDash([]);
+    const x = PLAYER[0] + (n.x - PLAYER[0]) * k, y = PLAYER[1] + (n.y - PLAYER[1]) * k - Math.sin(k * Math.PI) * 80;
+    netMesh(x, y, CFG.netR * (0.35 + 0.65 * k), 0.9); }
+  blob(PLAYER[0], PLAYER[1], 20, '#4d96ff', true);
+  label('抓到 ' + S.got + '/' + CFG.goal + '   剩 ' + S.netsLeft + ' 网   剩 ' + Math.max(0, Math.ceil(CFG.time - S.t)) + ' 秒', W / 2, 40, 20);
+  if (S.state === 'play' && S.cd > 0 && !S.net) label('收网中…', PLAYER[0], PLAYER[1] - 36, 14, '#ddd');
+  drawTexts();
+  if (S.state === 'ready') { label('点池子里哪里,网就投到哪里', W / 2, 380, 22); button('开始'); }
+  if (S.state === 'over') { g.fillStyle = 'rgba(10,20,30,.72)'; g.fillRect(0, 0, W, H); label('结束:抓到 ' + S.got + ' 只,投了 ' + S.thrown + ' 网', W / 2, 380, 24); button('再来一局'); }
+}
+
+// ================= 操作 =================
+function pos(ev) { const r = cv.getBoundingClientRect(); return [(ev.clientX - r.left) / r.width * W, (ev.clientY - r.top) / r.height * H]; }
+const onBtn = (x, y) => x > BTN[0] && x < BTN[0] + BTN[2] && y > BTN[1] && y < BTN[1] + BTN[3];
+cv.addEventListener('pointerdown', ev => { const [x, y] = pos(ev); if (S.state !== 'play') { if (onBtn(x, y)) start(); return; } if (inPool(x, y)) throwNet(x, y); });
+addEventListener('keydown', ev => { if ((ev.key === ' ' || ev.key === 'Enter') && S.state !== 'play') start(); });
+
+// ================= 主循环 =================
+reset();
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  update(dt); draw(); requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+// ================= 试玩接口(给自动玩、调数面板、工作台用) =================
+function jit(r) { return (Math.random() + Math.random() + Math.random() - 1.5) * r; }      // 只给 moves 用的偏差;自动玩会换种子
+window.PROTO = {
+  name: 'touwang-yuqun', cfg: CFG,
+  params: [      // 调数面板里出滑杆的数
+    { key: 'fishSpeed', label: '鱼每秒游多少像素', min: 0, max: 150, step: 5 },
+    { key: 'flyTime', label: '网飞几秒才落下', min: 0.1, max: 1.5, step: 0.05 },
+    { key: 'netR', label: '网罩住的半径', min: 20, max: 80, step: 2 },
+    { key: 'catchChance', label: '罩住后抓到的机会', min: 0.1, max: 1, step: 0.05 },
+    { key: 'scareR', label: '落网吓跑多远的鱼', min: 0, max: 250, step: 10 },
+    { key: 'nets', label: '一局几张网', min: 5, max: 40, step: 1 },
+    { key: 'reload', label: '两网之间隔几秒', min: 0, max: 1.5, step: 0.05 },
+  ],
+  state() { return S.state; },
+  done() { return S.state === 'over'; },
+  stats() { return { 出手: S.thrown, 抓到: S.got, 抓中率: S.thrown ? +(S.got / S.thrown).toFixed(3) : 0, 没罩住: S.miss, 脱网: S.slip,
+    失败合计: S.miss + S.slip, 剩网: S.netsLeft, 用时秒: Math.round(S.t) }; },
+  moveEvery: 0.5,
+  moves() {      // 现在玩家能做什么:随手但会瞄——多数点在某条鱼附近(带偏差),少数点鱼群中间,偶尔乱点
+    if (S.state === 'ready') return [{ name: '开始', tap: [BTN[0] + BTN[2] / 2, BTN[1] + BTN[3] / 2] }];
+    if (S.state !== 'play' || S.net || S.cd > 0) return [];
+    const at = (x, y) => [Math.max(POOL.x1 + 1, Math.min(POOL.x2 - 1, x)), Math.max(POOL.y1 + 1, Math.min(POOL.y2 - 1, y))];
+    const ms = [];
+    for (const f of S.fish) ms.push({ name: '瞄一条鱼投', tap: at(f.x + jit(40), f.y + jit(40)) });
+    ms.push({ name: '往鱼群中间投', tap: at(S.cx + jit(50), S.cy + jit(50)) }, { name: '往鱼群中间投', tap: at(S.cx + jit(50), S.cy + jit(50)) });
+    ms.push({ name: '随手乱投', tap: at(POOL.x1 + Math.random() * (POOL.x2 - POOL.x1), POOL.y1 + Math.random() * (POOL.y2 - POOL.y1)) });
+    return ms;
+  },
+  restart() { start(); },
+};
+
+// ================= 调数面板(通用片段,同 调数面板_片段.js) =================
+(function () {
+  if (window.PROTO_HEADLESS || !window.PROTO || !document.body || !document.body.appendChild) return;
+  const P = window.PROTO, KEY = 'proto_preset_' + (P.name || 'x'), base = { ...P.cfg };
+  // 在工作台里打开时:不出右上角按钮,滑杆放在工作台右边的"调数"格子里,两边用 postMessage 传话
+  if (window.parent !== window) {
+    const say = () => parent.postMessage({ proto: 'hello', params: P.params, cfg: { ...P.cfg }, base }, '*');
+    addEventListener('message', e => {
+      if (e.source !== parent || !e.data) return; const d = e.data;
+      if (d.proto === 'set' && d.key in P.cfg) P.cfg[d.key] = +d.value;
+      if (d.proto === 'reset') { Object.assign(P.cfg, base); say(); }
+      if (d.proto === 'restart' && P.restart) P.restart();
+    });
+    say(); return;
+  }
+  const box = document.createElement('div');
+  box.style.cssText = 'position:fixed;right:8px;top:8px;z-index:99;font:13px/1.5 "Microsoft YaHei",sans-serif;color:#222';
+  box.innerHTML = '<button id="pk_t" style="padding:4px 10px">调数</button><div id="pk_p" style="display:none;background:#fffd;border:1px solid #999;border-radius:6px;padding:8px 10px;margin-top:4px;width:270px;max-height:80vh;overflow:auto"></div>';
+  document.body.appendChild(box);
+  const pane = box.querySelector('#pk_p'); box.querySelector('#pk_t').onclick = () => { pane.style.display = pane.style.display === 'none' ? 'block' : 'none'; };
+  const load = () => { try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) { return {}; } };
+  function draw() {
+    const sv = load();
+    pane.innerHTML = P.params.map(p => `<div>${p.label}:<b id="pk_v_${p.key}">${P.cfg[p.key]}</b><span style="color:#888">(原来 ${base[p.key]})</span><br><input type="range" data-k="${p.key}" min="${p.min}" max="${p.max}" step="${p.step}" value="${P.cfg[p.key]}" style="width:100%"></div>`).join('') +
+      `<div style="margin-top:6px">${['A', 'B'].map(n => `<button data-save="${n}">存成 ${n}</button> <button data-use="${n}" ${sv[n] ? '' : 'disabled'}>用 ${n}</button>`).join(' ')}</div>` +
+      '<div style="margin-top:6px"><button data-reset="1">回到原来的数</button> <button data-go="1">重开</button></div><div id="pk_n" style="color:#666;margin-top:4px"></div>';
+    pane.querySelectorAll('input').forEach(i => i.oninput = () => { P.cfg[i.dataset.k] = +i.value; pane.querySelector('#pk_v_' + i.dataset.k).textContent = i.value; });
+    pane.querySelectorAll('[data-save]').forEach(b => b.onclick = () => { const s = load(); s[b.dataset.save] = { ...P.cfg }; localStorage.setItem(KEY, JSON.stringify(s)); draw(); pane.querySelector('#pk_n').textContent = '已存成 ' + b.dataset.save; });
+    pane.querySelectorAll('[data-use]').forEach(b => b.onclick = () => { Object.assign(P.cfg, load()[b.dataset.use]); draw(); if (P.restart) P.restart(); pane.querySelector('#pk_n').textContent = '现在用的是 ' + b.dataset.use + ' 组,已重开'; });
+    pane.querySelector('[data-reset]').onclick = () => { Object.assign(P.cfg, base); draw(); };
+    pane.querySelector('[data-go]').onclick = () => { if (P.restart) P.restart(); };
+  }
+  draw();
+})();
+</script>
+</body>
+</html>
+<!-- 改动记录:2026-12-15 修字压字(飘字同网合并一句、错开、带黑边;结束加深色底板;顶部改"剩 N 网";不动规则) -->

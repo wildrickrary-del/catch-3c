@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>扔夹等它踩</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #1d2a24; color: #cfd8d3;
+    font-family: "Microsoft YaHei", "PingFang SC", sans-serif; }
+  body { display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  canvas { background: #7fb069; border-radius: 10px; touch-action: none;
+    height: min(calc(100dvh - 70px), 740px, calc((100vw - 8px) * 740 / 420)); aspect-ratio: 420 / 740; }
+  p { margin: 6px 12px 0; font-size: 12px; line-height: 1.5; max-width: 520px; text-align: center; opacity: .8; }
+</style>
+</head>
+<body>
+<canvas id="c" width="420" height="740"></canvas>
+<p>操作:按住草地出落点圈(手机按住拖、鼠标按住移),松手把夹子扔过去;扔在小兽前进方向的前面,等它踩上就抓到。</p>
+<script>
+// ===== 扔夹等它踩(2026-12-15,从 playable 母版复制起手;编号 nx07)=====
+// 这一版的三句话(开工约束,用户已认):
+//   1. 要回答:这种"抓"的操作放进抓宠里,连着抓 20 次还想不想玩(手感好不好、失败烦不烦)。
+//   2. 做到哪:单个网页,一屏,一种会动的目标(母版的圆身子小兽画法,换成棕色),只有一个核心操作(按住瞄落点、松手扔夹);
+//      一局 60 秒或抓满 10 只结束;不做背包、养成、美术;不用原游戏的名字、角色、画面、文字。
+//   3. 怎么算回答了:电脑替人玩 30 局 0 报错 0 卡死,抓中率(抓到 ÷ 出手次数)在 30%~80%;用户自己玩。
+// 操作借自一段实机视频的"抓"(卡片核过):朝走动的动物前方扔夹,举手时出黄色抛物线、落点有偏红的圈,松手扔,扔完有冷却(约 0.2~1.4 秒),
+//   字幕讲"夹要丢在它前面一点";视频约 4~8 秒抓一只。
+// 视频没拍到的,这里自己定的(推断):夹子落地后在地上留一会儿,小兽走进圈就算踩上;夹子落在小兽身边没夹住会把它惊走(惊动范围画成它身边的虚线圈);
+//   夹子到时间没被踩就算"扔空";视频里只有一种失败说法("没丢中也会自投罗网"),失败原因是自己分的两种。
+// 抓到怎么算:落点圈(夹子)和小兽身子有重叠就算夹住,画出来的圈就是判定范围;落地那一刻就压在身子上也算抓到。
+// 12-15 修:瞄准时给每只小兽多画一个淡影子和淡黄惊动圈,标出夹子落地那一刻它会走到哪(惊动按落地时判,原来只画现在的位置,对不上);窄屏手机画布不出界。规则和数都没改。
+
+// ================= 可调的数(改这里调手感) =================
+const CFG = {
+  time: 60,           // 一局几秒
+  goal: 10,           // 抓满几只就提前结束
+  pets: 2,            // 草地上同时有几只小兽
+  petSpeed: 90,       // 小兽平时每秒走多少像素(越快越要往前扔)
+  turnMin: 0.8,       // 小兽最少走几秒才拐弯
+  turnMax: 2.0,       // 小兽最多走几秒就拐弯
+  flight: 0.45,       // 夹子扔出去在空中飞几秒才落地
+  trapR: 18,          // 夹子的圈多大(像素;落点圈就画这么大,和身子碰上就算夹住)
+  trapLife: 1.0,      // 夹子落地后在地上留几秒,这段时间小兽走进来也算踩上
+  alertR: 70,         // 小兽的惊动范围(像素;夹子落在这圈里但没夹住,它就受惊跑开)
+  startleMul: 2.2,    // 受惊后速度变成平时的几倍
+  startleSecs: 1.0,   // 受惊跑几秒
+  cooldown: 0.7,      // 扔完一个夹子几秒后才能扔下一个(视频里冷却约 0.2~1.4 秒)
+  respawn: 0.6,       // 抓到一只后几秒冒出下一只
+};
+// 工作台上点"几组数"时,数放在网址后缀 #cfg={...} 里带进来
+try { const m = location.hash.match(/cfg=([^&]*)/); if (m) Object.assign(CFG, JSON.parse(decodeURIComponent(m[1]))); } catch (e) {}
+
+// ================= 规则(不碰画布) =================
+const W = 420, H = 740, BODY = 16;            // BODY 小兽身子半径
+const FX0 = 30, FX1 = W - 30, FY0 = 100, FY1 = 590;   // 草地(小兽活动、夹子能落的范围)
+const PX = W / 2, PY = 660;                    // 玩家站在下面不动
+let S;
+function rollTurn() { return CFG.turnMin + Math.random() * Math.max(0, CFG.turnMax - CFG.turnMin); }
+function newPet() { const a = Math.random() * Math.PI * 2;
+  return { x: FX0 + 20 + Math.random() * (FX1 - FX0 - 40), y: FY0 + 20 + Math.random() * 300, a, turn: rollTurn(), startle: 0, born: 0.4 }; }
+function reset() {
+  S = { state: 'ready', t: 0, pets: [], traps: [], aiming: false, ax: 0, ay: 0, cool: 0, texts: [], gaps: [],
+    shots: 0, got: 0, empty: 0, scared: 0 };
+  for (let i = 0; i < CFG.pets; i++) S.pets.push(newPet());
+}
+function say(x, y, s, color) { S.texts.push({ x, y, s, color: color || '#fff', life: 1.0 }); }
+function start() { reset(); S.state = 'play'; }
+function clampAim(x, y) { return [Math.max(FX0, Math.min(FX1, x)), Math.max(FY0, Math.min(FY1, y))]; }
+function canThrow() { return S.state === 'play' && S.cool <= 0; }
+function aimAt(x, y) { if (S.state !== 'play') return; S.aiming = true; [S.ax, S.ay] = clampAim(x, y); }
+function throwTrap() {
+  if (!S.aiming) return; S.aiming = false;
+  if (!canThrow()) { say(S.ax, S.ay - 20, '还没准备好', '#ddd'); return; }
+  S.shots++; S.cool = CFG.cooldown;
+  S.traps.push({ x: S.ax, y: S.ay, fly: CFG.flight, life: CFG.trapLife, landed: false });
+}
+const hits = (tr, p) => Math.hypot(p.x - tr.x, p.y - tr.y) < CFG.trapR + BODY;   // 圈和身子碰上
+function catchPet(tr, p) {
+  S.got++; tr.done = true; say(p.x, p.y - 26, '抓到!', '#ffe066');
+  S.pets.splice(S.pets.indexOf(p), 1); S.gaps.push(CFG.respawn);
+  if (S.got >= CFG.goal) S.state = 'over';
+}
+function update(dt) {
+  for (const t of S.texts) { t.life -= dt; t.y -= 30 * dt; }
+  S.texts = S.texts.filter(t => t.life > 0);
+  if (S.state !== 'play') return;
+  S.t += dt; S.cool -= dt;
+  // 补小兽
+  for (let i = S.gaps.length - 1; i >= 0; i--) { S.gaps[i] -= dt; if (S.gaps[i] <= 0) { S.gaps.splice(i, 1); S.pets.push(newPet()); } }
+  // 小兽走动
+  for (const p of S.pets) {
+    p.born = Math.max(0, p.born - dt); p.startle = Math.max(0, p.startle - dt); p.turn -= dt;
+    if (p.turn <= 0) { p.a += (Math.random() - 0.5) * 2.4; p.turn = rollTurn(); }
+    const v = CFG.petSpeed * (p.startle > 0 ? CFG.startleMul : 1) * dt;
+    p.x += Math.cos(p.a) * v; p.y += Math.sin(p.a) * v;
+    if (p.x < FX0 || p.x > FX1) { p.a = Math.PI - p.a; p.x = Math.max(FX0, Math.min(FX1, p.x)); }
+    if (p.y < FY0 || p.y > FY1) { p.a = -p.a; p.y = Math.max(FY0, Math.min(FY1, p.y)); }
+  }
+  // 夹子:先飞,落地那一刻判一次,之后留在地上等踩
+  for (const tr of S.traps) {
+    if (!tr.landed) { tr.fly -= dt; if (tr.fly > 0) continue; tr.landed = true;
+      const p = S.pets.find(q => hits(tr, q)); if (p) { catchPet(tr, p); continue; }
+      let near = null; for (const q of S.pets) if (Math.hypot(q.x - tr.x, q.y - tr.y) < CFG.alertR && (!near || Math.hypot(q.x - tr.x, q.y - tr.y) < Math.hypot(near.x - tr.x, near.y - tr.y))) near = q;
+      if (near) {      // 落点圈中心在画出来的惊动虚线圈里、又没夹住:受惊掉头跑,这个夹子作废
+        near.startle = CFG.startleSecs; near.a = Math.atan2(near.y - tr.y, near.x - tr.x); tr.done = true; S.scared++;
+        say(tr.x, tr.y - 22, '惊跑了', '#ff9a7a'); }
+      continue; }
+    tr.life -= dt;
+    const p = S.pets.find(q => hits(tr, q)); if (p) { catchPet(tr, p); continue; }
+    if (tr.life <= 0) { tr.done = true; S.empty++; say(tr.x, tr.y - 22, '扔空了', '#cfe3ff'); }
+  }
+  S.traps = S.traps.filter(t => !t.done);
+  if (S.state === 'play' && S.t >= CFG.time) S.state = 'over';
+  if (S.state === 'over') { S.aiming = false; S.traps = []; }
+}
+
+// ================= 画面(只读 S) =================
+const cv = document.getElementById('c'), g = cv.getContext('2d'); cv.width = W; cv.height = H;
+function blob(x, y, r, color, face) {      // 画一只小兽:圆身子加两只耳朵(母版画法)
+  g.fillStyle = color;
+  g.beginPath(); g.arc(x - r * 0.55, y - r * 0.75, r * 0.38, 0, 7); g.arc(x + r * 0.55, y - r * 0.75, r * 0.38, 0, 7); g.fill();
+  g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
+  if (face) { g.fillStyle = '#222'; g.beginPath(); g.arc(x - r * 0.33, y - r * 0.1, r * 0.11, 0, 7); g.arc(x + r * 0.33, y - r * 0.1, r * 0.11, 0, 7); g.fill(); }
+}
+function label(s, x, y, size, color, stroke) {      // 写字,默认带黑边
+  g.font = 'bold ' + size + 'px "Microsoft YaHei", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  if (stroke !== false) { g.lineWidth = 5; g.lineJoin = 'round'; g.strokeStyle = 'rgba(0,0,0,.75)'; g.strokeText(s, x, y); }
+  g.fillStyle = color || '#fff'; g.fillText(s, x, y);
+}
+const BTN = [120, 450, 180, 56];      // 开始按钮的位置和大小
+function button(s) { g.fillStyle = '#ffb703'; g.beginPath(); g.roundRect(...BTN, 14); g.fill(); label(s, BTN[0] + BTN[2] / 2, BTN[1] + BTN[3] / 2, 22, '#222', false); }
+function arc3(x0, y0, x1, y1, f) {      // 抛物线上第 f(0~1)处的位置
+  const h = 60 + Math.hypot(x1 - x0, y1 - y0) * 0.25;
+  return [x0 + (x1 - x0) * f, y0 + (y1 - y0) * f - h * 4 * f * (1 - f)];
+}
+function drawTexts() {      // 飘字:同时出现的往上错开不叠,不压顶部计数,贴边往里收
+  g.font = 'bold 20px "Microsoft YaHei", sans-serif';
+  const placed = [], topY = 78;
+  for (const t of S.texts.slice().sort((a, b) => b.y - a.y)) {
+    const w = g.measureText(t.s).width + 8; const x = Math.min(W - w / 2 - 6, Math.max(w / 2 + 6, t.x)); let y = Math.max(topY, t.y);
+    for (let i = 0; i < 20 && placed.some(r => Math.abs(r.x - x) < (r.w + w) / 2 && Math.abs(r.y - y) < 26); i++) y += 26;
+    placed.push({ x, y, w }); label(t.s, x, y, 20, t.color);
+  }
+}
+function draw() {
+  g.fillStyle = '#7fb069'; g.fillRect(0, 0, W, H);
+  g.fillStyle = 'rgba(0,0,0,.06)'; g.fillRect(FX0 - 14, FY0 - 22, FX1 - FX0 + 28, FY1 - FY0 + 40);   // 草地范围
+  // 地上的夹子
+  for (const tr of S.traps) if (tr.landed) {
+    g.lineWidth = 3; g.strokeStyle = '#d64545'; g.fillStyle = 'rgba(214,69,69,.25)';
+    g.beginPath(); g.arc(tr.x, tr.y, CFG.trapR, 0, 7); g.fill(); g.stroke();
+    g.fillStyle = '#d64545'; g.fillRect(tr.x - 12, tr.y - 3, 24 * Math.max(0, tr.life / CFG.trapLife), 6);   // 剩多久
+  }
+  // 瞄准时:每只小兽"夹子落地那一刻"会在哪(淡影子 + 淡黄惊动圈;惊动按落地时判,照这个圈避开)
+  if (S.aiming && S.state === 'play') for (const p of S.pets) {
+    const v = CFG.petSpeed * (p.startle > 0 ? CFG.startleMul : 1), k = CFG.flight;
+    const fx = Math.max(FX0, Math.min(FX1, p.x + Math.cos(p.a) * v * k)), fy = Math.max(FY0, Math.min(FY1, p.y + Math.sin(p.a) * v * k));
+    g.setLineDash([3, 6]); g.lineWidth = 2; g.strokeStyle = 'rgba(255,236,140,.6)';
+    g.beginPath(); g.arc(fx, fy, CFG.alertR, 0, 7); g.stroke(); g.setLineDash([]);
+    g.globalAlpha = 0.3; blob(fx, fy, BODY, '#a0703c', false); g.globalAlpha = 1;
+  }
+  // 小兽:惊动范围虚线圈、走向小箭头
+  for (const p of S.pets) {
+    g.setLineDash([5, 5]); g.lineWidth = 1.5; g.strokeStyle = p.startle > 0 ? 'rgba(255,120,90,.8)' : 'rgba(255,255,255,.45)';
+    g.beginPath(); g.arc(p.x, p.y, CFG.alertR, 0, 7); g.stroke(); g.setLineDash([]);
+    const hx = p.x + Math.cos(p.a) * (BODY + 12), hy = p.y + Math.sin(p.a) * (BODY + 12);
+    g.fillStyle = 'rgba(255,255,255,.8)'; g.beginPath(); g.arc(hx, hy, 4, 0, 7); g.fill();
+    g.globalAlpha = 1 - p.born * 1.5; blob(p.x, p.y, BODY, p.startle > 0 ? '#e0703a' : '#a0703c', true); g.globalAlpha = 1;
+  }
+  // 飞在空中的夹子:沿抛物线飞
+  for (const tr of S.traps) if (!tr.landed) {
+    const [x, y] = arc3(PX, PY - 20, tr.x, tr.y, 1 - tr.fly / CFG.flight);
+    g.fillStyle = '#d64545'; g.beginPath(); g.arc(x, y, 8, 0, 7); g.fill();
+    g.setLineDash([4, 4]); g.lineWidth = 2; g.strokeStyle = 'rgba(214,69,69,.6)'; g.beginPath(); g.arc(tr.x, tr.y, CFG.trapR, 0, 7); g.stroke(); g.setLineDash([]);
+  }
+  // 瞄准:黄色抛物线 + 偏红落点圈(就是判定范围)
+  if (S.aiming && S.state === 'play') {
+    g.setLineDash([6, 6]); g.lineWidth = 3; g.strokeStyle = '#ffd23f'; g.beginPath();
+    for (let i = 0; i <= 20; i++) { const [x, y] = arc3(PX, PY - 20, S.ax, S.ay, i / 20); i ? g.lineTo(x, y) : g.moveTo(x, y); }
+    g.stroke(); g.setLineDash([]);
+    g.lineWidth = 3; g.strokeStyle = canThrow() ? '#ff5a5a' : '#999'; g.beginPath(); g.arc(S.ax, S.ay, CFG.trapR, 0, 7); g.stroke();
+  }
+  blob(PX, PY, 22, '#4d96ff', true);
+  // 冷却条
+  if (S.state === 'play') { const k = Math.max(0, S.cool / CFG.cooldown); g.fillStyle = 'rgba(0,0,0,.3)'; g.fillRect(PX - 30, PY + 32, 60, 8);
+    g.fillStyle = k > 0 ? '#999' : '#ffd23f'; g.fillRect(PX - 30, PY + 32, 60 * (1 - k), 8); }
+  label('抓到 ' + S.got + '/' + CFG.goal + '   出手 ' + S.shots + '   剩 ' + Math.max(0, Math.ceil(CFG.time - S.t)) + ' 秒', W / 2, 40, 17);
+  drawTexts();
+  if (S.state === 'ready') { label('按住瞄落点,松手扔夹', W / 2, 360, 22); label('扔在小兽前面,等它踩上', W / 2, 395, 18); button('开始'); }
+  if (S.state === 'over') { g.fillStyle = 'rgba(10,20,15,.8)'; g.fillRect(0, 0, W, H);
+    label((S.got >= CFG.goal ? '抓满了!' : '时间到,') + '抓到 ' + S.got + ' 只', W / 2, 340, 26);
+    label('出手 ' + S.shots + ' 次   扔空 ' + S.empty + '   惊跑 ' + S.scared, W / 2, 385, 17);
+    button('再来一局'); }
+}
+
+// ================= 操作 =================
+function pos(ev) { const r = cv.getBoundingClientRect(); return [(ev.clientX - r.left) / r.width * W, (ev.clientY - r.top) / r.height * H]; }
+const onBtn = (x, y) => x > BTN[0] && x < BTN[0] + BTN[2] && y > BTN[1] && y < BTN[1] + BTN[3];
+let down = false;
+cv.addEventListener('pointerdown', ev => { const [x, y] = pos(ev); if (S.state !== 'play') { if (onBtn(x, y)) start(); return; }
+  try { cv.setPointerCapture && cv.setPointerCapture(ev.pointerId); } catch (e) {} down = true; aimAt(x, y); });
+cv.addEventListener('pointermove', ev => { if (down) aimAt(...pos(ev)); });
+addEventListener('pointerup', () => { if (!down) return; down = false; throwTrap(); });
+addEventListener('pointercancel', () => { down = false; S.aiming = false; });
+addEventListener('keydown', ev => { if ((ev.key === ' ' || ev.key === 'Enter') && S.state !== 'play') start(); });
+
+// ================= 主循环 =================
+reset();
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  update(dt); draw(); requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+// ================= 试玩接口(给自动玩、调数面板、工作台用) =================
+function gauss() { return (Math.random() + Math.random() + Math.random() - 1.5) * 2; }      // 约 -3~3,大多在 -1~1
+function aimThrow(p, sd, name) {      // 像人一样扔:估小兽飞行时间后走到哪,往前扔一点,加手抖
+  const lead = CFG.flight + 0.15;
+  const v = CFG.petSpeed * (p.startle > 0 ? CFG.startleMul : 1);
+  const x = p.x + Math.cos(p.a) * v * lead + gauss() * sd, y = p.y + Math.sin(p.a) * v * lead + gauss() * sd;
+  const [cx, cy] = clampAim(x, y);
+  return { name, drag: [cx + gauss() * 4, cy + gauss() * 4, cx, cy], secs: 0.15 };
+}
+window.PROTO = {
+  name: 'nx07', cfg: CFG,
+  params: [      // 调数面板里出滑杆的数
+    { key: 'petSpeed', label: '小兽每秒走多少像素', min: 20, max: 200, step: 10 },
+    { key: 'flight', label: '夹子飞几秒落地', min: 0.1, max: 1.2, step: 0.05 },
+    { key: 'trapR', label: '夹子圈多大', min: 10, max: 60, step: 2 },
+    { key: 'trapLife', label: '夹子在地上留几秒', min: 0.2, max: 4, step: 0.2 },
+    { key: 'alertR', label: '惊动范围多大', min: 30, max: 140, step: 5 },
+    { key: 'cooldown', label: '扔完几秒能再扔', min: 0.1, max: 2, step: 0.1 },
+    { key: 'pets', label: '草地上几只小兽(重开生效)', min: 1, max: 5, step: 1 },
+  ],
+  state() { return S.state; },
+  done() { return S.state === 'over'; },
+  stats() { return { 出手次数: S.shots, 抓到: S.got, 抓中率: S.shots ? +(S.got / S.shots).toFixed(3) : 0,
+    失败: S.empty + S.scared, 扔空: S.empty, 惊跑: S.scared, 用时秒: Math.round(S.t) }; },
+  moveEvery: 0.4,
+  moves() {      // 现在玩家能做什么:自动玩从里面随手挑一个(写法见自动玩.js 开头)
+    if (S.state === 'ready') return [{ name: '开始', tap: [BTN[0] + BTN[2] / 2, BTN[1] + BTN[3] / 2] }];
+    if (S.state !== 'play') return [];
+    const wait = { name: '等一等', do() {} };
+    if (!canThrow() || !S.pets.length || S.traps.some(t => !t.landed)) return [wait];
+    const out = [wait];
+    for (const p of S.pets) { if (p.born > 0) continue; out.push(aimThrow(p, 12, '瞄着扔'), aimThrow(p, 12, '瞄着扔'), aimThrow(p, 28, '随手扔')); }
+    if (S.pets.length) { const p = S.pets[0]; out.push({ name: '直接扔在身上', tap: [p.x, p.y] }); }
+    return out;
+  },
+  restart() { start(); },
+};
+
+// ================= 调数面板(通用片段,同 调数面板_片段.js) =================
+(function () {
+  if (window.PROTO_HEADLESS || !window.PROTO || !document.body || !document.body.appendChild) return;
+  const P = window.PROTO, KEY = 'proto_preset_' + (P.name || 'x'), base = { ...P.cfg };
+  // 在工作台里打开时:不出右上角按钮,滑杆放在工作台右边的"调数"格子里,两边用 postMessage 传话
+  if (window.parent !== window) {
+    const say = () => parent.postMessage({ proto: 'hello', params: P.params, cfg: { ...P.cfg }, base }, '*');
+    addEventListener('message', e => {
+      if (e.source !== parent || !e.data) return; const d = e.data;
+      if (d.proto === 'set' && d.key in P.cfg) P.cfg[d.key] = +d.value;
+      if (d.proto === 'reset') { Object.assign(P.cfg, base); say(); }
+      if (d.proto === 'restart' && P.restart) P.restart();
+    });
+    say(); return;
+  }
+  const box = document.createElement('div');
+  box.style.cssText = 'position:fixed;right:8px;top:8px;z-index:99;font:13px/1.5 "Microsoft YaHei",sans-serif;color:#222';
+  box.innerHTML = '<button id="pk_t" style="padding:4px 10px">调数</button><div id="pk_p" style="display:none;background:#fffd;border:1px solid #999;border-radius:6px;padding:8px 10px;margin-top:4px;width:270px;max-height:80vh;overflow:auto"></div>';
+  document.body.appendChild(box);
+  const pane = box.querySelector('#pk_p'); box.querySelector('#pk_t').onclick = () => { pane.style.display = pane.style.display === 'none' ? 'block' : 'none'; };
+  const load = () => { try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) { return {}; } };
+  function draw() {
+    const sv = load();
+    pane.innerHTML = P.params.map(p => `<div>${p.label}:<b id="pk_v_${p.key}">${P.cfg[p.key]}</b><span style="color:#888">(原来 ${base[p.key]})</span><br><input type="range" data-k="${p.key}" min="${p.min}" max="${p.max}" step="${p.step}" value="${P.cfg[p.key]}" style="width:100%"></div>`).join('') +
+      `<div style="margin-top:6px">${['A', 'B'].map(n => `<button data-save="${n}">存成 ${n}</button> <button data-use="${n}" ${sv[n] ? '' : 'disabled'}>用 ${n}</button>`).join(' ')}</div>` +
+      '<div style="margin-top:6px"><button data-reset="1">回到原来的数</button> <button data-go="1">重开</button></div><div id="pk_n" style="color:#666;margin-top:4px"></div>';
+    pane.querySelectorAll('input').forEach(i => i.oninput = () => { P.cfg[i.dataset.k] = +i.value; pane.querySelector('#pk_v_' + i.dataset.k).textContent = i.value; });
+    pane.querySelectorAll('[data-save]').forEach(b => b.onclick = () => { const s = load(); s[b.dataset.save] = { ...P.cfg }; localStorage.setItem(KEY, JSON.stringify(s)); draw(); pane.querySelector('#pk_n').textContent = '已存成 ' + b.dataset.save; });
+    pane.querySelectorAll('[data-use]').forEach(b => b.onclick = () => { Object.assign(P.cfg, load()[b.dataset.use]); draw(); if (P.restart) P.restart(); pane.querySelector('#pk_n').textContent = '现在用的是 ' + b.dataset.use + ' 组,已重开'; });
+    pane.querySelector('[data-reset]').onclick = () => { Object.assign(P.cfg, base); draw(); };
+    pane.querySelector('[data-go]').onclick = () => { if (P.restart) P.restart(); };
+  }
+  draw();
+})();
+</script>
+</body>
+</html>

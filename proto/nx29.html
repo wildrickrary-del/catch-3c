@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>绕后挥一下</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #1d2a24; color: #cfd8d3;
+    font-family: "Microsoft YaHei", "PingFang SC", sans-serif; }
+  body { display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  canvas { background: #6a9a5b; border-radius: 10px; touch-action: none;
+    height: min(calc(100vh - 40px), 740px); aspect-ratio: 420 / 740; }
+  p { margin: 6px 12px 0; font-size: 12px; line-height: 1.5; max-width: 520px; text-align: center; opacity: .8; }
+</style>
+</head>
+<body>
+<canvas id="c" width="420" height="740"></canvas>
+<p>操作:点小兽(手机点、鼠标点),人就跑过去挥一下;从小兽背后挥能抓到,站在它面前的扇形里挥会被躲开。点空地只跑过去(按住拖人跟着走),可先绕到背后;跑进小兽身边点线圈会被听见、它可能回头。</p>
+<script>
+// ===== 绕后挥一下(nx29,2026-12-15,从 playable 母版复制起手)=====
+// 这一版的三句话(开工约束,用户已认):
+//   1. 要回答:这种"抓"的操作(跑近挥一下就收)放进抓宠里,连着抓 20 次还想不想玩(手感好不好、失败烦不烦)。
+//   2. 做到哪:单个网页,一屏,一种会动的目标(母版圆身子小兽,紫色),只有一个核心操作(点小兽=跑过去挥一下);
+//      一局 60 秒或抓满 10 只结束;不做背包、养成、美术;不用原游戏的名字、角色、画面、文字。
+//   3. 怎么算回答了:电脑替人玩 30 局 0 报错 0 卡死,抓中率(抓到 ÷ 出手次数)在 30%~80%;用户自己玩。
+// 来源:一款二游的野外小玩法(seg=整段:发现、接近、抓、收)。实机视频卡片(核过):看见头顶标等级的小怪 → 跑近 → 挥一下
+//   → 约 2 秒转场 → 任务栏 +1、队伍多一张卡;视频里没看到失败。
+// 推断(视频里没有、为了有手感和失败自己定的):小兽面前有一个"看得见"的扇形(画出来);挥的那一下人在扇形里,
+//   小兽就躲开并受惊逃一会儿(算出手失败);人在扇形里待太久(noticeTime)也会被发现、逃开(不算出手);
+//   人跑着进了小兽身边的点线圈(hearR)会被"听见",小兽有几率回头;跑到身边后抬手 windup 秒才挥下,这期间它可能转过来。
+//   自动玩 30 局(默认数):0 报错 0 卡死,平均抓中率 0.64(0.42~0.83),30 局都抓满 10 只,平均 24 秒、最长 37 秒。
+//   转场简化成"抓到"飘字 + 顶部计数 +1,不做转场和队伍卡。
+// 点的范围 = 小兽身子画出来的圆(hitR);点中了就一定会跑过去挥,成败只看挥那一刻人在不在扇形里,失败飘字写原因。
+
+// ================= 可调的数(改这里调手感) =================
+const CFG = {
+  time: 60,           // 一局几秒
+  goal: 10,           // 抓满几只就提前结束
+  beasts: 3,          // 场上同时有几只小兽
+  speed: 260,         // 人每秒跑多少像素
+  reachR: 44,         // 人离小兽多近就挥(人身边那圈虚线,像素)
+  beastSpeed: 45,     // 小兽平时每秒走多少像素
+  pauseMin: 1.0,      // 小兽走一段后停下张望,最短几秒
+  pauseMax: 2.2,      // 最长几秒
+  turnRate: 1.6,      // 停着张望时平均每秒转几次头(越大越难绕后)
+  windup: 0.2,        // 跑到身边后抬手要几秒才挥下去(这期间小兽可能转头)
+  hearR: 80,          // 人在跑动时离小兽多近会被听见(小兽身边那圈点线,像素)
+  hearTurn: 1.5,      // 被听见时平均每秒回头看人几次(0 = 不会听)
+  coneDeg: 150,       // 小兽看得见的扇形有多宽(度,越大越难绕后)
+  coneR: 160,         // 扇形能看多远(像素)
+  noticeTime: 0.7,    // 人在扇形里连着待几秒会被发现(小兽逃开,不算出手)
+  fleeSpeed: 170,     // 小兽受惊后每秒逃多少像素
+  fleeSecs: 1.2,      // 受惊逃几秒
+  calmSecs: 0.8,      // 逃完后几秒内不能再被抓(身上显示"警觉")
+  respawn: 0.5,       // 抓到后几秒补一只
+  hitR: 24,           // 点小兽算点中的范围(和画出来的身子一样大,像素)
+};
+// 工作台上点"几组数"时,数放在网址后缀 #cfg={...} 里带进来
+try { const m = location.hash.match(/cfg=([^&]*)/); if (m) Object.assign(CFG, JSON.parse(decodeURIComponent(m[1]))); } catch (e) {}
+
+// ================= 规则(不碰画布) =================
+const W = 420, H = 740, TOP = 90, BOT = 690, BR = 16;
+let S, uid = 0;
+const clampX = x => Math.max(30, Math.min(W - 30, x)), clampY = y => Math.max(TOP + 10, Math.min(BOT, y));
+function newBeast(edge) {
+  const b = { id: ++uid, x: 40 + Math.random() * 340, y: TOP + 40 + Math.random() * 420, face: Math.random() * Math.PI * 2,
+    wx: 0, wy: 0, pause: 0, flee: 0, calm: 0, seen: 0, fx: 0, fy: 0 };
+  if (edge) { b.y = TOP + 30 + Math.random() * 300; }
+  pickWay(b); return b;
+}
+function pickWay(b) { b.wx = clampX(b.x + (Math.random() - 0.5) * 220); b.wy = clampY(b.y + (Math.random() - 0.5) * 220); b.face = Math.atan2(b.wy - b.y, b.wx - b.x); }
+function reset() {
+  S = { state: 'ready', t: 0, px: W / 2, py: 640, tx: W / 2, ty: 640, target: null, wind: 0, windB: null, beasts: [], gap: [], texts: [], swing: 0,
+    shots: 0, got: 0, seenFail: 0, noticed: 0, calmFail: 0 };
+  for (let i = 0; i < CFG.beasts; i++) S.beasts.push(newBeast());
+}
+function say(x, y, s, color) { S.texts.push({ x, y, s, color: color || '#fff', life: 1.1 }); }
+function start() { reset(); S.state = 'play'; }
+function inCone(b, x, y) {      // (x,y) 在不在小兽 b 看得见的扇形里
+  const d = Math.hypot(x - b.x, y - b.y); if (d > CFG.coneR) return false;
+  if (d < 1) return true;
+  let a = Math.atan2(y - b.y, x - b.x) - b.face; a = Math.atan2(Math.sin(a), Math.cos(a));
+  return Math.abs(a) <= CFG.coneDeg / 2 * Math.PI / 180;
+}
+function beastAt(x, y) { let best = null, bd = 1e9; for (const b of S.beasts) { const d = Math.hypot(b.x - x, b.y - y); if (d <= CFG.hitR && d < bd) { best = b; bd = d; } } return best; }
+function scare(b) { b.flee = CFG.fleeSecs; b.calm = CFG.fleeSecs + CFG.calmSecs; b.seen = 0;
+  let a = Math.atan2(b.y - S.py, b.x - S.px); b.fx = Math.cos(a); b.fy = Math.sin(a); b.face = a; if (S.target === b) S.target = null; if (S.windB === b) { S.wind = 0; S.windB = null; } }
+function tapAt(x, y) {      // 唯一的核心操作:点一下
+  if (S.state !== 'play' || S.wind > 0) return;      // 抬手时不换目标
+  const b = beastAt(x, y);
+  if (b) { S.target = b; say(b.x, b.y - 30, '冲!', '#fff'); }
+  else { S.target = null; S.tx = clampX(x); S.ty = clampY(y); }
+}
+function swingAt(b) {      // 挥一下:算出手一次
+  S.shots++; S.swing = 0.25; S.target = null; S.tx = S.px; S.ty = S.py;
+  if (b.calm > 0) { S.calmFail++; scare(b); say(b.x, b.y - 30, '它正警觉,躲开了', '#ffb38a'); return; }
+  if (inCone(b, S.px, S.py)) { S.seenFail++; scare(b); say(b.x, b.y - 30, '被看见,躲开了', '#ff8a8a'); return; }
+  S.got++; say(b.x, b.y - 30, '抓到!', '#ffe066');
+  S.beasts.splice(S.beasts.indexOf(b), 1); S.gap.push(CFG.respawn);
+  if (S.got >= CFG.goal) S.state = 'over';
+}
+function update(dt) {
+  for (const t of S.texts) { t.life -= dt; t.y -= 30 * dt; }
+  S.texts = S.texts.filter(t => t.life > 0);
+  S.swing = Math.max(0, S.swing - dt);
+  if (S.state !== 'play') return;
+  S.t += dt;
+  S.gap = S.gap.map(g => g - dt); while (S.gap.length && S.gap[0] <= 0) { S.gap.shift(); S.beasts.push(newBeast(true)); }
+  if (S.target && !S.beasts.includes(S.target)) S.target = null;
+  if (S.wind > 0) { S.wind -= dt; S.tx = S.px; S.ty = S.py;      // 抬手中:人站住
+    if (S.wind <= 0) { S.wind = 0; const b = S.windB; S.windB = null; if (b && S.beasts.includes(b)) swingAt(b); } }
+  else if (S.target) { S.tx = S.target.x; S.ty = S.target.y; }
+  const dx = S.tx - S.px, dy = S.ty - S.py, d = Math.hypot(dx, dy), step = CFG.speed * dt;
+  S.moving = d > 1;
+  if (d > step) { S.px += dx / d * step; S.py += dy / d * step; } else { S.px = S.tx; S.py = S.ty; }
+  for (const b of S.beasts.slice()) {
+    b.calm = Math.max(0, b.calm - dt);
+    if (b.flee > 0) { b.flee -= dt; b.x = clampX(b.x + b.fx * CFG.fleeSpeed * dt); b.y = clampY(b.y + b.fy * CFG.fleeSpeed * dt);
+      if (b.flee <= 0) { pickWay(b); b.pause = 0; } continue; }
+    if (b.pause > 0) { b.pause -= dt; if (Math.random() < dt * CFG.turnRate) b.face += (Math.random() < 0.5 ? -1 : 1) * (0.8 + Math.random() * 1.4); if (b.pause <= 0) pickWay(b); }
+    else { const ex = b.wx - b.x, ey = b.wy - b.y, e = Math.hypot(ex, ey), v = CFG.beastSpeed * dt;
+      if (e > v) { b.x += ex / e * v; b.y += ey / e * v; } else { b.x = b.wx; b.y = b.wy; b.pause = CFG.pauseMin + Math.random() * (CFG.pauseMax - CFG.pauseMin); } }
+    if (S.moving && b.calm <= 0 && Math.hypot(b.x - S.px, b.y - S.py) < CFG.hearR && Math.random() < dt * CFG.hearTurn) b.face = Math.atan2(S.py - b.y, S.px - b.x);      // 听见脚步回头
+    if (S.target === b && !S.wind && Math.hypot(b.x - S.px, b.y - S.py) <= CFG.reachR) { S.wind = CFG.windup; S.windB = b; }
+    if (b.calm <= 0 && inCone(b, S.px, S.py)) { b.seen += dt; if (b.seen >= CFG.noticeTime) { S.noticed++; scare(b); say(b.x, b.y - 30, '被发现了,逃开', '#ffb38a'); } }
+    else b.seen = Math.max(0, b.seen - dt * 2);
+  }
+  if (S.t >= CFG.time) S.state = 'over';
+}
+
+// ================= 画面(只读 S) =================
+const cv = document.getElementById('c'), g = cv.getContext('2d'); cv.width = W; cv.height = H;
+function blob(x, y, r, color, face) {      // 画一只小兽:圆身子加两只耳朵(母版画法)
+  g.fillStyle = color;
+  g.beginPath(); g.arc(x - r * 0.55, y - r * 0.75, r * 0.38, 0, 7); g.arc(x + r * 0.55, y - r * 0.75, r * 0.38, 0, 7); g.fill();
+  g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
+  if (face) { g.fillStyle = '#222'; g.beginPath(); g.arc(x - r * 0.33, y - r * 0.1, r * 0.11, 0, 7); g.arc(x + r * 0.33, y - r * 0.1, r * 0.11, 0, 7); g.fill(); }
+}
+function label(s, x, y, size, color, stroke) {      // 写字,默认带黑边
+  g.font = 'bold ' + size + 'px "Microsoft YaHei", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  if (stroke !== false) { g.lineWidth = 5; g.lineJoin = 'round'; g.strokeStyle = 'rgba(0,0,0,.85)'; g.strokeText(s, x, y); }
+  g.fillStyle = color || '#fff'; g.fillText(s, x, y);
+}
+const BTN = [120, 450, 180, 56];      // 开始按钮的位置和大小
+function button(s) { g.fillStyle = '#ffb703'; g.beginPath(); g.roundRect(...BTN, 14); g.fill(); label(s, BTN[0] + BTN[2] / 2, BTN[1] + BTN[3] / 2, 22, '#222', false); }
+function drawTexts() {      // 飘字:同时出现的往上错开不压字,不压顶部计数,贴边往里收
+  g.font = 'bold 18px "Microsoft YaHei", sans-serif';
+  const placed = [], topY = TOP;
+  for (const t of S.texts.slice().sort((a, b) => b.y - a.y)) {
+    const w = g.measureText(t.s).width + 8; const x = Math.min(W - w / 2 - 6, Math.max(w / 2 + 6, t.x)); let y = Math.max(topY, t.y);
+    for (let i = 0; i < 20 && placed.some(r => Math.abs(r.x - x) < (r.w + w) / 2 && Math.abs(r.y - y) < 24); i++) y += 24;
+    placed.push({ x, y, w }); label(t.s, x, y, 18, t.color);
+  }
+}
+function draw() {
+  g.fillStyle = '#6a9a5b'; g.fillRect(0, 0, W, H);
+  g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(0, 0, W, TOP - 10);
+  for (const b of S.beasts) {      // 看得见的扇形:平时淡黄,人快被发现时变红
+    const hot = b.calm <= 0 && b.flee <= 0 ? Math.min(1, b.seen / CFG.noticeTime) : 0, half = CFG.coneDeg / 2 * Math.PI / 180;
+    g.fillStyle = b.calm > 0 ? 'rgba(255,255,255,.08)' : `rgba(255,${Math.round(230 - 180 * hot)},${Math.round(120 - 80 * hot)},${0.22 + 0.25 * hot})`;
+    g.beginPath(); g.moveTo(b.x, b.y); g.arc(b.x, b.y, CFG.coneR, b.face - half, b.face + half); g.closePath(); g.fill();
+    if (CFG.hearTurn > 0 && b.calm <= 0) { g.setLineDash([2, 5]); g.strokeStyle = 'rgba(255,255,255,.45)'; g.lineWidth = 2; g.beginPath(); g.arc(b.x, b.y, CFG.hearR, 0, 7); g.stroke(); g.setLineDash([]); }      // 听得见的圈
+  }
+  if (S.target) { g.setLineDash([4, 6]); g.strokeStyle = 'rgba(255,255,255,.6)'; g.lineWidth = 2; g.beginPath(); g.moveTo(S.px, S.py); g.lineTo(S.target.x, S.target.y); g.stroke(); g.setLineDash([]); }
+  for (const b of S.beasts) {
+    blob(b.x, b.y, BR, b.calm > 0 ? '#ff7eb6' : '#a678f0', true);
+    g.strokeStyle = 'rgba(255,255,255,.5)'; g.lineWidth = 1; g.beginPath(); g.arc(b.x, b.y, CFG.hitR, 0, 7); g.stroke();      // 点中范围
+    g.fillStyle = '#fff'; g.beginPath(); g.arc(b.x + Math.cos(b.face) * (BR + 4), b.y + Math.sin(b.face) * (BR + 4), 3, 0, 7); g.fill();      // 朝向小白点
+    if (b.calm > 0) label('警觉', b.x, b.y + BR + 12, 12, '#ffd1e6');
+    else if (b.seen > 0.05) label('?', b.x, b.y - BR - 18, 16, '#ff6b6b');
+  }
+  g.setLineDash([5, 5]); g.strokeStyle = 'rgba(255,255,255,.75)'; g.lineWidth = 2; g.beginPath(); g.arc(S.px, S.py, CFG.reachR, 0, 7); g.stroke(); g.setLineDash([]);
+  blob(S.px, S.py, 18, '#4d96ff', true);
+  if (S.swing > 0) { g.strokeStyle = '#fff'; g.lineWidth = 5; g.beginPath(); g.arc(S.px, S.py, CFG.reachR - 6, -2.2 + (0.25 - S.swing) * 12, -0.6 + (0.25 - S.swing) * 12); g.stroke(); }
+  label('抓到 ' + S.got + '/' + CFG.goal + '   出手 ' + S.shots + '   剩 ' + Math.max(0, Math.ceil(CFG.time - S.t)) + ' 秒', W / 2, 40, 17);
+  drawTexts();
+  if (S.state === 'ready') { g.fillStyle = 'rgba(10,16,30,.6)'; g.fillRect(0, 0, W, H); label('点小兽:跑过去挥一下', W / 2, 340, 22); label('从背后挥才抓得到,别站在它面前的扇形里', W / 2, 380, 15); button('开始'); }
+  if (S.state === 'over') { g.fillStyle = 'rgba(10,16,30,.8)'; g.fillRect(0, 0, W, H); label((S.got >= CFG.goal ? '抓满了!' : '时间到,') + '抓到 ' + S.got + ' 只 / 出手 ' + S.shots + ' 次', W / 2, 380, 20); button('再来一局'); }
+}
+
+// ================= 操作 =================
+function pos(ev) { const r = cv.getBoundingClientRect(); return [(ev.clientX - r.left) / r.width * W, (ev.clientY - r.top) / r.height * H]; }
+const onBtn = (x, y) => x > BTN[0] && x < BTN[0] + BTN[2] && y > BTN[1] && y < BTN[1] + BTN[3];
+let held = false;
+cv.addEventListener('pointerdown', ev => { const [x, y] = pos(ev); if (S.state !== 'play') { if (onBtn(x, y)) start(); return; } held = true; tapAt(x, y); });
+cv.addEventListener('pointermove', ev => { if (!held || S.state !== 'play' || S.target) return; const [x, y] = pos(ev); S.tx = clampX(x); S.ty = clampY(y); });      // 按住拖:人跟着手走
+addEventListener('pointerup', () => { held = false; });
+addEventListener('pointercancel', () => { held = false; });
+addEventListener('keydown', ev => { if ((ev.key === ' ' || ev.key === 'Enter') && S.state !== 'play') start(); });
+
+// ================= 主循环 =================
+reset();
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  update(dt); draw(); requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+// ================= 试玩接口(给自动玩、调数面板、工作台用) =================
+function behind(b) {      // 小兽背后一点(扇形外),手有点抖
+  const d = CFG.reachR + 20 + Math.random() * 20, j = (Math.random() - 0.5) * 0.8;
+  return [clampX(b.x - Math.cos(b.face + j) * d), clampY(b.y - Math.sin(b.face + j) * d)];
+}
+window.PROTO = {
+  name: 'nx29', cfg: CFG,
+  params: [      // 调数面板里出滑杆的数
+    { key: 'coneDeg', label: '小兽看得见的扇形多宽(度)', min: 40, max: 240, step: 10 },
+    { key: 'coneR', label: '扇形能看多远', min: 60, max: 260, step: 10 },
+    { key: 'noticeTime', label: '在扇形里待几秒被发现', min: 0.2, max: 2, step: 0.1 },
+    { key: 'speed', label: '人每秒跑多少像素', min: 120, max: 400, step: 20 },
+    { key: 'beastSpeed', label: '小兽每秒走多少像素', min: 10, max: 120, step: 5 },
+    { key: 'reachR', label: '离多近就挥', min: 24, max: 90, step: 2 },
+  ],
+  state() { return S.state; },
+  done() { return S.state === 'over'; },
+  stats() { return { 出手次数: S.shots, 抓到: S.got, 抓中率: S.shots ? +(S.got / S.shots).toFixed(3) : 0,
+    失败: S.shots - S.got, 被看见躲开: S.seenFail, 警觉时挥: S.calmFail, 没出手被发现: S.noticed, 用时秒: Math.round(S.t) }; },
+  moveEvery: 0.4,
+  moves() {      // 现在玩家能做什么:自动玩从里面随手挑一个(写法见自动玩.js 开头)
+    if (S.state === 'ready') return [{ name: '开始', tap: [BTN[0] + BTN[2] / 2, BTN[1] + BTN[3] / 2] }];
+    if (S.state !== 'play') return [];
+    const wait = { name: '等一等', do() {} };
+    if (S.target) return [wait, wait, wait];      // 已经在冲了,看着
+    const ok = S.beasts.filter(b => b.flee <= 0 && b.calm <= 0);
+    if (!ok.length) return [wait];
+    const near = ok.slice().sort((a, b) => Math.hypot(a.x - S.px, a.y - S.py) - Math.hypot(b.x - S.px, b.y - S.py))[0];
+    const tapB = b => ({ name: '点小兽', tap: [b.x, b.y] });
+    const out = [];
+    if (!inCone(near, S.px, S.py) && Math.hypot(near.x - S.px, near.y - S.py) < 120) out.push(tapB(near), tapB(near), tapB(near), tapB(near));      // 在它背后、离得近:出手
+    else out.push({ name: '绕到背后', tap: behind(near) }, { name: '绕到背后', tap: behind(near) }, tapB(near));
+    out.push(tapB(ok[Math.floor(Math.random() * ok.length)]), wait);      // 偶尔随手直接冲
+    return out;
+  },
+  restart() { start(); },
+};
+
+// ================= 调数面板(通用片段,同 调数面板_片段.js) =================
+(function () {
+  if (window.PROTO_HEADLESS || !window.PROTO || !document.body || !document.body.appendChild) return;
+  const P = window.PROTO, KEY = 'proto_preset_' + (P.name || 'x'), base = { ...P.cfg };
+  // 在工作台里打开时:不出右上角按钮,滑杆放在工作台右边的"调数"格子里,两边用 postMessage 传话
+  if (window.parent !== window) {
+    const say = () => parent.postMessage({ proto: 'hello', params: P.params, cfg: { ...P.cfg }, base }, '*');
+    addEventListener('message', e => {
+      if (e.source !== parent || !e.data) return; const d = e.data;
+      if (d.proto === 'set' && d.key in P.cfg) P.cfg[d.key] = +d.value;
+      if (d.proto === 'reset') { Object.assign(P.cfg, base); say(); }
+      if (d.proto === 'restart' && P.restart) P.restart();
+    });
+    say(); return;
+  }
+  const box = document.createElement('div');
+  box.style.cssText = 'position:fixed;right:8px;top:8px;z-index:99;font:13px/1.5 "Microsoft YaHei",sans-serif;color:#222';
+  box.innerHTML = '<button id="pk_t" style="padding:4px 10px">调数</button><div id="pk_p" style="display:none;background:#fffd;border:1px solid #999;border-radius:6px;padding:8px 10px;margin-top:4px;width:270px;max-height:80vh;overflow:auto"></div>';
+  document.body.appendChild(box);
+  const pane = box.querySelector('#pk_p'); box.querySelector('#pk_t').onclick = () => { pane.style.display = pane.style.display === 'none' ? 'block' : 'none'; };
+  const load = () => { try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) { return {}; } };
+  function draw() {
+    const sv = load();
+    pane.innerHTML = P.params.map(p => `<div>${p.label}:<b id="pk_v_${p.key}">${P.cfg[p.key]}</b><span style="color:#888">(原来 ${base[p.key]})</span><br><input type="range" data-k="${p.key}" min="${p.min}" max="${p.max}" step="${p.step}" value="${P.cfg[p.key]}" style="width:100%"></div>`).join('') +
+      `<div style="margin-top:6px">${['A', 'B'].map(n => `<button data-save="${n}">存成 ${n}</button> <button data-use="${n}" ${sv[n] ? '' : 'disabled'}>用 ${n}</button>`).join(' ')}</div>` +
+      '<div style="margin-top:6px"><button data-reset="1">回到原来的数</button> <button data-go="1">重开</button></div><div id="pk_n" style="color:#666;margin-top:4px"></div>';
+    pane.querySelectorAll('input').forEach(i => i.oninput = () => { P.cfg[i.dataset.k] = +i.value; pane.querySelector('#pk_v_' + i.dataset.k).textContent = i.value; });
+    pane.querySelectorAll('[data-save]').forEach(b => b.onclick = () => { const s = load(); s[b.dataset.save] = { ...P.cfg }; localStorage.setItem(KEY, JSON.stringify(s)); draw(); pane.querySelector('#pk_n').textContent = '已存成 ' + b.dataset.save; });
+    pane.querySelectorAll('[data-use]').forEach(b => b.onclick = () => { Object.assign(P.cfg, load()[b.dataset.use]); draw(); if (P.restart) P.restart(); pane.querySelector('#pk_n').textContent = '现在用的是 ' + b.dataset.use + ' 组,已重开'; });
+    pane.querySelector('[data-reset]').onclick = () => { Object.assign(P.cfg, base); draw(); };
+    pane.querySelector('[data-go]').onclick = () => { if (P.restart) P.restart(); };
+  }
+  draw();
+})();
+</script>
+</body>
+</html>

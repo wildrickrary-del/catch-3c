@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>选网大小罩鱼群</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #1d2a24; color: #cfd8d3;
+    font-family: "Microsoft YaHei", "PingFang SC", sans-serif; }
+  body { display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  canvas { background: #2f6f9f; border-radius: 10px; touch-action: none;
+    height: min(calc(100vh - 40px), 740px); aspect-ratio: 420 / 740; }
+  p { margin: 6px 12px 0; font-size: 12px; line-height: 1.5; max-width: 520px; text-align: center; opacity: .8; }
+</style>
+</head>
+<body>
+<canvas id="c" width="420" height="740"></canvas>
+<p>操作:先点下面选小网或大网(键盘 1 / 2),再点水面撒网;小网抓橙色小鱼,大网抓紫色大鱼,罩住几条算几条;颜色发淡的是刚冒出来的鱼,还没长实,罩不住。</p>
+<script>
+// ===== 选网大小罩鱼群(playable 抓宠试玩小样;2026-12-15 第一版,从 工具/母版.html 复制起手)=====
+// 这一版的三句话(用户已认):
+//   1. 要回答:这种"抓"的操作放进抓宠里,连着抓 20 次还想不想玩(手感好不好、失败烦不烦)。
+//   2. 做到哪:单个网页,一屏,一种会动的目标(母版的圆身子小兽画法,换颜色:橙色小鱼、紫色大鱼),只有一个核心操作(选网 + 点水面撒网);
+//      一局 60 秒或抓满 10 只结束;不做背包、养成、美术;不用原游戏的名字、角色、画面、文字。
+//   3. 怎么算回答了:电脑替人玩 30 局 0 报错 0 卡死,抓中率(抓到 ÷ 出手次数)在 30%~80%;用户每个玩 3 局,说前 3 名。
+//      注:一网能罩好几条,"抓到 ÷ 出手"会超过 1,所以 stats 里的"抓中率"按"罩到至少一条的网 ÷ 出手次数"算(0~1),另报"每网抓到"。
+// 参考(只借操作,不复刻):一款二游节日小游戏的撒网捞鱼。照实机卡片改了初步想法:
+//   - 网的大小要对上鱼的大小才算抓到(小网抓小鱼、大网抓大鱼),对不上的飘失败字;不只是"大网罩得多"。
+//   - 一网罩一群,罩住几条算几条;撒完冷却约 1~2 秒,失败不罚、马上能再撒。
+//   - 实机有三档网和价格,这一版只做两档、不做价格(范围内只留一个核心操作)。
+
+// ================= 可调的数(改这里调手感) =================
+const CFG = {
+  time: 60,           // 一局几秒
+  goal: 10,           // 抓满几只提前结束
+  smallFish: 6,       // 场上同时有几条小鱼(橙色,三条一群)
+  bigFish: 3,         // 场上同时有几条大鱼(紫色,各游各的)
+  smallSpeed: 110,     // 小鱼群每秒游多少像素
+  bigSpeed: 60,       // 大鱼每秒游多少像素
+  turn: 3.0,          // 鱼游得多拐弯(越大越乱窜,0 就是直线游)
+  smallR: 28,         // 小网罩住的半径(像素)
+  bigR: 55,           // 大网罩住的半径(像素)
+  smallFly: 0.2,      // 小网从出手到落水几秒(这段时间鱼还在游;原 0.4 太慢,小鱼游出网外)
+  lead: 0.8,          // 落点自动提前量:按点的位置附近那条对得上的鱼往前挪多少(0 = 不挪,1 = 挪到它落水时的位置)
+  leadRange: 60,      // 点的位置离鱼多远以内才帮着带提前量(像素)
+  bigFly: 0.7,        // 大网从出手到落水几秒(大网飞得慢)
+  smallCd: 0.5,       // 小网落水后还要等几秒才能撒下一网
+  bigCd: 1.4,         // 大网落水后还要等几秒才能撒下一网(大网冷却长)
+  strict: 1,          // 1 = 网和鱼大小对不上就抓不到;0 = 罩住的全算抓到
+  respawn: 1.0,       // 抓走一条后几秒补一条新的
+  spread: 45,         // 一群小鱼彼此散开多远(像素,越大一网越难罩全群)
+};
+// 工作台上点"几组数"时,数放在网址后缀 #cfg={...} 里带进来
+try { const m = location.hash.match(/cfg=([^&]*)/); if (m) Object.assign(CFG, JSON.parse(decodeURIComponent(m[1]))); } catch (e) {}
+
+// ================= 规则(不碰画布) =================
+const W = 420, H = 740;
+const POND = [24, 90, 396, 620];      // 鱼能游的范围:左、上、右、下
+const FR = { s: 11, b: 20 };          // 小鱼、大鱼身子多大(画和判定都用)
+let S;
+const rnd = (a, b) => a + Math.random() * (b - a);
+function newSchool() { return { x: rnd(80, 340), y: rnd(150, 560), a: rnd(0, 7) }; }
+function newFish(kind) {
+  if (kind === 's') {      // 小鱼找一个不满三条的群,没有就新开一群
+    let sc = S.schools.find(c => S.fish.filter(f => f.sc === c).length < 3);
+    if (!sc) { sc = newSchool(); S.schools.push(sc); }
+    return { kind, sc, ox: rnd(-CFG.spread, CFG.spread), oy: rnd(-CFG.spread, CFG.spread), x: sc.x + rnd(-20, 20), y: sc.y + rnd(-20, 20), a: sc.a, born: 0.4 };
+  }
+  return { kind, x: rnd(70, 350), y: rnd(150, 560), a: rnd(0, 7), born: 0.4 };
+}
+function reset() {
+  S = { state: 'ready', t: 0, net: 'small', cd: 0, flying: null, flash: [], aim: null, fish: [], schools: [], texts: [], pend: [],
+    got: 0, throws: 0, hitNets: 0, failNets: 0, empty: 0, wrong: 0, nS: 0, nB: 0 };
+  for (let i = 0; i < CFG.smallFish; i++) S.fish.push(newFish('s'));
+  for (let i = 0; i < CFG.bigFish; i++) S.fish.push(newFish('b'));
+}
+function say(x, y, s, color) { S.texts.push({ x, y, s, color: color || '#fff', life: 1.0 }); }
+function start() { reset(); S.state = 'play'; }
+function pick(net) { if (S.state === 'play') S.net = net; }
+const netR = n => n === 'small' ? CFG.smallR : CFG.bigR;
+function ready() { return S.state === 'play' && !S.flying && S.cd <= 0; }
+function cast(x, y) {      // 往 (x, y) 撒一网
+  if (!ready()) return false;
+  x = Math.max(POND[0], Math.min(POND[2], x)); y = Math.max(POND[1], Math.min(POND[3], y));
+  const fly = S.net === 'small' ? CFG.smallFly : CFG.bigFly;
+  if (CFG.lead > 0) {      // 自动提前量:找点的位置附近一条对得上的鱼,按它的游向把落点往前挪
+    const want = S.net === 'small' ? 's' : 'b';
+    let best = null, bd = CFG.leadRange;
+    for (const f of S.fish) { if (f.kind !== want) continue; const d = Math.hypot(f.x - x, f.y - y); if (d < bd) { bd = d; best = f; } }
+    if (best) {
+      const a = best.kind === 's' ? best.sc.a : best.a, spd = best.kind === 's' ? CFG.smallSpeed : CFG.bigSpeed;
+      x += Math.cos(a) * spd * fly * CFG.lead; y += Math.sin(a) * spd * fly * CFG.lead;
+      x = Math.max(POND[0], Math.min(POND[2], x)); y = Math.max(POND[1], Math.min(POND[3], y));
+    }
+  }
+  S.flying = { x, y, net: S.net, r: netR(S.net), t: 0, fly };
+  S.throws++; if (S.net === 'small') S.nS++; else S.nB++;
+  return true;
+}
+function land(n) {      // 网落水:看罩住了谁
+  const want = n.net === 'small' ? 's' : 'b';
+  const inside = S.fish.filter(f => f.born <= 0 && Math.hypot(f.x - n.x, f.y - n.y) < n.r);
+  const ok = inside.filter(f => !CFG.strict || f.kind === want), bad = inside.filter(f => CFG.strict && f.kind !== want);
+  for (const f of ok) { S.fish.splice(S.fish.indexOf(f), 1); S.pend.push({ kind: f.kind, t: CFG.respawn }); S.got++; }
+  const told = {};      // 大小不对:每种只飘一次,直接写原因
+  for (const f of bad) { if (!told[f.kind]) { told[f.kind] = 1; say(f.x, f.y - 18, f.kind === 's' ? '网眼太大,小鱼漏了' : '网太小,大鱼挣破了', '#ff9e9e'); } f.a += Math.PI; f.dash = 0.6; }
+  S.wrong += bad.length;
+  if (ok.length) { S.hitNets++; say(n.x, n.y - 10, ok.length > 1 ? '抓到 ' + ok.length + ' 条!' : '抓到!', '#ffe066'); }
+  else { S.failNets++; if (!bad.length) { S.empty++; say(n.x, n.y, '没罩住', '#dddddd'); } }
+  S.flash.push({ x: n.x, y: n.y, r: n.r, hit: ok.length > 0, life: 0.45 });
+  S.cd = n.net === 'small' ? CFG.smallCd : CFG.bigCd;
+  if (S.got >= CFG.goal) S.state = 'over';
+}
+function swim(o, spd, dt) {      // 往朝向游一步,碰边就掉头
+  o.a += (Math.random() - 0.5) * CFG.turn * 2 * dt * 3;
+  o.x += Math.cos(o.a) * spd * dt; o.y += Math.sin(o.a) * spd * dt;
+  if (o.x < POND[0] + 30 || o.x > POND[2] - 30) { o.a = Math.PI - o.a; o.x = Math.max(POND[0] + 30, Math.min(POND[2] - 30, o.x)); }
+  if (o.y < POND[1] + 30 || o.y > POND[3] - 30) { o.a = -o.a; o.y = Math.max(POND[1] + 30, Math.min(POND[3] - 30, o.y)); }
+}
+function update(dt) {
+  for (const t of S.texts) { t.life -= dt; t.y -= 30 * dt; }
+  S.texts = S.texts.filter(t => t.life > 0);
+  for (const f of S.flash) f.life -= dt; S.flash = S.flash.filter(f => f.life > 0);
+  if (S.state !== 'play') return;
+  S.t += dt;
+  for (const c of S.schools) swim(c, CFG.smallSpeed, dt);
+  for (const f of S.fish) {
+    f.born = Math.max(0, f.born - dt);
+    const boost = f.dash > 0 ? 2.2 : 1; f.dash = Math.max(0, (f.dash || 0) - dt);
+    if (f.kind === 'b') { swim(f, CFG.bigSpeed * boost, dt); continue; }
+    if (f.dash > 0) { swim(f, CFG.smallSpeed * boost, dt); continue; }      // 漏网的小鱼先窜开一下,再归群
+    const tx = f.sc.x + f.ox, ty = f.sc.y + f.oy, dx = tx - f.x, dy = ty - f.y, d = Math.hypot(dx, dy), st = CFG.smallSpeed * 1.6 * dt;
+    if (d > st) { f.x += dx / d * st; f.y += dy / d * st; f.a = Math.atan2(dy, dx); } else { f.x = tx; f.y = ty; f.a = f.sc.a; }
+  }
+  for (const p of S.pend) p.t -= dt;
+  for (const p of S.pend.filter(p => p.t <= 0)) S.fish.push(newFish(p.kind));
+  S.pend = S.pend.filter(p => p.t > 0);
+  S.schools = S.schools.filter(c => S.fish.some(f => f.sc === c) || S.pend.some(p => p.kind === 's'));
+  if (S.flying) { S.flying.t += dt; if (S.flying.t >= S.flying.fly) { const n = S.flying; S.flying = null; land(n); } }
+  else if (S.cd > 0) S.cd = Math.max(0, S.cd - dt);
+  if (S.state === 'play' && S.t >= CFG.time) S.state = 'over';
+}
+
+// ================= 画面(只读 S) =================
+const cv = document.getElementById('c'), g = cv.getContext('2d'); cv.width = W; cv.height = H;
+function blob(x, y, r, color, face, alpha) {      // 画一条鱼:母版的圆身子加两只耳朵
+  g.globalAlpha = alpha == null ? 1 : alpha; g.fillStyle = color;
+  g.beginPath(); g.arc(x - r * 0.55, y - r * 0.75, r * 0.38, 0, 7); g.arc(x + r * 0.55, y - r * 0.75, r * 0.38, 0, 7); g.fill();
+  g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
+  if (face) { g.fillStyle = '#222'; g.beginPath(); g.arc(x - r * 0.33, y - r * 0.1, r * 0.11, 0, 7); g.arc(x + r * 0.33, y - r * 0.1, r * 0.11, 0, 7); g.fill(); }
+  g.globalAlpha = 1;
+}
+function label(s, x, y, size, color, stroke) {      // 写字,默认带黑边
+  g.font = 'bold ' + size + 'px "Microsoft YaHei", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  if (stroke !== false) { g.lineJoin = 'round'; g.lineWidth = 5; g.strokeStyle = 'rgba(0,0,0,.85)'; g.strokeText(s, x, y); }
+  g.fillStyle = color || '#fff'; g.fillText(s, x, y);
+}
+function ring(x, y, r, color, w, dash) { g.strokeStyle = color; g.lineWidth = w; g.setLineDash(dash || []); g.beginPath(); g.arc(x, y, r, 0, 7); g.stroke(); g.setLineDash([]); }
+const BTN = [120, 450, 180, 56];      // 开始 / 再来一局按钮
+const NB = { small: [36, 648, 166, 70], big: [218, 648, 166, 70] };      // 选网按钮
+const inR = (b, x, y) => x > b[0] && x < b[0] + b[2] && y > b[1] && y < b[1] + b[3];
+function button(s) { g.fillStyle = '#ffb703'; g.beginPath(); g.roundRect(...BTN, 14); g.fill(); label(s, BTN[0] + BTN[2] / 2, BTN[1] + BTN[3] / 2, 22, '#222', false); }
+function netButton(n) {
+  const b = NB[n], on = S.net === n;
+  g.fillStyle = on ? '#ffe8a3' : '#8aa4b8'; g.beginPath(); g.roundRect(...b, 12); g.fill();
+  if (on && S.state === 'play' && !ready()) {      // 冷却中:按钮上盖一层,越往后越少
+    const tot = S.flying ? 1 : S.cd / (n === 'small' ? CFG.smallCd : CFG.bigCd);
+    g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(b[0], b[1], b[2] * Math.min(1, tot), b[3]);
+  }
+  if (on) { g.strokeStyle = '#ffb703'; g.lineWidth = 4; g.beginPath(); g.roundRect(...b, 12); g.stroke(); }
+  label(n === 'small' ? '小网抓小鱼 (1)' : '大网抓大鱼 (2)', b[0] + b[2] / 2, b[1] + 24, 18, '#222', false);
+  label(n === 'small' ? '橙色小鱼 · 网快' : '紫色大鱼 · 网慢', b[0] + b[2] / 2, b[1] + 50, 13, '#333', false);
+}
+function draw() {
+  g.fillStyle = '#1d2a24'; g.fillRect(0, 0, W, H);
+  g.fillStyle = '#2f6f9f'; g.beginPath(); g.roundRect(POND[0] - 14, POND[1] - 14, POND[2] - POND[0] + 28, POND[3] - POND[1] + 28, 20); g.fill();
+  for (const f of S.fish) blob(f.x, f.y, FR[f.kind], f.kind === 's' ? '#ffa94d' : '#b983ff', true, 1 - f.born / 0.4 * 0.8);
+  if (S.aim && S.state === 'play' && S.aim[1] < POND[3] + 14) ring(S.aim[0], S.aim[1], netR(S.net), ready() ? 'rgba(255,255,255,.8)' : 'rgba(255,255,255,.3)', 2, [6, 6]);
+  if (S.flying) { const n = S.flying, k = n.t / n.fly;
+    g.strokeStyle = 'rgba(255,255,255,.5)'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(W / 2, 640); g.lineTo(n.x, n.y); g.stroke();
+    ring(n.x, n.y, n.r * (0.35 + 0.65 * k), '#ffffff', 3, [4, 4]); }
+  for (const f of S.flash) { ring(f.x, f.y, f.r, f.hit ? 'rgba(255,214,10,' + f.life * 2 + ')' : 'rgba(220,220,220,' + f.life * 2 + ')', 5);
+    if (f.hit) { g.fillStyle = 'rgba(255,214,10,' + f.life * 0.6 + ')'; g.beginPath(); g.arc(f.x, f.y, f.r, 0, 7); g.fill(); } }
+  if (S.state === 'over') { g.fillStyle = 'rgba(8,16,24,.72)'; g.beginPath(); g.roundRect(POND[0] - 14, POND[1] - 14, POND[2] - POND[0] + 28, POND[3] - POND[1] + 28, 20); g.fill(); }      // 结束:深色底板盖住鱼
+  label('抓到 ' + S.got + ' / ' + CFG.goal + '   剩 ' + Math.max(0, Math.ceil(CFG.time - S.t)) + ' 秒', W / 2, 36, 20);
+  label('出手 ' + S.throws + ' 网', W / 2, 62, 15);
+  netButton('small'); netButton('big');
+  { const placed = [];      // 飘字自动错开:同一位置有字就往上叠,不压顶部计数,贴边往里收
+    for (const t of S.texts) { g.font = 'bold 18px "Microsoft YaHei", sans-serif'; const hw = g.measureText(t.s).width / 2 + 4;
+      const x = Math.max(hw + 8, Math.min(W - hw - 8, t.x)); let y = Math.max(86, t.y), n = 0;
+      while (n++ < 30 && placed.some(q => Math.abs(q.y - y) < 22 && Math.abs(q.x - x) < q.hw + hw)) y -= 22;
+      if (y < 86) { y = Math.max(86, t.y); while (n++ < 60 && placed.some(q => Math.abs(q.y - y) < 22 && Math.abs(q.x - x) < q.hw + hw)) y += 22; }
+      placed.push({ x, y, hw }); label(t.s, x, y, 18, t.color); } }
+  if (S.state === 'ready') { label('选网,点水面撒网', W / 2, 330, 24); label('小网抓橙色小鱼,大网抓紫色大鱼', W / 2, 370, 16); label('网和鱼大小不对就跑了', W / 2, 400, 16); button('开始'); }
+  if (S.state === 'over') { label((S.got >= CFG.goal ? '抓满了!' : '时间到,') + '抓到 ' + S.got + ' 条', W / 2, 360, 26);
+    label('撒了 ' + S.throws + ' 网,得手 ' + S.hitNets + ' 网', W / 2, 400, 18); button('再来一局'); }
+}
+
+// ================= 操作 =================
+function pos(ev) { const r = cv.getBoundingClientRect(); return [(ev.clientX - r.left) / r.width * W, (ev.clientY - r.top) / r.height * H]; }
+const onBtn = (x, y) => inR(BTN, x, y);
+cv.addEventListener('pointermove', ev => { S.aim = pos(ev); });
+cv.addEventListener('pointerdown', ev => { const [x, y] = pos(ev); S.aim = [x, y];
+  if (S.state !== 'play') { if (onBtn(x, y)) start(); return; }
+  if (inR(NB.small, x, y)) return pick('small');
+  if (inR(NB.big, x, y)) return pick('big');
+  if (y > POND[1] - 14 && y < POND[3] + 14) cast(x, y); });
+addEventListener('keydown', ev => { if ((ev.key === ' ' || ev.key === 'Enter') && S.state !== 'play') start(); if (ev.key === '1') pick('small'); if (ev.key === '2') pick('big'); });
+
+// ================= 主循环 =================
+reset();
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  update(dt); draw(); requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+// ================= 试玩接口(给自动玩、调数面板、工作台用) =================
+const BOT = { aim: 22, rightNet: 3, wrongNet: 1, swap: 2, wild: 1 };      // 电脑替人玩:点偏多少像素、各种操作放几份
+window.PROTO = {
+  name: 'xuanwang-zhaoyu', cfg: CFG,
+  params: [      // 调数面板里出滑杆的数
+    { key: 'smallSpeed', label: '小鱼群每秒游多少像素', min: 0, max: 200, step: 10 },
+    { key: 'bigSpeed', label: '大鱼每秒游多少像素', min: 0, max: 150, step: 10 },
+    { key: 'smallR', label: '小网半径', min: 15, max: 80, step: 5 },
+    { key: 'bigR', label: '大网半径', min: 30, max: 130, step: 5 },
+    { key: 'smallFly', label: '小网飞几秒落水', min: 0, max: 1.2, step: 0.05 },
+    { key: 'bigFly', label: '大网飞几秒落水', min: 0, max: 1.5, step: 0.05 },
+    { key: 'smallCd', label: '小网冷却秒', min: 0, max: 3, step: 0.1 },
+    { key: 'bigCd', label: '大网冷却秒', min: 0, max: 4, step: 0.1 },
+    { key: 'lead', label: '落点自动提前量(0 不帮,1 全帮)', min: 0, max: 1, step: 0.1 },
+    { key: 'turn', label: '鱼拐弯多乱', min: 0, max: 6, step: 0.5 },
+    { key: 'strict', label: '大小要对上(1 是,0 否)', min: 0, max: 1, step: 1 },
+  ],
+  state() { return S.state; },
+  done() { return S.state === 'over'; },
+  stats() { const n = S.throws;
+    return { 出手次数: n, 抓到: S.got, 抓中率: n ? +(S.hitNets / n).toFixed(3) : 0, 每网抓到: n ? +(S.got / n).toFixed(3) : 0,
+      失败网数: S.failNets, 没罩住: S.empty, 大小不对跑掉: S.wrong, 小网次数: S.nS, 大网次数: S.nB, 用时秒: Math.round(S.t) }; },
+  moveEvery: 0.5,
+  moves() {      // 像"随手但会瞄"的人:多数点在对得上的鱼附近(带偏差),偶尔网不对、偶尔换网、偶尔乱撒
+    if (S.state === 'ready') return [{ name: '开始', tap: [BTN[0] + BTN[2] / 2, BTN[1] + BTN[3] / 2] }];
+    if (S.state !== 'play' || !ready()) return [];
+    const want = S.net === 'small' ? 's' : 'b', other = S.net === 'small' ? 'big' : 'small', out = [];
+    const off = () => (Math.random() - Math.random()) * BOT.aim * 1.5;
+    for (const f of S.fish) { if (f.born > 0) continue;
+      const m = { name: f.kind === want ? '瞄对的鱼撒' : '网不对也撒', tap: [f.x + off(), f.y + off()] };
+      for (let i = 0; i < (f.kind === want ? BOT.rightNet : BOT.wrongNet); i++) out.push(m); }
+    if (!S.fish.some(f => f.kind === want)) for (let i = 0; i < 4; i++) out.push({ name: '换网', tap: [NB[other][0] + 80, NB[other][1] + 35] });
+    for (let i = 0; i < BOT.swap; i++) out.push({ name: '换网', tap: [NB[other][0] + 80, NB[other][1] + 35] });
+    for (let i = 0; i < BOT.wild; i++) out.push({ name: '乱撒', tap: [rnd(POND[0], POND[2]), rnd(POND[1], POND[3])] });
+    return out;
+  },
+  restart() { start(); },
+};
+
+// ================= 调数面板(通用片段,同 调数面板_片段.js) =================
+(function () {
+  if (window.PROTO_HEADLESS || !window.PROTO || !document.body || !document.body.appendChild) return;
+  const P = window.PROTO, KEY = 'proto_preset_' + (P.name || 'x'), base = { ...P.cfg };
+  // 在工作台里打开时:不出右上角按钮,滑杆放在工作台右边的"调数"格子里,两边用 postMessage 传话
+  if (window.parent !== window) {
+    const say = () => parent.postMessage({ proto: 'hello', params: P.params, cfg: { ...P.cfg }, base }, '*');
+    addEventListener('message', e => {
+      if (e.source !== parent || !e.data) return; const d = e.data;
+      if (d.proto === 'set' && d.key in P.cfg) P.cfg[d.key] = +d.value;
+      if (d.proto === 'reset') { Object.assign(P.cfg, base); say(); }
+      if (d.proto === 'restart' && P.restart) P.restart();
+    });
+    say(); return;
+  }
+  const box = document.createElement('div');
+  box.style.cssText = 'position:fixed;right:8px;top:8px;z-index:99;font:13px/1.5 "Microsoft YaHei",sans-serif;color:#222';
+  box.innerHTML = '<button id="pk_t" style="padding:4px 10px">调数</button><div id="pk_p" style="display:none;background:#fffd;border:1px solid #999;border-radius:6px;padding:8px 10px;margin-top:4px;width:270px;max-height:80vh;overflow:auto"></div>';
+  document.body.appendChild(box);
+  const pane = box.querySelector('#pk_p'); box.querySelector('#pk_t').onclick = () => { pane.style.display = pane.style.display === 'none' ? 'block' : 'none'; };
+  const load = () => { try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) { return {}; } };
+  function draw() {
+    const sv = load();
+    pane.innerHTML = P.params.map(p => `<div>${p.label}:<b id="pk_v_${p.key}">${P.cfg[p.key]}</b><span style="color:#888">(原来 ${base[p.key]})</span><br><input type="range" data-k="${p.key}" min="${p.min}" max="${p.max}" step="${p.step}" value="${P.cfg[p.key]}" style="width:100%"></div>`).join('') +
+      `<div style="margin-top:6px">${['A', 'B'].map(n => `<button data-save="${n}">存成 ${n}</button> <button data-use="${n}" ${sv[n] ? '' : 'disabled'}>用 ${n}</button>`).join(' ')}</div>` +
+      '<div style="margin-top:6px"><button data-reset="1">回到原来的数</button> <button data-go="1">重开</button></div><div id="pk_n" style="color:#666;margin-top:4px"></div>';
+    pane.querySelectorAll('input').forEach(i => i.oninput = () => { P.cfg[i.dataset.k] = +i.value; pane.querySelector('#pk_v_' + i.dataset.k).textContent = i.value; });
+    pane.querySelectorAll('[data-save]').forEach(b => b.onclick = () => { const s = load(); s[b.dataset.save] = { ...P.cfg }; localStorage.setItem(KEY, JSON.stringify(s)); draw(); pane.querySelector('#pk_n').textContent = '已存成 ' + b.dataset.save; });
+    pane.querySelectorAll('[data-use]').forEach(b => b.onclick = () => { Object.assign(P.cfg, load()[b.dataset.use]); draw(); if (P.restart) P.restart(); pane.querySelector('#pk_n').textContent = '现在用的是 ' + b.dataset.use + ' 组,已重开'; });
+    pane.querySelector('[data-reset]').onclick = () => { Object.assign(P.cfg, base); draw(); };
+    pane.querySelector('[data-go]').onclick = () => { if (P.restart) P.restart(); };
+  }
+  draw();
+})();
+
+// 改动记录 2026-12-15:小网对小鱼几乎必空(飞 0.4 秒鱼游出 44 像素、网只罩 28)→ 小网改飞 0.2 秒,落点按附近对得上的鱼自动带提前量(CFG.lead / leadRange);
+//   大小不对的飘字改写原因"网太小,大鱼挣破了"/"网眼太大,小鱼漏了"(每网每种只飘一次);选网按钮写"小网抓小鱼""大网抓大鱼";顶部加"出手 N 网"。规则其余不动。
+// 改动记录 2026-12-15 修字压字:飘字同屏自动错开(往上叠、不压顶部计数、贴边收进来)、飘字黑边加粗;结束时画半透明深色底板再写结束字和按钮;操作说明补"颜色发淡的是刚冒出的鱼,罩不住"。只动画面,规则不动。
+</script>
+</body>
+</html>
