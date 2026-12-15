@@ -1653,29 +1653,44 @@ CM.menu = {
 // ==== 新抓法开始(数据/跑/新抓法/合进小样.py 生成,别手改)====
 // fish 连抓·钓帕萌(二游原型 × 捉宠,12-15 用户"希望小样里也能做出来,我筛选出来的原型和捉宠结合,比如钓鱼的3C和捉宠结合";理解"抛饵球 → 咬钩 → 拉力条留绿区"用户回"理解对")。
 // 照原神钓鱼(视频核过,数据/../mini_四款二游小游戏/数据/结果/页面节.json「原神 · 钓鱼」):抛竿等咬钩;咬钩有字和水花;顶部横条,光标留在亮框里就填充,填满收进来(原作约 5 秒)。
-// 推断 / 自拟:手机上抛竿改成"点水面哪里就抛到哪里";咬钩后点一下提竿(原作按左键);拉扯改成"按住光标往右、松手往左"(原作左键,手感是推断);
+// 推断 / 自拟:手机上抛竿改成"点地面哪里就抛到哪里";咬钩后点一下提竿(原作按左键);拉扯改成"按住光标往右、松手往左"(原作左键,手感是推断);
+//   12-15 用户"希望不是帕萌在水里,而是在各种地形里":帕萌站在草地、树林、沙滩、岩地、雪地、花田上,每冒一只换一种地形,饵抛在地上。
 //   为了连抓 31 次够快,拉满压到约 1.5 秒;拉脱了不扣东西、它不跑,原地再抛;收进来沿用连抓的球(PT 用球);全程没出框算"完美"。数都是自拟。
 CATCH_KEYS.push('fish'); CATCH_MIX.push('fish');
 CATCH_NAMES.fish = '连抓·钓帕萌'; CATCH_SHORT.fish = '连抓·钓帕萌'; CATCH_LABELS.fish = '原神钓鱼';
-CATCH_TIPS.fish = ['同一种连抓 31 次:点水面抛饵,咬钩后点一下提竿', '按住光标往右、松手往左,留在绿框里拉满就收'];
+CATCH_TIPS.fish = ['同一种连抓 31 次:点它附近的地面抛饵,咬钩后点一下提竿', '按住光标往右、松手往左,留在绿框里拉满就收'];
 CATCH_REF.fish = ['', '二游原型 × 捉宠:照原神钓鱼的抛竿、咬钩、拉扯三步,换成连抓帕萌'];
 const FISH = { water: [236, 590], castR: 140, flyT: .35, biteWin: 1.2, missT: 1.1,
   bar: { x: 40, y: 262, w: 340, h: 22 }, zw: .3, zwBait: .36, fill: 1.5, fillGreat: 1.0, drain: 2.5, up: 1.0, down: .85, outMax: 2.0,
-  me: [NX, 628, 46] };      // 主角站哪、多大
+  me: [NX, 628, 46] };
+const FISH_TER = [      // 地形(自拟):名字、远处颜色、近处颜色、点缀
+  { n: '草地', a: '#b5dd7a', b: '#5f9e35', d: 'grass' }, { n: '树林', a: '#8fbf5a', b: '#3d6e24', d: 'tree' },
+  { n: '沙滩', a: '#fbe7b5', b: '#e2b56c', d: 'shell' }, { n: '岩地', a: '#cdbfb6', b: '#7d6658', d: 'rock' },
+  { n: '雪地', a: '#f7fbff', b: '#b9d6e8', d: 'snow' }, { n: '花田', a: '#c5e1a5', b: '#7cb342', d: 'flower' }];
+function fishDeco(k, x, y, s) {      // 画一个点缀;s 随远近变大
+  if (k === 'grass') return tuft(x, y, s);
+  if (k === 'tree') { g.fillStyle = '#6d4c41'; g.fillRect(x - s * .12, y - s * 1.1, s * .24, s * 1.1); g.fillStyle = '#2e7d32'; g.beginPath(); g.moveTo(x, y - s * 2.6); g.lineTo(x - s * .8, y - s * .9); g.lineTo(x + s * .8, y - s * .9); g.closePath(); g.fill(); return; }
+  if (k === 'shell') { g.fillStyle = '#fff3e0'; g.beginPath(); g.arc(x, y, s * .3, Math.PI, 0); g.fill(); g.strokeStyle = '#d7a86e'; g.lineWidth = 1; g.stroke(); return; }
+  if (k === 'rock') { g.fillStyle = '#8d8d8d'; g.beginPath(); g.ellipse(x, y - s * .25, s * .6, s * .35, 0, 0, 7); g.fill(); g.fillStyle = 'rgba(255,255,255,.25)'; g.beginPath(); g.ellipse(x - s * .15, y - s * .4, s * .25, s * .12, 0, 0, 7); g.fill(); return; }
+  if (k === 'snow') { g.fillStyle = '#ffffff'; g.beginPath(); g.ellipse(x, y - s * .15, s * .7, s * .25, 0, 0, 7); g.fill(); g.strokeStyle = '#cfe3ef'; g.lineWidth = 1; g.stroke(); return; }
+  if (k === 'flower') { const cs = ['#ff8a80', '#ffd54f', '#ce93d8', '#fff']; g.strokeStyle = '#558b2f'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(x, y); g.lineTo(x, y - s * .7); g.stroke();
+    g.fillStyle = cs[Math.floor(x + y) % 4]; g.beginPath(); g.arc(x, y - s * .75, s * .22, 0, 7); g.fill(); return; } }      // 主角站哪、多大
 CM.fish = Object.assign({}, CM.combo, {
   keyTxt(c) { return [['好饵 ×' + c.berryN, c.fed ? '已挂上,下一竿' : '咬得快、绿框宽'], ['高级球 ×' + c.greatN, c.useGreat ? '下一只用它' : '拉得快']]; },
   bottomTxt: '饵不限',
-  init(c) { CM.combo.init.call(this, c); c.ph = 'aim'; c.bob = null; c.hold = false; c.waves = []; for (let i = 0; i < 14; i++) c.waves.push({ x: rnd(0, W), y: rnd(FISH.water[0] + 10, FISH.water[1] - 10) }); },
+  init(c) { CM.combo.init.call(this, c); c.ph = 'aim'; c.bob = null; c.hold = false; },
   spawn(c, first) { CM.combo.spawn.call(this, c, first);
-    c.fx = rnd(80, 340); c.fy = rnd(310, 500); c.fvx = rnd(-30, 30); c.ph = 'aim'; c.bob = null; c.hold = false; c.r = 38; },
+    c.fx = rnd(80, 340); c.fy = rnd(310, 500); c.fvx = rnd(-30, 30); c.ph = 'aim'; c.bob = null; c.hold = false; c.r = 38;
+    let ti; do { ti = Math.floor(Math.random() * FISH_TER.length); } while (FISH_TER.length > 1 && ti === c.terI); c.terI = ti;      // 每冒一只换一种地形
+    c.decos = []; for (let i = 0; i < 16; i++) { const y = rnd(FISH.water[0] + 12, H - 20); c.decos.push({ x: rnd(10, W - 10), y }); } c.decos.sort((a, b) => a.y - b.y);
+    if (!first) cSay(c, '换到' + FISH_TER[ti].n, NX, 300, '#fff', 18); },
   pose() {},
   cast(c, x, y) { const hand = this.tip(); c.bob = { x0: hand[0], y0: hand[1], x, y, t: 0 }; c.ph = 'fly'; c.used++; },
   tip() { const [x, y, s] = FISH.me; return [x + s * 1.5, y - s * 2.6]; },
   step(c, dt) { if (c.enter > 0) c.enter = Math.max(0, c.enter - dt); if (c.banner) { c.banner.t += dt; if (c.banner.t > 1.8) c.banner = null; }
-    for (const w of c.waves) { w.x += 12 * dt; if (w.x > W + 20) w.x = -20; }
     if (c.seq) return;
     const b = c.bob;
-    if (c.ph === 'aim' || (c.ph === 'wait' && !b.hit)) {      // 平时在水里慢慢游
+    if (c.ph === 'aim' || (c.ph === 'wait' && !b.hit)) {      // 平时在地上慢慢走
       c.fx += c.fvx * dt; if (c.fx < 60 || c.fx > 360) c.fvx *= -1; c.fy += Math.sin(c.t * .9) * 8 * dt; }
     if (c.ph === 'fly') { b.t += dt; if (b.t >= FISH.flyT) { c.ph = 'wait'; b.t = 0; cBurst(c, b.x, b.y, '#e3f2fd', 8);
         b.hit = Math.hypot(b.x - c.fx, b.y - c.fy) < FISH.castR;
@@ -1703,23 +1718,23 @@ CM.fish = Object.assign({}, CM.combo, {
   caught(c, q) { CM.combo.caught.call(this, c, q); c.reel = null; },
   broke(c) { c.fails++; cSay(c, '挣脱了,不扣东西,再抛', NX, 560, '#fff', 16); c.ph = 'aim'; c.bob = null; c.reel = null; },
   down(c, x, y) { if (this.uiDown(c, x, y) || c.enter > 0 || c.seq) return;
-    if (c.ph === 'aim') { if (y > FISH.water[0] + 6 && y < FISH.water[1] - 6) this.cast(c, x, y); else cSay(c, '点水面抛饵', NX, 560, '#fff', 16); }
+    if (c.ph === 'aim') { if (y > FISH.water[0] + 6 && y < FISH.water[1] - 6) this.cast(c, x, y); else cSay(c, '点地面抛饵', NX, 560, '#fff', 16); }
     else if (c.ph === 'bite') this.hook(c);
     else if (c.ph === 'reel') c.hold = true; },
   move() {},
   up(c) { c.hold = false; },
   draw(c) {
     fieldBg(FISH.water[0], 0);
-    const [w0, w1] = FISH.water, wg = g.createLinearGradient(0, w0, 0, w1); wg.addColorStop(0, '#7ec8e3'); wg.addColorStop(1, '#2f7fb0');
-    g.fillStyle = wg; g.fillRect(0, w0, W, w1 - w0);
-    g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 2; for (const w of c.waves) { g.beginPath(); g.moveTo(w.x - 10, w.y); g.quadraticCurveTo(w.x, w.y - 4, w.x + 10, w.y); g.stroke(); }
+    const [w0, w1] = FISH.water, T = FISH_TER[c.terI || 0], tg = g.createLinearGradient(0, w0, 0, H); tg.addColorStop(0, T.a); tg.addColorStop(1, T.b);
+    g.fillStyle = tg; g.fillRect(0, w0, W, H - w0);
+    for (const d of c.decos || []) if (d.y < c.fy + c.r) fishDeco(T.d, d.x, d.y, 8 + (d.y - w0) * .05);      // 它身后的点缀
+    label(T.n, 380, w0 + 14, 13, '#fff');
     const ent = c.enter > 0 ? 1 - c.enter / .35 : 1, col = c.col || 'rare';
-    if (!seqDraw(c, c.fx, c.fy, c.r, col)) {      // 帕萌半身在水里
-      g.save(); g.beginPath(); g.rect(0, 0, W, c.fy + c.r * .15); g.clip();
-      wildPaint(c.fx, c.fy, c.r * (.3 + .7 * ent), { col, alpha: ent, th: c.fvx > 0 ? -.4 : .4, mood: c.ph === 'reel' ? 1 : 0 }); g.restore();
-      g.strokeStyle = 'rgba(255,255,255,.7)'; g.lineWidth = 2; g.beginPath(); g.ellipse(c.fx, c.fy + c.r * .15, c.r * 1.1, c.r * .25, 0, 0, 7); g.stroke();
+    if (!seqDraw(c, c.fx, c.fy, c.r, col)) {      // 帕萌站在地上
+      g.fillStyle = 'rgba(0,0,0,.22)'; g.beginPath(); g.ellipse(c.fx, c.fy + c.r * .95, c.r * .9, c.r * .22, 0, 0, 7); g.fill();      // 站在地上:脚下影子
+      wildPaint(c.fx, c.fy, c.r * (.3 + .7 * ent), { col, alpha: ent, th: c.fvx > 0 ? -.4 : .4, mood: c.ph === 'reel' ? 1 : 0 });
       if (col === 'shiny') for (let k = 0; k < 4; k++) { const a = c.t * 2 + k * 1.57; label('✦', c.fx + Math.cos(a) * c.r * 1.2, c.fy + Math.sin(a) * c.r * 1.1, 13, '#e0f7fa', false); } }
-    g.fillStyle = '#6fa845'; g.fillRect(0, w1, W, H - w1); for (let i = 0; i < 12; i++) tuft(20 + i * 36, w1 + 18 + (i * 37) % 60, 12);      // 近岸
+    for (const d of c.decos || []) if (d.y >= c.fy + c.r) fishDeco(T.d, d.x, d.y, 8 + (d.y - w0) * .05);      // 它前面的点缀
     const [mx, my, ms] = FISH.me, hand = trainerBack(mx, my, ms, c.ph === 'reel' || c.ph === 'bite' ? 1 : 0), tp = this.tip();
     g.strokeStyle = '#5d4037'; g.lineWidth = 4; g.lineCap = 'round'; g.beginPath(); g.moveTo(hand[0], hand[1]); g.lineTo(tp[0], tp[1]); g.stroke(); g.lineCap = 'butt';      // 竿
     const b = c.bob; if (b && !c.seq) { let bx = b.x, by = b.y;
@@ -1737,7 +1752,7 @@ CM.fish = Object.assign({}, CM.combo, {
       g.fillStyle = inZ ? '#fff' : '#ff5252'; g.fillRect(B.x + B.w * R.cur - 3, B.y - 4, 6, B.h + 8);
       g.fillStyle = 'rgba(255,255,255,.25)'; g.fillRect(B.x, B.y + B.h + 6, B.w, 6); g.fillStyle = inZ ? '#4dd0e1' : '#ff8a80'; g.fillRect(B.x, B.y + B.h + 6, B.w * Math.min(1, R.prog), 6);
       label(c.hold ? '按住:往右' : '松手:往左', NX, B.y + B.h + 30, 13, '#fff'); }
-    else if (c.ph === 'aim' && !c.seq) label('点水面抛饵(抛到它附近它才会来咬)', NX, 562, 14, '#fff');
+    else if (c.ph === 'aim' && !c.seq) label('点地面抛饵(抛到它附近它才会来咬)', NX, 562, 14, '#fff');
     this.hud(c); },
   bot(c) { if (c.enter > 0 || c.seq) return null;
     if (c.ph === 'aim') return Math.random() < .25 ? null : { name: '点', tap: [clamp(c.fx + rnd(-90, 90), 20, 400), clamp(c.fy + rnd(-60, 60), FISH.water[0] + 10, FISH.water[1] - 10)] };
