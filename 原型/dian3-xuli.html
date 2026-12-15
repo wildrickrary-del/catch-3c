@@ -13,6 +13,7 @@ canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*7
 // 12-15 用户"3C要遵循心跳""提速":按 数据/结果/心跳核查.md 调节奏、反馈、难度参数,不加规则。
 window.GAME = {
   sys: '电系', name: '趁停蓄力抓', beat: '蓄得越久越准,等太久它就跑', color: '#f2d03b', bg: '#5f8f5a',
+  limit: 9,      // 时限(秒,自拟)= 正常一局 + 约 5 秒;到点算逃走,见 jar.js
   how: ['它跑一阵停一下', '按住蓄力,网圈慢慢缩小', '圈变绿、它又正停着时松手扔罐子'],
   C: { r0: 120, rMin: 16, shrink: 0.75, green: 28, stop: 1.0, warn: 0.35, speed: 170 },
   init(R) { this.S = { ph: 'play', t: 0, x: 210, y: 330, tx: 210, ty: 330, mode: 'stop', mt: 0.8, hold: false, h: 0 }; },

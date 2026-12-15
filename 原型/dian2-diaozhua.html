@@ -12,6 +12,8 @@ canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*7
 // 电系 · 吊爪抓兽(借自 nx14 吊爪抓兽)。数都是自拟。
 window.GAME = {
   sys: '电系', name: '吊爪抓兽', beat: '像抓娃娃,松手那一下最紧张', color: '#f2d03b', bg: '#3b4a6b',
+  limit: 10,      // 时限(秒,自拟)= 正常一局 + 约 5 秒;到点算逃走,见 jar.js
+  timeout(R) { const S = this.S; S.ph = 'gone'; R.result([{ x: S.px, y: this.C.floor, ok: false, why: '时间到,它跑了', jar: false }]); },
   how: ['按住左右拖,吊爪跟着走', '松手:吊爪带着罐子落下去', '爪子正对着它才抓得住,抓空它就吓跑'],
   C: { win: 26, drop: 0.55, lift: 0.6, top: 190, floor: 540 },
   init(R) { this.S = { ph: 'aim', t: 0, cx: 210, fx: 210, hold: false, ct: 0, px: R.rnd(80, 340), pv: 90, pT: 1 }; },

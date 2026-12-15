@@ -13,6 +13,7 @@ canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*7
 // 12-15 用户"3C要遵循心跳""提速":按 数据/结果/心跳核查.md 调节奏、反馈、难度参数,不加规则。
 window.GAME = {
   sys: '火系', name: '射箭化网', beat: '要射提前量,射偏就惊飞', color: '#f07a4a', bg: '#7fb0d8',
+  limit: 8,      // 时限(秒,自拟)= 正常一局 + 约 5 秒;到点算逃走,见 jar.js
   how: ['它在天上横着飞', '按住拖动瞄准,松手射出带罐子的箭', '要往它前面射;射偏它就惊飞'],
   C: { arrow: 480, hit: 24 },
   init(R) { const dir = Math.random() < 0.5 ? 1 : -1; this.S = { ph: 'aim', t: 0, bx: dir > 0 ? 40 : 380, by: 250, y0: R.rnd(210, 290), v: dir * R.rnd(200, 280), aim: null, ar: null }; },

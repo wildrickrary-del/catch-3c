@@ -13,8 +13,9 @@ canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*7
 // 心跳:点中后它只被定住 1.0 秒,必须在这 1 秒内扔罐;罐落下摇 3 下,第 3 下(落下后第 2.4 秒)才揭晓。脉冲第 3 次放空它就逃。
 window.GAME = {
   sys: '电系', name: '电脉冲定住', beat: '定住只有 1.0 秒要扔罐;罐摇到第 2.4 秒揭晓', color: '#ffd23f', bg: '#23324f',
+  limit: 10,      // 12-15 统一时限(秒,自拟),并进 jar.js 的倒计时;到点算逃走
   how: ['它乱窜。点一下放电脉冲(圈内的它会被定住 1 秒)', '定住的 1 秒里点它扔罐', '脉冲有冷却,共 3 次机会,放空 3 次它受惊逃走'],
-  C: { stun: 1.0, rad: 110, cd: 1.2, chances: 3, maxT: 18 },
+  C: { stun: 1.0, rad: 110, cd: 1.2, chances: 3, maxT: 10 },
   init(R) { this.S = { ph: 'play', x: 210, y: 300, tx: 210, ty: 300, tt: 0, t: 0, stun: 0, cd: 0, left: this.C.chances, pulses: [], flash: 0 }; },
   down(x, y, R) { const S = this.S, C = this.C; if (S.ph !== 'play') return;
     if (S.stun > 0) { if (R.throwJar(S.x, S.y)) { S.ph = 'gone'; R.result([{ x: S.x, y: S.y, ok: true }]); } return; }

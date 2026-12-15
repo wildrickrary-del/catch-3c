@@ -12,6 +12,7 @@ canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*7
 // 土系 · 潜近再出手(借自 qianjin-chushou 潜近再出手)。数都是自拟。
 window.GAME = {
   sys: '土系', name: '潜近再出手', beat: '它一回头就暴露', color: '#b9875a', bg: '#6f8f4a',
+  limit: 12,      // 时限(秒,自拟)= 正常一局 + 约 5 秒;到点算逃走,见 jar.js
   how: ['按住往哪拖,就往哪走', '它回头时别动,动了就被看见', '走到跟前(虚线圈里)点它扔罐子'],
   C: { speed: 120, eatMin: 1.4, eatMax: 2.8, warn: 0.5, look: 1.2, reach: 95 },
   init(R) { this.S = { ph: 'play', t: 0, px: 210, py: 600, fx: null, mov: 0, bx: R.rnd(120, 300), by: 230, mode: 'eat', mt: R.rnd(1.4, 2.8) }; },

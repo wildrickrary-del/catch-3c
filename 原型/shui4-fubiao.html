@@ -13,6 +13,7 @@ canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*7
 // 心跳在哪:从放罐起约 6.5~7.5 秒时浮标"真沉"的那 0.3 秒窗口(之前 3 次假动作各约 0.35 秒,每次都让人手抖)。
 window.GAME = {
   sys: '水系', name: '浮标一沉就提', beat: '假动作骗你手抖,真沉那 0.3 秒才点', color: '#5fa8e8', bg: '#2f6f8f',
+  limit: 14,      // 12-15 统一时限(秒,自拟),并进 jar.js 的倒计时;到点算逃走
   how: ['点一下放罐,浮标漂在水面晃', '它会假动作几次(小沉一下又浮上来),别点', '浮标猛地整个沉下去的那一瞬(约 0.3 秒)点一下', '早点、晚点都算没收住,它就跑了'],
   C: { win: 0.3, fakeN: [2, 4], fakeGap: [1.3, 1.9], fakeLen: 0.35, fakeDepth: 16, realDepth: 60, lastGap: [1.4, 2.2], first: [1.2, 2.0] },
   init(R) { this.S = { ph: 'cast', t: 0, x: 210, y: 330, ts: 0, fakes: [], ft: 0, tapped: false, ring: 0 }; },

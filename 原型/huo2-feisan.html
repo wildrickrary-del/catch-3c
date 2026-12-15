@@ -12,6 +12,8 @@ canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*7
 // 火系 · 飞散点抓(借自 nx10 飞散点抓)。一次惊飞 3 只;点一下 = 扔一个罐子,点中的那只开奖,没点中的落回草里跑掉。数都是自拟。
 window.GAME = {
   sys: '火系', name: '飞散点抓', beat: '三只同时飞,手忙脚乱', color: '#f07a4a', bg: '#7fb0d8',
+  limit: 8,      // 时限(秒,自拟)= 正常一局 + 约 5 秒;到点算逃走,见 jar.js
+  timeout(R) { const S = this.S; const live = S.b.filter(b => b.live); S.ph = 'gone'; live.forEach(b => b.live = false); R.result(live.length ? live.map(b => ({ x: b.x, y: b.y, ok: false, why: '时间到,它们飞走了', jar: false })) : [{ x: 210, y: 540, ok: false, why: '时间到,没惊动它们', jar: false }]); },
   how: ['点草丛,惊飞 3 只', '趁它们在空中点它,点一下扔一个罐子', '落回草里的就跑了'],
   C: { n: 3, g: 380, hit: 38 },
   init(R) { this.S = { ph: 'wait', t: 0, b: [] }; },

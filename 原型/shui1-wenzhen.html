@@ -13,6 +13,7 @@ canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*7
 // 12-15 用户"3C要遵循心跳""提速":按 数据/结果/心跳核查.md 调节奏、反馈、难度参数,不加规则。
 window.GAME = {
   sys: '水系', name: '按住稳针收兽', beat: '针一抖就脱钩,手心冒汗', color: '#5fa8e8', bg: '#2f6f8f',
+  limit: 10,      // 时限(秒,自拟)= 正常一局 + 约 5 秒;到点算逃走,见 jar.js
   how: ['点水面扔罐子,罐子套住它', '按住白针往右,松开往左落', '让白针待在黄区里,进度满了罐子落到它身上'],
   C: { zoneW: 0.3, zoneSpeed: 0.45, lift: 1.8, fall: 1.2, maxV: 0.7, startP: 0.30, fill: 0.30, drain: 0.35, maxTug: 5 },
   init(R) { this.S = { ph: 'swim', x: 210, y: 280, vx: 70, t: 0, hold: false, ptr: 0.15, v: 0, prog: 0, tug: 0, z: 0.5, zt: 0.5, ztT: 0 }; },

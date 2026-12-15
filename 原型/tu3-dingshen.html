@@ -12,6 +12,7 @@ canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*7
 // 土系 · 定身再靠近(借自 nx06 定身再靠近)。定身不扣罐;碰到它那一下扔罐子。数都是自拟。
 window.GAME = {
   sys: '土系', name: '定身再靠近', beat: '定身在倒数,跑慢了它就醒', color: '#b9875a', bg: '#6f8f4a',
+  limit: 9,      // 时限(秒,自拟)= 正常一局 + 约 5 秒;到点算逃走,见 jar.js
   how: ['先点它,放一个定身圈(只有一次)', '再按住拖着跑过去,碰到它就扔罐子', '定身倒数完它就醒了跑掉'],
   C: { freeze: 2.2, speed: 230, pet: 150, touch: 40 },
   init(R) { this.S = { ph: 'play', t: 0, px: 210, py: 610, fx: null, bx: R.rnd(80, 340), by: R.rnd(180, 300), a: Math.random() * 6.28, fz: 0, used: false }; },

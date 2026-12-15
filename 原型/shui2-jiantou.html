@@ -12,6 +12,7 @@ canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*7
 // 水系 · 照箭头拽兽(借自 nx19 照箭头拽兽)。数都是自拟。
 window.GAME = {
   sys: '水系', name: '照箭头拽兽', beat: '跟它拔河,力气条一点点拽空', color: '#5fa8e8', bg: '#2f6f8f',
+  limit: 11,      // 时限(秒,自拟)= 正常一局 + 约 5 秒;到点算逃走,见 jar.js
   how: ['点它扔罐子,罐子用绳拴住它', '照箭头点左半边或右半边,把它的力气拽空', '点反了绳子绷紧,绷断就跑了'],
   C: { need: 8, recover: 0.05, wrong: 0.34, tension: 0.07, swMin: 0.5, swMax: 1.1, maxTug: 7 },
   init(R) { this.S = { ph: 'swim', x: 210, y: 300, vx: 80, vy: 40, t: 0, left: 0, ten: 0, dir: 1, dT: 0, sw: 1, tug: 0, kick: 0 }; },

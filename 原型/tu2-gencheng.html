@@ -13,6 +13,7 @@ canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*7
 // 12-15 用户"3C要遵循心跳""提速":按 数据/结果/心跳核查.md 调节奏、反馈、难度参数,不加规则。
 window.GAME = {
   sys: '土系', name: '跟尘拍冒头', beat: '追着沙尘,冒头那一瞬拍下去', color: '#b9875a', bg: '#7f9f55',
+  limit: 8,      // 时限(秒,自拟)= 正常一局 + 约 5 秒;到点算逃走,见 jar.js
   how: ['它在土里钻,地面会冒沙尘', '沙尘鼓起来后它会冒头一下', '冒头那一瞬点它,拍早拍空它就钻走'],
   C: { speed: 150, upMin: 0.8, upMax: 2.2, bulge: 0.25, up: 0.40, hit: 38 },
   init(R) { this.S = { ph: 'play', t: 0, x: 210, y: 380, a: Math.random() * 6.28, mode: 'dig', mt: R.rnd(this.C.upMin, this.C.upMax), dust: [] }; },

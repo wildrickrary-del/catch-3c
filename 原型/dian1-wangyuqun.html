@@ -12,6 +12,8 @@ canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*7
 // 电系 · 投网罩鱼群(借自 touwang-yuqun 投网罩鱼群)。一网扔一个罐子,网里的逐只开奖,没罩到的逃走。数都是自拟。
 window.GAME = {
   sys: '电系', name: '投网罩鱼群', beat: '一网下去逐只开奖', color: '#f2d03b', bg: '#2f6f8f',
+  limit: 7,      // 时限(秒,自拟)= 正常一局 + 约 5 秒;到点算逃走,见 jar.js
+  timeout(R) { const S = this.S; if (S.ph === 'gone') return; S.ph = 'gone'; R.result(S.f.map(f => ({ x: f.x, y: f.y, ok: false, why: '时间到,鱼群游走了', jar: false }))); },
   how: ['一群帕萌在水里游,按住拖动瞄网', '松手扔出一个罐子,罐子张开成网罩下去', '网里的逐只开奖,网外的全吓跑'],
   C: { netR: 62, n: 5, speed: 70 },
   init(R) { const n = this.C.n; this.S = { ph: 'swim', t: 0, cx: 210, cy: 300, ca: Math.random() * 6.28, aim: null, land: 0,

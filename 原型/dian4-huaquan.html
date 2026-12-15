@@ -13,8 +13,9 @@ canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*7
 // 心跳:电量攒满后扔罐,罐落下摇 3 下,第 3 下(落下后第 2.4 秒)才揭晓;画圈途中它冲撞线,线一断就掉电(随时可能发生)。
 window.GAME = {
   sys: '电系', name: '画圈充电', beat: '满电扔罐后第 2.4 秒揭晓;画圈时线被撞断就掉电', color: '#ffd23f', bg: '#2b2f55',
+  limit: 13,      // 12-15 统一时限(秒,自拟),并进 jar.js 的倒计时;到点算逃走
   how: ['手指在它周围绕圈,一圈充一格电,3 圈满电', '它会冲向你画的线,线被撞断就掉电', '电满后点它扔罐;电量归零它就跑(18 秒到也跑)'],
-  C: { circ: 0.34, breakLoss: 0.25, trailLife: 2.4, maxT: 18, rMin: 35, rMax: 170, hitR: 16 },
+  C: { circ: 0.34, breakLoss: 0.25, trailLife: 2.4, maxT: 13, rMin: 35, rMax: 170, hitR: 16 },
   init(R) { this.S = { ph: 'play', x: 210, y: 300, tx: 210, ty: 300, tt: 0, sp: 90, dash: 2, t: 0, fx: 0, fy: 0, down: false, trail: [], acc: 0, charge: 0, had: false, flash: 0, circles: 0 }; },
   down(x, y, R) { const S = this.S; if (S.ph !== 'play') return;
     if (S.charge >= 0.999) { if (R.throwJar(S.x, S.y)) { S.ph = 'gone'; R.result([{ x: S.x, y: S.y, ok: true }]); } return; }

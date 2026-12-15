@@ -13,6 +13,7 @@ canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*7
 // 12-15 用户"3C要遵循心跳""提速":按 数据/结果/心跳核查.md 调节奏、反馈、难度参数,不加规则。
 window.GAME = {
   sys: '水系', name: '撒饵落帘', beat: '等它游近,落早落晚都扑空', color: '#5fa8e8', bg: '#2f6f8f',
+  limit: 9,      // 时限(秒,自拟)= 正常一局 + 约 5 秒;到点算逃走,见 jar.js
   how: ['先点水面撒饵,它会游过来吃', '它游进小圈时再点一下,罐子落下来', '落早落晚都扑空,吃完饵它就游走'],
   C: { inR: 22, outR: 80, speed: 130, eat: 0.55 },
   init(R) { this.S = { ph: 'roam', x: R.rnd(80, 340), y: 200, vx: 60, vy: 25, t: 0, bx: 0, by: 0, eatT: 0 }; },

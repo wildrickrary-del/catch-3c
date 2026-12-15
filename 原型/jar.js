@@ -5,6 +5,8 @@
 //   3. 捕捉失败 → 播逃脱画面 → 这一只不能再抓。
 // 一局 = 来一只帕萌,用这一系的抓法抓它;抓到或逃走就结束,点"下一只"再来。
 // 自拟的数:普通罐 10 个、高级罐 3 个、罐子收住的概率 60%(高级 ×1.5 = 90%)、罐子摇 3 下(每下 0.8 秒)。
+// 12-15 统一时限(用户把"不操作要不要到点就逃"交给我们定):每种抓法 GAME.limit 秒 = 正常一局 + 约 5 秒(自拟);
+//   左上角倒计时,最后 3 秒变红、每秒"滴";到点还没出结果算逃走(没扔罐就跑的不扣罐)。GAME.ownTimer = 自己画了倒计时的,不再画这个圈。
 // 12-15 用户:"玩法3C需要体现心跳和概率":概率一直看得见;罐子摇 3 下、每下震屏带声音,最后一下才揭晓。抓法做得好坏不改概率(还没定)。
 (function () {
   const W = 420, H = 740, BAR = 676;
@@ -83,10 +85,16 @@
   };
   R.flee = function (x, y, why, color) { R.result([{ x, y, ok: false, why, color, jar: false }]); };
 
+  function timeUp() {      // 到点:还没出结果的算逃走;这一只扔过罐子的,罐子已经扣了
+    if (G.timeout) { G.timeout(R); if (R.final) return; }
+    const S = G.S || {}, x = S.x != null ? S.x : S.bx != null ? S.bx : S.px != null ? S.px : W / 2, y = S.y != null ? S.y : S.by != null ? S.by : 320;
+    if (S.ph) S.ph = 'gone';
+    R.result([{ x, y, ok: false, why: '时间到,它跑了', jar: false }]);
+  }
   function start() {
     if (R.n <= 0 && R.gr <= 0) return;
     R.phase = 'play'; R.t = 0; R.anims = []; R.fly = []; R.final = false; R.endWait = 0; R.msg = null;
-    R.round = { thrown: 0, got: 0, lost: 0 };
+    R.round = { thrown: 0, got: 0, lost: 0 }; R.lastBeep = null;
     G.init(R);
   }
   function refill() { R.n = CFG.normal; R.gr = CFG.great; R.useGreat = false; }
@@ -95,6 +103,11 @@
     if (R.msg) { R.msg.life -= dt; if (R.msg.life <= 0) R.msg = null; }
     for (const f of R.fly) f.t += dt; R.fly = R.fly.filter(f => f.t < 0.25);
     if (R.phase === 'play' || R.phase === 'judge') { R.t += dt; G.update(dt, R); }
+    if (R.phase === 'play' && !R.final && G.limit) {
+      const left = G.limit - R.t, sec = Math.ceil(left);
+      if (left <= 3 && left > 0 && sec !== R.lastBeep) { R.lastBeep = sec; SFX.di(); }
+      if (left <= 0) timeUp();
+    }
     for (const a of R.anims) {
       a.t += dt;
       if (a.type === 'shake') { const k = a.t < 0 ? -1 : Math.floor(a.t / CFG.shakeOne);
@@ -156,6 +169,13 @@
     R.label(G.sys + ' · ' + G.name, W / 2, 20, 18, '#fff');
     R.label('心跳:' + G.beat, W / 2, 46, R.fit('心跳:' + G.beat, 404, 13), '#ffe9a8');
     R.label('抓到 ' + R.got + '  逃走 ' + R.lost, W - 8, 84, 12, '#fff', true, 'right');
+    if (G.limit && !G.ownTimer && (R.phase === 'play' || R.phase === 'judge')) {      // 倒计时圈
+      const left = Math.max(0, G.limit - R.t), red = left <= 3 && !R.final, k = left / G.limit, pulse = red ? 1 + 0.15 * Math.abs(Math.sin(performance.now() / 160)) : 1;
+      g.fillStyle = 'rgba(0,0,0,.55)'; g.beginPath(); g.arc(36, 113, 22 * pulse, 0, 7); g.fill();
+      g.strokeStyle = red ? '#ff5252' : '#9ad1ff'; g.lineWidth = 4; g.beginPath(); g.arc(36, 113, 19 * pulse, -Math.PI / 2, -Math.PI / 2 + 6.283 * k); g.stroke();
+      R.label(String(Math.ceil(left)), 36, 114, red ? 20 : 16, red ? '#ff5252' : '#fff');
+      R.label('限时自拟', 36, 144, 9, '#bbb');
+    }
     // 捕捉概率:一直显示;切高级罐当场跳成 ×1.5;罐子摇的时候闪
     const judging = R.anims.some(a => a.type === 'shake' && a.t >= 0), pr = Math.min(1, CFG.p * (R.useGreat ? CFG.greatK : 1));
     const shown = judging ? R.anims.find(a => a.type === 'shake' && a.t >= 0).p : pr;

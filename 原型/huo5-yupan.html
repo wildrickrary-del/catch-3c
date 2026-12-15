@@ -14,6 +14,7 @@ canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*7
 // 心跳:第 6 秒第二只冒出来,两只同时逃,只能堵一只;第 6 秒前罐子扔不了(先练堵),第 13 秒两只都逃出火墙。
 window.GAME = {
   sys: '火系', name: '预判拦截', beat: '第 6 秒第二只冒出,两只同时逃,只能堵死一只;第 13 秒都跑掉', color: '#ff7b54', bg: '#5a2a22',
+  limit: 13, ownTimer: true,      // 12-15 统一时限(秒,自拟),并进 jar.js 的倒计时;到点算逃走
   how: ['帕萌一格一格跑,箭头是它下一步', '点空格落火墙堵路(同时 4 面)', '把一只堵进死角再点它扔罐;第 6 秒起两只,只能留一只'],
   C: { cols: 5, rows: 7, cw: 70, ch: 66, x0: 35, y0: 146, step: 0.8, maxWall: 4, wallLife: 6, stage2: 6, end: 13 },
   cell(x, y) { const C = this.C; return [Math.floor((x - C.x0) / C.cw), Math.floor((y - C.y0) / C.ch)]; },
