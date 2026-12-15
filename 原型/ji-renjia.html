@@ -25,8 +25,8 @@ window.GAME = {
   me: { x: 210, y: 625 },
   init(R) { const C = this.C;
     this.S = { ph: 'play', t: 0, px: 0, pz: 0, X: R.rnd(-120, 120), Z: R.rnd(620, 720), a: Math.random() * 6.28, mode: 'roam', mt: R.rnd(C.noticeT[0], C.noticeT[1]),
-      net: null, fly: [], turn: 1, joy: null, cd: 0, press: 0, armT: 0, armTo: null, step: 0, ring: null }; },
-  proj(X, Z) { const S = this.S, P = this.P, d = Z - S.pz, s = P.D / (P.D + Math.max(-P.D * 0.6, d)); return [210 + (X - S.px) * s, P.HZ + (P.FY - P.HZ) * s, s, d]; },
+      net: null, fly: [], turn: 1, joy: null, cd: 0, press: 0, armT: 0, armTo: null, step: 0, ring: null, yaw: 1 }; },
+  proj(X, Z) { const S = this.S, P = this.P, d = Z - S.pz, s = P.D / (P.D + Math.max(-P.D * 0.6, d)); return [210 + (X - S.px) * s + S.yaw * 150, P.HZ + (P.FY - P.HZ) * s, s, d]; },
   unproj(x, y) { const S = this.S, P = this.P, s = (y - P.HZ) / (P.FY - P.HZ); if (s <= 0.12) return null; return [S.px + (x - 210) / s, S.pz + P.D / s - P.D]; },
   catchAt(R) { const S = this.S, p = this.proj(S.X, S.Z); S.ph = 'gone'; S.cat = S.t; S.cx = p[0]; S.cy = p[1]; S.cs = p[2];
     R.sfx.net(); R.sfx.zap(); R.quake = Math.max(R.quake, 0.1); R.result([{ x: p[0], y: p[1] - 10, ok: true }]); },
@@ -39,7 +39,7 @@ window.GAME = {
     S.fly.push({ X: w[0], Z: w[1], t: 0 }); S.cd = this.C.cd; S.press = 0.3; S.armT = 0.6; S.armTo = [x, y]; },
   move(x, y, R, dn) { const S = this.S, J = this.JOY; if (!S.joy || !dn) return; let dx = x - J.x, dy = y - J.y; const l = Math.hypot(dx, dy); if (l > J.r) { dx *= J.r / l; dy *= J.r / l; } S.joy = { x: dx, y: dy }; },
   up() { if (this.S) this.S.joy = null; },
-  update(dt, R) { const S = this.S, C = this.C; S.t += dt; S.cd = Math.max(0, S.cd - dt); S.press = Math.max(0, S.press - dt); S.armT = Math.max(0, S.armT - dt);
+  update(dt, R) { const S = this.S, C = this.C; S.t += dt; S.yaw = Math.max(0, Math.min(1, (1.0 - S.t) / 0.6));      // 开头 1 秒(前 0.4 秒不动)镜头在追着人转:画面整体从右往左扫回正中 S.cd = Math.max(0, S.cd - dt); S.press = Math.max(0, S.press - dt); S.armT = Math.max(0, S.armT - dt);
     for (const f of S.fly) f.t += dt;
     if (S.ring) S.ring.t += dt;
     if (S.ph !== 'play') return;
@@ -62,7 +62,7 @@ window.GAME = {
   // ---------- 画 ----------
   sky(g) { const P = this.P, W = 420;
     let gr = g.createLinearGradient(0, 64, 0, P.HZ); gr.addColorStop(0, '#16233a'); gr.addColorStop(0.6, '#24435a'); gr.addColorStop(1, '#3d6a72'); g.fillStyle = gr; g.fillRect(0, 0, W, P.HZ + 2);
-    const ox = -this.S.px * 0.05;
+    const ox = -this.S.px * 0.05 + this.S.yaw * 60;
     g.fillStyle = '#2b3c4c'; g.beginPath(); g.moveTo(150 + ox, P.HZ - 40); g.lineTo(150 + ox, P.HZ - 68); g.lineTo(172 + ox, P.HZ - 90); g.lineTo(194 + ox, P.HZ - 68); g.lineTo(230 + ox, P.HZ - 68); g.lineTo(242 + ox, P.HZ - 82); g.lineTo(254 + ox, P.HZ - 68); g.lineTo(254 + ox, P.HZ - 40); g.fill();      // 远处房子剪影
     g.fillStyle = '#18282c'; for (let i = 0; i < 9; i++) { const x = (i * 61 + 30) % 460 - 20 + ox * 0.6, h = 70 + (i * 41) % 50; if (i % 3 === 1) continue; g.beginPath(); g.ellipse(x, P.HZ - 40 - h / 2, 40, h / 2 + 10, 0, 0, 7); g.fill(); }      // 高处成片的深色树冠
     g.fillStyle = '#1b3330'; for (let i = 0; i < 12; i++) { const x = (i * 47 + 6) % 450 - 15 + ox, h = 34 + (i * 29) % 34; g.beginPath(); g.ellipse(x, P.HZ - h / 2 + 4, 28, h / 2 + 6, 0, 0, 7); g.fill(); }      // 地平线上的树冠
@@ -107,9 +107,9 @@ window.GAME = {
     g.save(); g.globalAlpha = k; g.fillStyle = 'rgba(255,150,60,.18)'; g.beginPath(); g.ellipse(x, y, r, ry, 0, 0, 7); g.fill();
     g.shadowColor = '#ff9a3a'; g.shadowBlur = 12; g.strokeStyle = 'rgba(255,160,70,' + (0.75 + 0.25 * Math.sin(t * 6)) + ')'; g.lineWidth = 3; g.beginPath(); g.ellipse(x, y, r, ry, 0, 0, 7); g.stroke();
     g.lineWidth = 1.5; g.strokeStyle = 'rgba(255,210,120,.7)'; g.beginPath(); g.ellipse(x, y, r * 0.7, ry * 0.7, 0, 0, 7); g.stroke(); g.restore(); },
-  hero(g, R) { const S = this.S, x = 210, y = this.P.FY, k = 2.3; R.me = { x, y: y - 90 }; R.meDrawn = true;      // 背后视角的人:浅色裙装、浅金长发
-    const run = S.joy && (S.joy.x || S.joy.y) && S.ph === 'play', sw = run ? Math.sin(S.t * 14) * 5 : 0;
-    g.save(); g.translate(x, y); g.scale(k, k);
+  hero(g, R) { const S = this.S, x = 210 - S.yaw * 55, y = this.P.FY + S.yaw * 20, k = 2.3 + S.yaw * 0.5; R.me = { x, y: y - 90 }; R.meDrawn = true;      // 背后视角的人:浅色裙装、浅金长发
+    const run = (S.yaw > 0 || S.joy && (S.joy.x || S.joy.y)) && S.ph === 'play', sw = run ? Math.sin(S.t * 14) * 5 : 0;
+    g.save(); g.translate(x, y); g.rotate(S.yaw * 0.25); g.scale(k, k);
     g.fillStyle = 'rgba(0,0,0,.3)'; g.beginPath(); g.ellipse(0, 0, 16, 5, 0, 0, 7); g.fill();
     g.strokeStyle = '#e9dccb'; g.lineWidth = 5; g.lineCap = 'round'; g.beginPath(); g.moveTo(-5, -16); g.lineTo(-5 + sw, 0 - Math.max(0, sw) * 0.6); g.moveTo(5, -16); g.lineTo(5 - sw, 0 - Math.max(0, -sw) * 0.6); g.stroke();
     g.fillStyle = '#f1e6d6'; g.beginPath(); g.moveTo(-9, -44); g.lineTo(9, -44); g.lineTo(15 + sw * 0.4, -14); g.lineTo(-15 + sw * 0.4, -14); g.fill();
@@ -139,6 +139,7 @@ window.GAME = {
     g.fillStyle = 'rgba(0,0,0,.4)'; g.fillRect(150, 658, 120, 4); g.fillStyle = '#8fd45a'; g.fillRect(150, 658, 120, 4); },
   draw(g, R) { const S = this.S, C = this.C; if (!S) return;
     this.sky(g);
+    if (S.yaw > 0) { const w = 190, x = 300 + S.yaw * 80, y = this.P.FY - 50; g.save(); g.globalAlpha = 1; g.fillStyle = '#6e3428'; for (let k = 0; k < 6; k++) { g.beginPath(); g.arc(x + (k - 2.5) * w * 0.2, y - w * 0.2 - (k % 2) * w * 0.14, w * 0.28, 0, 7); g.fill(); } g.fillStyle = '#93492f'; g.beginPath(); g.arc(x - 30, y - w * 0.42, w * 0.15, 0, 7); g.fill(); g.restore(); }      // 开头跑过身边的大红灌木
     const L = this.scenery().map(o => ({ o, d: o.Z - S.pz }));
     if (S.ph === 'play') L.push({ boar: 1, d: S.Z - S.pz });
     if (S.net) L.push({ net: 1, d: S.net.Z - S.pz + 0.5 });

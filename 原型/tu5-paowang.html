@@ -37,12 +37,12 @@ window.GAME = {
     for (const [x, z, r] of [[5.5, 9, 1.4], [7.5, 13, 1.8], [-6, 15, 1.5], [6, 25, 2.2], [-9, 8, 1.6], [3.8, 3, 1.1]]) it.push({ k: 'u', x, z, r });
     const hx = R.rnd(0.6, 1.6);
     this.S = { ph: 'play', t: 0, it, p: { x: 0, z: 0, h: 0, mov: 0, run: 0 }, cam: { x: 0, z: -4, yaw: 0, D: 4, h: 2.76, off: 0 }, mode: 'chase',
-      fox: { x: hx, z: 16.5, a: 0, mode: 'hide', mt: 0, jump: 0, home: [hx, 16.5] }, stick: null, net: null, cd: 0, cdMax: 0, miss: 0, lat: null, sph: null, card: null, glow: null, x: 210, y: 380 }; },
+      fox: { x: hx, z: 13.8, a: 0, mode: 'hide', mt: 0, jump: 0, home: [hx, 13.8] }, stick: null, net: null, cd: 0, cdMax: 0, miss: 0, lat: null, sph: null, card: null, glow: null, x: 210, y: 380 }; },
   // ---- 镜头:身后跟拍(追)/ 肩后(出手)/ 身后近(落网后)----
   camGoal() { const S = this.S, p = S.p, m = S.mode;
     if (m === 'shoulder') return { yaw: S.net.yaw, D: 1.6, h: 1.93, off: 0.45 };
     if (m === 'after') return { yaw: S.net ? S.net.yaw - 0.1 : S.cam.yaw, D: 2.3, h: 2.13, off: 0 };
-    return { yaw: S.cam.yaw, D: 4, h: 2.76, off: 0 }; },
+    return { yaw: p.h, D: 4, h: 2.76, off: 0 }; },      // 追的时候镜头跟着人朝的方向转(实录 0~2.5 秒画面会扫过去)
   P(x, z, y) { const c = this.S.cam, C = this.C, dx = x - c.x, dz = z - c.z, s = Math.sin(c.yaw), co = Math.cos(c.yaw), rz = dx * s + dz * co, rx = dx * co - dz * s;
     if (rz < 0.25) return null; const k = C.f / rz; return [210 + rx * k, C.HOR + (c.h - (y || 0)) * k, k, rz]; },
   canThrow() { const S = this.S, f = S.fox; return S.ph === 'play' && !S.net && S.cd <= 0 && (f.mode === 'trot' || f.mode === 'stop' || f.mode === 'bolt') && Math.hypot(f.x - S.p.x, f.z - S.p.z) <= this.C.throwR; },
@@ -64,7 +64,7 @@ window.GAME = {
     // 镜头跟着(切镜头的两下是直接切,回到追的时候慢慢拉回)
     const g = this.camGoal(), c = S.cam, ck = Math.min(1, dt * 4);
     let dy = g.yaw - c.yaw; while (dy > Math.PI) dy -= 6.283; while (dy < -Math.PI) dy += 6.283;
-    c.yaw += dy * (S.mode === 'chase' ? Math.min(1, dt * (p.mov > 0 ? 1.6 : 0)) : 1); for (const k of ['D', 'h', 'off']) c[k] += (g[k] - c[k]) * ck; this.placeCam();
+    c.yaw += dy * (S.mode === 'chase' ? Math.min(1, dt * (p.mov > 0 ? 2.2 : 0.6)) : 1); for (const k of ['D', 'h', 'off']) c[k] += (g[k] - c[k]) * ck; this.placeCam();
     if (S.ph === 'play') {
       S.cd = Math.max(0, S.cd - dt); p.mov = Math.max(0, p.mov - dt);
       if (S.stick && !S.net) { const sx = S.stick.x - S.stick.x0, sy = S.stick.y - S.stick.y0, L = Math.hypot(sx, sy);
@@ -115,6 +115,7 @@ window.GAME = {
     // 平石板(前方 6~9 米)
     this.poly(g, [[-2.6, 6.2], [1.4, 5.6], [2.4, 7.4], [1.6, 9.6], [-2.2, 9.8], [-3.2, 8]], 0, '#6f6252');
     this.poly(g, [[-2.6, 6.2], [1.4, 5.6], [2.4, 7.4], [1.6, 9.6], [-2.2, 9.8], [-3.2, 8]], 0.35, '#9a8c78');
+    for (const [cx, cz, k] of [[-8, 3, 1.5], [8.5, 1, 1.3], [-5, 14, 1.2], [0.5, 24, 1.6], [-8, -6, 1.4], [8, -7, 1.4]]) { const pts = [[-2.6, 6.2], [1.4, 5.6], [2.4, 7.4], [1.6, 9.6], [-2.2, 9.8], [-3.2, 8]].map(([x, z]) => [cx + (x + 0.4) * k, cz + (z - 7.8) * k]); this.poly(g, pts, 0, '#6f6252'); this.poly(g, pts, 0.4 * k, '#9a8c78'); }      // 四周散几块平石板,镜头转的时候看得出
   },
   poly(g, pts, y, col) { const q = pts.map(([x, z]) => this.P(x, z, y)); if (q.some(v => !v)) return; g.fillStyle = col; g.beginPath(); q.forEach((v, i) => i ? g.lineTo(v[0], v[1]) : g.moveTo(v[0], v[1])); g.closePath(); g.fill(); },
   man(g, x, y, u, o, R) {      // 背对镜头的人(自画:深色长外衣、深发、背后一个浅色菱形纹)
@@ -203,7 +204,7 @@ window.GAME = {
         R.me = { x: x + 0.2 * u, y: y - 1.1 * u }; R.meDrawn = true;
         if (S.mode !== 'shoulder') this.wisp(g, x - 0.55 * u, y - 1.0 * u, u, S.t);
         g.strokeStyle = '#ffd54a'; g.lineWidth = 3; g.beginPath(); g.arc(x + 0.22 * u + 4, y - 1.15 * u, 20, -0.9, 0.9); g.stroke(); } }      // 人右边的黄色体力弧
-    if (S.lat) this.lattice(g, S.lat);
+    if (S.lat) { const L = S.lat, dx = L.x - p.x, dz = L.z - p.z, d = Math.hypot(dx, dz) || 1, k = Math.min(1, 2.2 / d); this.lattice(g, { t: L.t, x: p.x + dx * k, z: p.z + dz * k }); }      // 实录:网铺在人身前一两米,不在远处
     if (S.net && !S.net.done) { const n = S.net, k = n.t / C.fly, a = R.me, q = this.P(n.x, n.z, 0.35); if (q) {      // 金色光球罩向它 + 飞出去的网
       const e = Math.max(0, (k - 0.42) / 0.58), cx = a.x + (q[0] - a.x) * 0.7, cy = a.y + (q[1] - a.y) * 0.7, r = 40 + 230 * Math.min(1, e * 1.15), al = e <= 0 ? 0 : Math.min(1, e * 4) * (k < 0.9 ? 1 : (1 - k) / 0.1 + 0.3);
       g.save(); g.globalAlpha = Math.min(1, al); const gg = g.createRadialGradient(cx, cy, r * 0.05, cx, cy, r); gg.addColorStop(0, 'rgba(255,252,215,1)'); gg.addColorStop(0.3, 'rgba(255,225,110,.85)'); gg.addColorStop(0.75, 'rgba(255,200,60,.55)'); gg.addColorStop(0.93, 'rgba(255,205,70,.45)'); gg.addColorStop(1, 'rgba(255,190,40,0)');

@@ -54,8 +54,10 @@ window.GAME = {
       if (!a.dead && a.left <= 0) { a.dead = 1; S.pops.push({ x: a.x, y: a.y, l: 0.35, miss: 1 }); } }
     S.arrows = S.arrows.filter(a => !a.dead); },
   draw(g, R) { const S = this.S; if (!S) return; const t = R.t, C = this.C, cx = S.cx, cy = S.cy;
+    // 开头镜头推近:实录前约 0.35 秒是拉远的全景(人只有近景的一半大),随后 0.4 秒内猛推到肩后近景;绕人(150,364)缩放,UI 不缩
+    const zk = Math.min(1, Math.max(0, (S.t - 0.35) / 0.4)), zz = 0.5 + 0.5 * (1 - Math.pow(1 - zk, 3)); g.save(); g.translate(150, 364); g.scale(zz, zz); g.translate(-150, -364);
     // 天:上深下浅的夜蓝(屏幕固定),星和大团灰蓝云慢一点跟镜头
-    const sky = g.createLinearGradient(0, 60, 0, 680); sky.addColorStop(0, '#0e2550'); sky.addColorStop(0.6, '#25548e'); sky.addColorStop(1, '#3a6ea4'); g.fillStyle = sky; g.fillRect(-60, -60, 540, 860);
+    const sky = g.createLinearGradient(0, 60, 0, 680); sky.addColorStop(0, '#0e2550'); sky.addColorStop(0.6, '#25548e'); sky.addColorStop(1, '#3a6ea4'); g.fillStyle = sky; g.fillRect(-900, -900, 2400, 2400);
     g.save(); g.translate(-cx * 0.3, -cy * 0.5);
     g.fillStyle = 'rgba(255,255,255,.5)'; for (let i = 0; i < 30; i++) g.fillRect((i * 83) % 560 - 70, 70 + (i * 47) % 300, 1.6, 1.6);
     const cloud = (x, y, s, a) => { g.fillStyle = 'rgba(140,175,215,' + a + ')'; g.beginPath(); g.ellipse(x, y, 70 * s, 16 * s, 0, 0, 7); g.ellipse(x - 30 * s, y - 10 * s, 34 * s, 18 * s, 0, 0, 7); g.ellipse(x + 22 * s, y - 15 * s, 40 * s, 22 * s, 0, 0, 7); g.fill(); };
@@ -65,7 +67,7 @@ window.GAME = {
     // 地平线一排暗松树 + 右下绿坡;左边暗色木塔檐角(镜头右转就出画)
     g.fillStyle = '#2f6a4a'; g.beginPath(); g.ellipse(470, 640, 210, 70, -0.08, 0, 7); g.fill();
     g.fillStyle = '#18324c'; for (let i = 0; i < 16; i++) { const x = i * 48 - 160, h = 60 + (i * 37) % 60; g.beginPath(); g.moveTo(x, 590 - h); g.lineTo(x - 24, 610); g.lineTo(x + 24, 610); g.fill(); }
-    g.fillStyle = '#10233a'; g.fillRect(-260, 600, 940, 400);
+    g.fillStyle = '#10233a'; g.fillRect(-900, 600, 2400, 1000);
     g.fillStyle = '#1c1a20'; g.beginPath(); g.moveTo(-260, 90); g.lineTo(-10, 128); g.lineTo(-16, 146); g.lineTo(-260, 120); g.fill(); g.fillRect(-260, 144, 200, 700);
     g.fillStyle = '#2a2630'; for (let y = 180; y < 760; y += 52) g.fillRect(-260, y, 206, 7); g.fillRect(-80, 520, 110, 12);
     // 小绿球:实录一群带小芽的绿球慢飘
@@ -111,6 +113,7 @@ window.GAME = {
     for (const f of S.fx) { const k = 1 - f.l / 0.35; g.globalAlpha = 1 - k * 0.8; const gl = g.createRadialGradient(hx, hy, 0, hx, hy, 30 + k * 40); gl.addColorStop(0, 'rgba(255,245,200,.85)'); gl.addColorStop(1, 'rgba(255,200,80,0)'); g.fillStyle = gl; g.beginPath(); g.arc(hx, hy, 30 + k * 40, 0, 7); g.fill();
       g.strokeStyle = '#ffe58a'; g.lineWidth = 7 * (1 - k) + 2; g.beginPath(); g.arc(hx, hy, 26 + k * 36, 0, 7); g.stroke();
       g.fillStyle = '#fff3c0'; for (let i = 0; i < 10; i++) { const a = i * 0.628 + 0.3, q = 14 + k * 56; g.beginPath(); g.arc(hx + Math.cos(a) * q, hy + Math.sin(a) * q, 2.4, 0, 7); g.fill(); } g.globalAlpha = 1; }
+    g.restore();
     // 准星:固定在屏幕中间的小十字(按住时亮)
     g.strokeStyle = aim ? '#ffffff' : 'rgba(255,255,255,.7)'; g.lineWidth = 2; g.beginPath(); for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { g.moveTo(C.CX + dx * 4, C.CY + dy * 4); g.lineTo(C.CX + dx * 10, C.CY + dy * 10); } g.stroke();
     if (S.hold) { g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 1; g.beginPath(); g.arc(C.CX, C.CY, C.netR, 0, 7); g.stroke(); }

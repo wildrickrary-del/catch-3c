@@ -19,12 +19,12 @@ canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*7
 window.GAME = {
   sys: '电系', name: '投网罩鱼群', beat: '一网下去逐只开奖', color: '#f2a640', bg: '#1d5f8a', flashColor: '#ffe9a0',
   me: { x: 160, y: 552 },   // "你"举着的手在 (160,522):罐子从这里飞出(jar.js 取 me.y-30)
-  limit: 7,      // 时限(秒,自拟)= 正常一局 + 约 5 秒;到点算逃走,见 jar.js
+  limit: 9.5,   // 时限(秒,自拟)= 正常一局(鱼约 4.5 秒游到圈) + 约 5 秒;到点算逃走,见 jar.js
   noMe: true,
   timeout(R) { const S = this.S; if (S.ph === 'gone') return; S.ph = 'gone'; R.result(S.f.map(f => { const p = this.scr(f.x, f.y); return { x: p[0], y: p[1], ok: false, why: '时间到,鱼群游走了', jar: false }; })); },
   how: ['一群帕萌鱼在池里游,金圈一直在画面中上', '拖动画面转镜头,让金圈罩到鱼群上;点一下撒网', '网铺满金圈,圈里的逐只开奖,圈外的全吓跑'],
   C: { rx: 90, ry: 58, n: 5, A: [215, 327], P: [150, 640], land: 0.8 },
-  init(R) { const n = this.C.n, x0 = 300 + R.rnd(-12, 12), y0 = 630 + R.rnd(-8, 8), T = 3.5 + R.rnd(-0.15, 0.15);
+  init(R) { const n = this.C.n, x0 = 300 + R.rnd(-12, 12), y0 = 630 + R.rnd(-8, 8), T = 4.5 + R.rnd(-0.2, 0.2);
     // 目标鱼群:前排三条橙鱼一字排开,后排两条白鱼(实录 2.5 秒时的样子)
     const off = [[-28, 0], [0, -5], [28, 1], [-14, 22], [14, 24]];
     this.S = { ph: 'swim', t: 0, yaw: 0, reach: 0, drag: null, nt: 0, cd: 0, flash: 0, web: 0, burst: 0,
@@ -46,7 +46,7 @@ window.GAME = {
   update(dt, R) { const S = this.S, C = this.C; S.t += dt; S.cd = Math.max(0, S.cd - dt); S.flash = Math.max(0, S.flash - dt);
     // 目标鱼群:直直往池中间游,过了以后慢慢拐弯,碰边折回
     const sc = S.sc; sc.x += sc.vx * dt; sc.y += sc.vy * dt;
-    if (S.t > 3.6) { const a = Math.atan2(sc.vy, sc.vx) + 0.35 * dt, v = Math.hypot(sc.vx, sc.vy); sc.vx = Math.cos(a) * v; sc.vy = Math.sin(a) * v; }
+    if (S.t > 4.6) { const a = Math.atan2(sc.vy, sc.vx) + 0.35 * dt, v = Math.hypot(sc.vx, sc.vy); sc.vx = Math.cos(a) * v; sc.vy = Math.sin(a) * v; }
     if (sc.x < 60 || sc.x > 360) { sc.vx = -sc.vx; sc.x = R.clamp(sc.x, 60, 360); } if (sc.y < 150 || sc.y > 650) { sc.vy = -sc.vy; sc.y = R.clamp(sc.y, 150, 650); }
     const ha = Math.atan2(sc.vy, sc.vx), ca = Math.cos(ha + 1.57), sa = Math.sin(ha + 1.57);
     for (const f of S.f) { const wx = f.ox + Math.sin(S.t * 2.2 + f.w) * 4, wy = f.oy + Math.cos(S.t * 1.7 + f.w) * 3;

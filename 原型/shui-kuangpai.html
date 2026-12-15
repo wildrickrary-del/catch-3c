@@ -20,10 +20,10 @@ window.GAME = {
   limit: 15,      // 时限(秒,自拟)= 正常一局(实录 9.5 秒)+ 约 5 秒;到点算逃走,见 jar.js
   flashColor: '#ffffff', flashBig: false,
   how: ['它只在清晨浮出水面', '先拖时间盘的指针,拨到 07:00~09:00 松手', '再从菜单点相机进留影,拖动镜头把它转到画面中间,点"拍照"'],
-  C: { win: [7, 9], start: 20 + 28 / 60, spin: 1.4, cxEnd: 200, cx0: 318, hold: 0.3, name: '晨雾水灵' },
+  C: { win: [7, 9], start: 20 + 28 / 60, spin: 1.4, cxEnd: 200, cx0: 318, cx1: 430, hold: 0.3, name: '晨雾水灵' },
   DIAL: [292, 383, 70], CAM: [0, 315, 28, 30], SHUT: [338, 600, 74, 34], MENU: [8, 150, 26, 24],
   Y(f) { return 140 + f * 528; },      // 实录画面的高度比例 → 这里顶部罐子条(到 y≈140)以下那一段,免得景被罐子条挡住
-  init(R) { this.S = { ph: 'play', t: 0, mode: 'dial', h: this.C.start + 0.0001, cur: this.C.start, k: 0, mt: 0, drag: false, cx: this.C.cx0, lx: 0, inT: 0, snap: 0, x: 0, y: 0, menuN: 0 }; this.tgt(); },
+  init(R) { this.S = { ph: 'play', t: 0, mode: 'dial', h: this.C.start + 0.0001, cur: this.C.start, k: 0, mt: 0, drag: false, cx: this.C.cx1, cxT: this.C.cx1, lx: 0, inT: 0, snap: 0, x: 0, y: 0, menuN: 0 }; this.tgt(); },
   hour(x, y) { const [cx, cy] = this.DIAL; let a = Math.atan2(x - cx, -(y - cy)); if (a < 0) a += Math.PI * 2; return (a / (Math.PI * 2) * 24 + 12) % 24; },      // 照实录:日在上(12 点)、月在下(0 点)、左日出右日落
   tgt() { const S = this.S; S.x = 330 - S.cx; S.y = this.Y(0.5) + Math.sin(S.t * 1.4) * 3; },      // 目标:挂在石拱下(世界 x 330),屏幕位置随镜头走
   inFrame() { const S = this.S; return S.x > 84 && S.x < 336; },      // 画面中间 60%
@@ -41,14 +41,15 @@ window.GAME = {
     S.drag = true; S.lx = x; },
   move(x, y, R, d) { const S = this.S; if (!d || !S.drag) return;
     if (S.mode === 'dial') { const h = this.hour(x, y); if (Math.floor(h * 4) !== Math.floor(S.h * 4)) R.sfx.reel(); S.h = h; return; }
-    if (S.mode === 'shoot') { S.cx = R.clamp(S.cx - (x - S.lx), 0, 420); S.lx = x; } },      // 照实录:往右拖 = 镜头往左转,景物跟着手走
+    if (S.mode === 'shoot') { S.cxT = R.clamp(S.cxT - (x - S.lx), 0, 440); S.lx = x; } },      // 照实录:往右拖 = 镜头往左转,景物跟着手走
   up(x, y, R) { const S = this.S, C = this.C; if (!S.drag) return; S.drag = false; if (S.ph !== 'play' || S.mode !== 'dial') return;
     if (S.h >= C.win[0] && S.h <= C.win[1]) { this.go('spin'); S.tot = ((S.h - S.cur) % 24 + 24) % 24; R.sfx.di(); }
     else R.say('这个点它不出来', '#ffd0c8'); },
   update(dt, R) { const S = this.S, C = this.C; S.t += dt; S.mt += dt; S.snap = Math.max(0, S.snap - dt); if (S.shot) S.shot.t += dt;
     if (S.mode === 'spin') { S.cur = (C.start + S.tot * Math.min(1, S.mt / C.spin)) % 24; S.k = R.clamp((S.mt - C.spin + 0.25) / 0.25, 0, 1);      // 快转;转到前 0.25 秒天亮
       if (S.mt > C.spin + 0.35) { S.menuN = 1; this.go('menu'); R.sfx.di(); } }      // 实录 2 秒:关掉时间盘回到菜单
-    if (S.mode === 'summon' && S.mt > 1.4) { this.go('shoot'); R.sfx.di(); }      // 实录:点相机 → 推近、伙伴飞出(约 1 秒)→ 收 UI → 进留影
+    if (S.mode === 'summon' && S.mt > 1.4) { this.go('shoot'); S.cxT = C.cx0; R.sfx.di(); }      // 实录 6~7 秒:进留影后镜头绕人自己转过来(约 1.5 秒),之后玩家再拖
+    if (S.mode === 'shoot') S.cx += (S.cxT - S.cx) * (1 - Math.exp(-dt * 2.6));      // 镜头带惯性地转      // 实录:点相机 → 推近、伙伴飞出(约 1 秒)→ 收 UI → 进留影
     if (S.ph === 'play') this.tgt();
     if (S.ph !== 'play' || S.mode !== 'shoot') return;
     const was = S.inT; S.inT = this.inFrame() ? S.inT + dt : 0; if (was < C.hold && S.inT >= C.hold) R.sfx.di(); },
