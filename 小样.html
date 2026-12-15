@@ -10,6 +10,7 @@
 // combo、tap 是给 PT 的大图鉴连抓(12-14 用户"大图鉴玩法的捉宠3C");aim、swipe、menu 是竞品原样,只当对照
 const CATCH_LABELS = { now: '', combo: '推荐', tap: '候选', aim: '阿尔宙斯 帕鲁', swipe: '宝可梦 GO', menu: '宝可梦正作' }; const CATCH_DEFAULT = 'combo';
 // =====================================================================================
+if (/[?&]solo/.test(location.search)) document.documentElement.classList.add('solo');      // 12-15 用户"手机页面的小样独立":嵌在首页时只留手机画面,选项在外面
 </script>
 <style>
   html, body { margin: 0; background: #1d2a24; color: #cfd8d3;
@@ -53,6 +54,9 @@ const CATCH_LABELS = { now: '', combo: '推荐', tap: '候选', aim: '阿尔宙�
     #modes .cap, #modes .row.ref .cap { grid-column: 1 / -1; text-align: left; margin-top: 6px; }
     #modes button, #modes .ref button { padding: 4px 4px; }
   }
+  html.solo header, html.solo #tip { display: none; }
+  html.solo body { display: flex; padding: 0; min-height: 0; background: #111; }
+  html.solo canvas { width: min(420px, 100vw); border-radius: 0; }
 </style>
 </head>
 <body>
