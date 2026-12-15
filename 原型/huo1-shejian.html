@@ -19,7 +19,8 @@ window.GAME = {
   flashColor: '#fff', flashBig: true,
   how: ['它在草地上走', '按住拖金圈压到它身上,松手射出带罐子的箭', '箭要飞一会儿,往它前面压一点;射偏它就跑'],
   C: { arrow: 480, hit: 24, speed: 70, ox: 210, oy: 596 },
-  init(R) { const dir = Math.random() < 0.5 ? 1 : -1; this.S = { ph: 'aim', t: 0, bx: R.rnd(90, 330), by: R.rnd(330, 470), v: dir * this.C.speed, aim: null, ar: null }; },
+  init(R) { const dir = Math.random() < 0.5 ? 1 : -1; const still = typeof location !== 'undefined' && /[?&]hit=1/.test(location.search);      // 测试开关 ?hit=1:它站着不动
+    this.S = { ph: 'aim', t: 0, bx: R.rnd(90, 330), by: R.rnd(330, 470), v: still ? 0 : dir * this.C.speed, aim: null, ar: null }; },
   down(x, y, R) { const S = this.S; if (S.ph !== 'aim') return; S.aim = [x, y]; R.camTo = { x: (this.C.ox + S.bx) / 2, y: (this.C.oy + S.by) / 2, z: 1.15 }; R.sfx.charge(0.2); },
   move(x, y, R, d) { if (d && this.S.aim) this.S.aim = [x, y]; },
   up(x, y, R) { const S = this.S, C = this.C; if (S.ph !== 'aim' || !S.aim) return; const [ax, ay] = S.aim, d = R.dist(C.ox, C.oy, ax, ay) || 1;
@@ -31,7 +32,7 @@ window.GAME = {
       if (R.dist(a.x, a.y, S.bx, S.by) <= C.hit) { S.ph = 'gone'; R.result([{ x: S.bx, y: S.by, ok: true }]); }
       else if (a.y < 60 || a.x < -20 || a.x > 440) { S.ph = 'gone'; R.result([{ x: S.bx, y: S.by, ok: false, why: '射偏了,它跑了' }]); } } },
   draw(g, R) { const S = this.S, C = this.C; if (!S) return;
-    g.fillStyle = '#6f9f5a'; g.fillRect(0, 280, 420, 400);
+    g.fillStyle = '#6f9f5a'; g.fillRect(-400, 280, 1220, 900);      // 画宽画长:拉弓推近镜头时右边、底下不露底色
     if (S.ph !== 'gone') { const st = Math.sin(S.t * 12) * 3; R.blob(S.bx, S.by + st * 0.3, 22, this.color);
       g.fillStyle = this.color; g.fillRect(S.bx - 14 + st, S.by + 16, 6, 9); g.fillRect(S.bx + 8 - st, S.by + 16, 6, 9); }
     R.person(C.ox, C.oy + 32, { aim: S.aim || null });
