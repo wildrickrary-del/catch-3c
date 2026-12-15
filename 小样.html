@@ -2013,6 +2013,89 @@ CM.lasso = Object.assign({}, CM.combo, {
     const lead = LSO.fly * 1.1; return { name: '甩', tap: [c.fx + c.vx * lead + rnd(-12, 12), c.fy + c.vy * lead + rnd(-12, 12)] }; },
 });
 
+// koexp 连抓·打倒给经验(Roblox 原型 × 捉宠,12-15 用户"把 Catch a Monster 的打倒给经验做进小样")。
+// 照 Roblox · Catch a Monster(卡片 roblox_Roblox原型/数据/结果/卡片_视频/RB_CatchAMonster_核.json,另一个 AI 独立核过):
+//   主角站定、自己的宠物上去打;打倒那一下就弹 +经验、经验条涨(会升级),在扔球之前;主角头上出带 E 的白圈,按一下扔;
+//   没抓到出红条"Oh no! You didn't catch it!"约 2.5 秒,经验不收回;抓到出绿条"You caught it!"。
+// 推断 / 自拟:手机上"点 E 圈 = 扔球"(原作按键没拍到);点它 = 叫宠物多打一下(原作宠物自己打,这里加了能催);
+//   没抓到它爬起来剩 35% 血再打一轮(原作留不留没看清);宠物升级后打得更狠、打倒更快;成功率用连抓的基础值,圈上不显示百分数(原作也没有)。数都是自拟。
+CATCH_KEYS.push('koexp'); CATCH_MIX.push('koexp');
+CATCH_NAMES.koexp = '连抓·打倒给经验'; CATCH_SHORT.koexp = '连抓·打倒给经验'; CATCH_LABELS.koexp = 'Roblox 打倒再抓';
+CATCH_TIPS.koexp = ['同一种连抓 31 次:宠物自己上去打,点它催一下', '打倒先给经验,再点 E 扔球;没抓到经验不收回'];
+CATCH_REF.koexp = ['', 'Roblox 原型 × 捉宠:照 Roblox「Catch a Monster」宠物打倒先给经验、再扔球,失败不收回,换成连抓帕萌'];
+const KOX = { hz: 236, mon: [NX, 400], pet: [NX - 80, 548], me: [NX + 60, 660, 40], eR: 30, hp: 100, dmg: 36, dmgLv: 6, hitIv: .38, tapCd: .18,
+  dash: .14, xpKo: [140, 180], xpLv: 300, revive: .25, fly: .3, shake: .55, red: 2.5 };
+CM.koexp = Object.assign({}, CM.combo, {
+  keyTxt(c) { return [['果子 ×' + c.berryN, c.fed ? '已喂,这一球 +' + pct(CC.berry) : '喂了好抓 +' + pct(CC.berry)], ['高级球 ×' + c.greatN, c.useGreat ? '下一球用它' : '成功率 ×' + CC.greatK]]; },
+  bottomTxt: '普通球不限 · 经验打倒就给,没抓到不收回',
+  init(c) { c.lv = 1; c.xp = 0; c.xpPop = []; c.red = 0; c.green = 0; CM.combo.init.call(this, c); },
+  spawn(c, first) { CM.combo.spawn.call(this, c, first);
+    c.ph = 'fight'; c.hpN = KOX.hp; c.hitT = .3; c.tapT = 0; c.dashT = -1; c.ball = null; c.koT = 0; c.missed = false; c.hurt = 0;
+    c.decos = c.decos || []; if (!c.decos.length) for (let i = 0; i < 16; i++) c.decos.push({ x: rnd(10, W - 10), y: rnd(KOX.hz + 10, H - 20) }); },
+  hit(c) { if (c.ph !== 'fight' || c.dashT >= 0) return false; c.dashT = 0; return true; },
+  land(c) { const d = (KOX.dmg + KOX.dmgLv * (c.lv - 1)) * rnd(.85, 1.15); c.hpN = Math.max(0, c.hpN - d); c.hurt = .15;
+    cSay(c, '-' + Math.round(d), KOX.mon[0] + rnd(-20, 20), KOX.mon[1] - 70, '#fff', 18); cBurst(c, KOX.mon[0], KOX.mon[1], '#fff', 6);
+    if (c.hpN <= 0) this.ko(c); },
+  ko(c) { c.ph = 'down'; c.koT = 0; const x = Math.round(rnd(KOX.xpKo[0], KOX.xpKo[1])); c.xp += x;      // 原作:打倒那一下就给经验,在扔球之前
+    c.xpPop.push({ t: 0, s: '+' + x + ' 经验' }); let up = false; while (c.xp >= KOX.xpLv * c.lv) { c.xp -= KOX.xpLv * c.lv; c.lv++; up = true; }
+    if (up) { c.xpPop.push({ t: -.3, s: '升级!宠物 Lv.' + c.lv + ',打得更狠' }); cBurst(c, KOX.pet[0], KOX.pet[1], '#ffe66d', 18); }
+    cSay(c, '点 E 扔球', KOX.me[0], 520, '#ffe66d', 18); },
+  throwBall(c) { c.used++; const big = c.useGreat && c.greatN > 0; if (big) { c.greatN--; if (!c.greatN) c.useGreat = false; }
+    c.ph = 'ball'; c.ball = { t: 0, kind: big ? 1 : 0, p: Math.min(.97, this.pmod(c, c.base, { kind: big ? 1 : 0 })) }; },
+  step(c, dt) { if (c.enter > 0) c.enter = Math.max(0, c.enter - dt); if (c.banner) { c.banner.t += dt; if (c.banner.t > 1.8) c.banner = null; }
+    c.red = Math.max(0, c.red - dt); c.green = Math.max(0, c.green - dt); c.hurt = Math.max(0, c.hurt - dt); c.tapT = Math.max(0, c.tapT - dt);
+    for (const p of c.xpPop) p.t += dt; c.xpPop = c.xpPop.filter(p => p.t < 1.6);
+    if (c.dashT >= 0) { const was = c.dashT; c.dashT += dt; if (was < KOX.dash && c.dashT >= KOX.dash) this.land(c); if (c.dashT >= KOX.dash * 2) c.dashT = -1; }
+    if (c.enter > 0) return;
+    if (c.ph === 'fight') { c.hitT -= dt; if (c.hitT <= 0 && this.hit(c)) c.hitT = KOX.hitIv; return; }
+    if (c.ph === 'down') { c.koT += dt; return; }
+    if (c.ph === 'ball') { const b = c.ball; b.t += dt;
+      if (b.t >= KOX.fly + KOX.shake) { c.ball = null; c.fed = false;
+        if (Math.random() < b.p) { c.green = 1.2; cBurst(c, KOX.mon[0], KOX.mon[1], '#b9f6ca', 22); this.caught(c, { crit: !c.missed }); }
+        else { c.fails++; c.missed = true; c.red = KOX.red; c.ph = 'fight'; c.hpN = KOX.hp * KOX.revive; c.hitT = .4; cBurst(c, KOX.mon[0], KOX.mon[1], '#fff', 14); } } } },
+  eHit(c, x, y) { const [mx, my, ms] = KOX.me; return Math.hypot(x - mx, y - (my - ms * 2.2)) < KOX.eR + 14; },
+  down(c, x, y) { if (this.uiDown(c, x, y) || c.enter > 0) return;
+    if (c.ph === 'down') { if (this.eHit(c, x, y) || Math.hypot(x - KOX.mon[0], y - KOX.mon[1]) < 70) this.throwBall(c); return; }
+    if (c.ph === 'fight' && c.tapT <= 0 && Math.hypot(x - KOX.mon[0], y - KOX.mon[1]) < 80 && this.hit(c)) { c.tapT = KOX.tapCd; c.hitT = Math.max(c.hitT, KOX.hitIv * .6); } },
+  move() {}, up() {},
+  draw(c) {
+    fieldBg(KOX.hz, 0);
+    for (const d of c.decos) if (d.y < KOX.mon[1] + 30) tuft(d.x, d.y, 6 + (d.y - KOX.hz) * .04);
+    const ent = c.enter > 0 ? 1 - c.enter / .35 : 1, [mx0, my0] = KOX.mon, dn = c.ph === 'down' || c.ph === 'ball', b = c.ball;
+    const bob = dn ? 0 : Math.sin(c.t * 5) * 3, shk = c.hurt > 0 ? rnd(-4, 4) : 0;
+    const inBall = b && b.t >= KOX.fly;
+    if (!inBall) wildPaint(mx0 + shk, my0 + bob + (dn ? 14 : 0), 44 * (.3 + .7 * ent), { col: c.col || 'rare', alpha: ent, mood: dn ? 3 : c.hurt > 0 ? 3 : 0, rot: dn ? 1.2 : 0, sq: dn ? .8 : 1, flash: c.hurt > 0 });
+    if (c.col === 'shiny' && !inBall) for (let k = 0; k < 4; k++) { const a = c.t * 2 + k * 1.57; label('✦', mx0 + Math.cos(a) * 52, my0 + Math.sin(a) * 48, 13, '#e0f7fa', false); }
+    if (c.ph === 'fight' && ent >= 1) { g.fillStyle = 'rgba(0,0,0,.5)'; g.beginPath(); g.roundRect(mx0 - 50, my0 - 78, 100, 10, 5); g.fill();      // 它的血条
+      g.fillStyle = c.hpN > 50 ? '#69f0ae' : c.hpN > 25 ? '#ffd54f' : '#ff5252'; g.beginPath(); g.roundRect(mx0 - 50, my0 - 78, Math.max(6, 100 * c.hpN / KOX.hp), 10, 5); g.fill(); }
+    if (dn && !b) label('昏过去了', mx0, my0 - 60, 14, '#fff');
+    for (const d of c.decos) if (d.y >= KOX.mon[1] + 30) tuft(d.x, d.y, 6 + (d.y - KOX.hz) * .04);
+    let [px, py] = KOX.pet; if (c.dashT >= 0) { const u = c.dashT < KOX.dash ? c.dashT / KOX.dash : 2 - c.dashT / KOX.dash; px = lerp(px, mx0 - 30, u); py = lerp(py, my0 + 30, u); }      // 你的宠物冲上去打
+    wildPaint(px, py, 26, { col: 'own', th: Math.PI * .75 });
+    
+    const [mx, my, ms] = KOX.me; trainerBack(mx, my, ms, b && b.t < KOX.fly ? 2 : c.ph === 'down' ? 1 : 0);
+    if (c.ph === 'down') { const ey = my - ms * 2.2, pu = 1 + .08 * Math.sin(c.koT * 8);      // 原作:主角头上出带 E 的白圈
+      g.fillStyle = 'rgba(255,255,255,.92)'; g.beginPath(); g.arc(mx, ey, KOX.eR * pu, 0, 7); g.fill(); g.strokeStyle = '#333'; g.lineWidth = 2; g.stroke();
+      label('E', mx, ey + 1, 26, '#222', false); }
+    if (b) { const hx = mx - 10, hy = my - ms * 1.6;
+      if (b.t < KOX.fly) { const u = b.t / KOX.fly; ballPaint(lerp(hx, mx0, u), lerp(hy, my0, u) - Math.sin(u * Math.PI) * 90, 12, { kind: b.kind }); }
+      else { const v = (b.t - KOX.fly) / KOX.shake; ballPaint(mx0, my0 + 26, 14, { kind: b.kind, rot: Math.sin(v * 18) * .4 * (1 - v), shadow: true }); } }
+    const xy = 606, xw = 180, xl = 30, need = KOX.xpLv * c.lv;      // 宠物经验条
+    g.fillStyle = 'rgba(0,0,0,.5)'; g.beginPath(); g.roundRect(xl, xy, xw, 10, 5); g.fill();
+    g.fillStyle = '#80d8ff'; g.beginPath(); g.roundRect(xl, xy, Math.max(10, xw * c.xp / need), 10, 5); g.fill();
+    label('宠物 Lv.' + c.lv + ' 经验 ' + c.xp + '/' + need, xl + xw / 2, xy - 10, 12, '#e1f5fe', false);
+    for (const p of c.xpPop) if (p.t >= 0) { g.globalAlpha = Math.max(0, 1 - p.t / 1.6); label(p.s, NX, 478 - p.t * 30 - (p.s.length > 10 ? 26 : 0), p.s.length > 10 ? 18 : 22, '#80d8ff'); g.globalAlpha = 1; }
+    if (c.red > 0) { g.globalAlpha = Math.min(1, c.red * 3); g.fillStyle = 'rgba(198,40,40,.92)'; g.fillRect(0, 196, W, 38);      // 原作:红条约 2.5 秒
+      label('Oh no! 没抓到 · 经验已到手,不收回', NX, 216, 16, '#fff', false); g.globalAlpha = 1; }
+    if (c.green > 0) { g.globalAlpha = Math.min(1, c.green * 3); g.fillStyle = 'rgba(46,125,50,.92)'; g.fillRect(0, 196, W, 38); label('抓到了!', NX, 216, 18, '#fff', false); g.globalAlpha = 1; }
+    if (c.ph === 'fight' && !c.used && c.combo === 0) label('点它,催宠物多打一下', NX, 600 - 30, 15 + Math.sin(c.t * 6), '#ffe66d');
+    this.hud(c); },
+  bot(c) { if (c.enter > 0) return null;
+    if (c.ph === 'down') { const [mx, my, ms] = KOX.me; return { name: '点E扔', tap: [mx, my - ms * 2.2] }; }
+    if (c.ph === 'fight' && Math.random() < .6) return { name: '催打', tap: [KOX.mon[0] + rnd(-20, 20), KOX.mon[1] + rnd(-20, 20)] };
+    return null; },
+});
+
 // letsgo:宝可梦 Let's Go 两种扔法(12-14 用户"把 Let's Go 两种扔法都做进小样"),挥臂扔在前、按键扔在后,两种共用下面的常量,所以放一个文件。
 // lgswing 挥臂扔(宝可梦 Let's Go 电视模式)。证据:数据/结果/卡片/LetsGo.json(攻略文字)、数据/结果/卡片_视频/LetsGo.json(片段逐秒)、12-14 网搜评测(Game Informer 等,原页没逐条核)。
 // 照视频:碰到后切第一人称抓宠画面、它在正中;先选"准备扔";白圈里彩圈反复缩小;扔出后球落地亮约 3 下,约 7.5 秒弹"收服了";画面不显示成功率(原视频约 65~77 秒)。
