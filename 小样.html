@@ -1762,6 +1762,171 @@ CM.fish = Object.assign({}, CM.combo, {
     return null; },
 });
 
+// net 连抓·一划罩网(二游原型 × 捉宠,12-15 用户认"平时扔球,特定类型换抓法"主线;会飞的宠用网罩)。
+// 照原神「四方之网」抓小动物(视频核过 10 秒片段:追近、抬手抛网、光网一闪、弹图鉴卡)和猿人捕物"靠近后一划挥网罩住"(竞品可参考那一点);
+// 推断 / 自拟:省掉追的那段,它在面前飞来飞去;手机上"手指划过它 = 挥网",划线离它越近越好,正中算"完美"直接收;
+//   没罩住不扣东西、它不跑(已定"失败不扣不跑");果子 = 这一只飞得慢,高级球 = 网更大。数都是自拟。
+CATCH_KEYS.push('net'); CATCH_MIX.push('net');
+CATCH_NAMES.net = '连抓·一划罩网'; CATCH_SHORT.net = '连抓·一划罩网'; CATCH_LABELS.net = '原神四方之网';
+CATCH_TIPS.net = ['同一种连抓 31 次:它在面前飞,手指从它身上划过去就挥网', '划线越贴近它的正中越好,正中算"完美";没罩住不扣东西,再划'];
+CATCH_REF.net = ['', '二游原型 × 捉宠:照原神四方之网的抛网、猿人捕物的一划挥网,省掉追,换成连抓帕萌'];
+const NT = { hz: 236, box: [70, 350, 320, 520], spd: 170, spdBait: 80, r: 40, hitK: 1.15, bigK: 1.45, minLen: 50, p: .82, me: [NX, 650, 44] };
+function segDist(px, py, x0, y0, x1, y1) { const dx = x1 - x0, dy = y1 - y0, L = dx * dx + dy * dy || 1, u = clamp(((px - x0) * dx + (py - y0) * dy) / L, 0, 1);
+  return Math.hypot(px - (x0 + dx * u), py - (y0 + dy * u)); }
+CM.net = Object.assign({}, CM.combo, {
+  keyTxt(c) { return [['果子 ×' + c.berryN, c.fed ? '已喂,这只飞得慢' : '喂了飞得慢'], ['大网 ×' + c.greatN, c.useGreat ? '下一网用它' : '网更大']]; },
+  bottomTxt: '普通网不限',
+  init(c) { CM.combo.init.call(this, c); },
+  spawn(c, first) { CM.combo.spawn.call(this, c, first);
+    c.fx = rnd(120, 300); c.fy = rnd(360, 470); c.tgx = c.fx; c.tgy = c.fy; c.tgT = 0; c.r = NT.r; c.sw = null; c.netFx = null; c.vx = 0;
+    c.decos = []; for (let i = 0; i < 16; i++) c.decos.push({ x: rnd(10, W - 10), y: rnd(NT.hz + 10, H - 20) }); c.decos.sort((a, b) => a.y - b.y); },
+  step(c, dt) { if (c.enter > 0) c.enter = Math.max(0, c.enter - dt); if (c.banner) { c.banner.t += dt; if (c.banner.t > 1.8) c.banner = null; }
+    if (c.netFx) { c.netFx.t += dt; if (c.netFx.t > .5) c.netFx = null; }
+    if (c.seq) return;
+    c.tgT -= dt; if (c.tgT <= 0) { c.tgx = rnd(NT.box[0], NT.box[1]); c.tgy = rnd(NT.box[2], NT.box[3]); c.tgT = rnd(.6, 1.1); }
+    const d = Math.hypot(c.tgx - c.fx, c.tgy - c.fy), v = (c.fed ? NT.spdBait : NT.spd) * dt;
+    if (d > 2) { const mx = (c.tgx - c.fx) / d * Math.min(v, d); c.fx += mx; c.fy += (c.tgy - c.fy) / d * Math.min(v, d); c.vx = mx; } },
+  down(c, x, y) { if (this.uiDown(c, x, y) || c.enter > 0 || c.seq) return; c.sw = { x0: x, y0: y, x1: x, y1: y }; },
+  move(c, x, y) { if (c.sw) { c.sw.x1 = x; c.sw.y1 = y; } },
+  up(c) { const s = c.sw; c.sw = null; if (!s || c.seq) return;
+    if (Math.hypot(s.x1 - s.x0, s.y1 - s.y0) < NT.minLen) { cSay(c, '划长一点,从它身上划过去', NX, 600, '#fff', 16); return; }
+    c.used++; const great = c.useGreat && c.greatN > 0; if (great) { c.greatN--; if (!c.greatN) c.useGreat = false; }
+    const R = c.r * NT.hitK * (great ? NT.bigK : 1), dd = segDist(c.fx, c.fy, s.x0, s.y0, s.x1, s.y1);
+    c.netFx = { x: (s.x0 + s.x1) / 2, y: (s.y0 + s.y1) / 2, s, t: 0, R };
+    if (dd < R) { const k = dd / R, crit = k < .3, p = clamp(NT.p + (c.fed ? .12 : 0), .05, .97); c.fed = false;
+      cSay(c, crit ? '完美!' : k < .65 ? '很棒!' : '罩住了!', c.fx, c.fy - c.r * 1.5, '#ffe66d', 20);
+      seqStart(c, c.fx, c.fy, c.fy + c.r * .9, p, great ? 1 : 0, 18, { fast: true, crit }); }
+    else { c.fails++; cSay(c, '没罩住,不扣东西,再划', NX, 600, '#fff', 16); } },
+  draw(c) {
+    fieldBg(NT.hz, 0);
+    for (const d of c.decos || []) if (d.y < c.fy + 60) tuft(d.x, d.y, 6 + (d.y - NT.hz) * .04);
+    const ent = c.enter > 0 ? 1 - c.enter / .35 : 1, col = c.col || 'rare', hy = c.fy + Math.sin(c.t * 7) * 6;
+    g.fillStyle = 'rgba(0,0,0,.18)'; g.beginPath(); g.ellipse(c.fx, c.fy + 62, c.r * .7, c.r * .16, 0, 0, 7); g.fill();      // 飞着:影子落在下面
+    if (!seqDraw(c, c.fx, hy, c.r, col)) {
+      const fl = Math.sin(c.t * 30) * .5 + .5; g.fillStyle = 'rgba(255,255,255,.75)';      // 翅膀
+      for (const sd of [-1, 1]) { g.beginPath(); g.ellipse(c.fx + sd * c.r * .95, hy - c.r * .5, c.r * .55, c.r * (.18 + .2 * fl), sd * .5, 0, 7); g.fill(); }
+      wildPaint(c.fx, hy, c.r * (.3 + .7 * ent), { col, alpha: ent, th: c.vx > 0 ? -.4 : .4 });
+      if (col === 'shiny') for (let k = 0; k < 4; k++) { const a = c.t * 2 + k * 1.57; label('✦', c.fx + Math.cos(a) * c.r * 1.2, hy + Math.sin(a) * c.r * 1.1, 13, '#e0f7fa', false); } }
+    for (const d of c.decos || []) if (d.y >= c.fy + 60) tuft(d.x, d.y, 6 + (d.y - NT.hz) * .04);
+    const [mx, my, ms] = NT.me; trainerBack(mx, my, ms, c.sw ? 1 : c.netFx ? 2 : 0);
+    if (c.sw) { g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = 4; g.lineCap = 'round'; g.beginPath(); g.moveTo(c.sw.x0, c.sw.y0); g.lineTo(c.sw.x1, c.sw.y1); g.stroke(); g.lineCap = 'butt'; }
+    if (c.netFx) { const f = c.netFx, u = Math.min(1, f.t / .15), a = 1 - Math.max(0, f.t - .2) / .3;      // 网:沿划线张开的一张网
+      g.globalAlpha = Math.max(0, a); g.strokeStyle = '#e1f5fe'; g.lineWidth = 2;
+      const ang = Math.atan2(f.s.y1 - f.s.y0, f.s.x1 - f.s.x0), L = Math.hypot(f.s.x1 - f.s.x0, f.s.y1 - f.s.y0) / 2, Rr = f.R * u;
+      g.save(); g.translate(f.x, f.y); g.rotate(ang); g.beginPath(); g.ellipse(0, 0, Math.max(L, Rr), Rr, 0, 0, 7); g.stroke();
+      for (let k = -3; k <= 3; k++) { g.beginPath(); g.moveTo(k * Math.max(L, Rr) / 4, -Rr); g.lineTo(k * Math.max(L, Rr) / 4, Rr); g.stroke(); g.beginPath(); g.moveTo(-Math.max(L, Rr), k * Rr / 4); g.lineTo(Math.max(L, Rr), k * Rr / 4); g.stroke(); }
+      g.restore(); g.globalAlpha = 1; }
+    if (!c.seq && !c.sw && !c.used) label('手指从它身上划过去,挥网罩住', NX, 590, 16 + Math.sin(c.t * 6), '#ffe66d');
+    this.hud(c); },
+  bot(c) { if (c.enter > 0 || c.seq || c.sw) return null;
+    const oy = c.fy + rnd(-.5, .5) * c.r, lead = c.vx * 4;
+    return { name: '划', drag: [clamp(c.fx + lead - 90, 4, 416), oy + 20, clamp(c.fx + lead + 90, 4, 416), oy - 20], secs: .15 }; },
+});
+
+// mutou 连抓·木头人(二游原型 × 捉宠,12-15 用户从勾选页"躲在背后"5 个里点名"把一二三木头人做成小样")。
+// 照原神·积木小人一二三木头人(希穆兰卡,勾选页清单;玩法按攻略文字,视频没逐秒核):当鬼的回头时停住别被发现,趁它背身靠近,摸到就过关。
+// 推断 / 自拟:手机上"按住 = 往前走,松手 = 停";回头前它先抖一下、头顶冒"?"(给个预警,不然全靠运气);
+//   被看到不扣东西、它不跑,只把你退回一段(按已定的"失败不扣不跑");走到它跟前自动摸到、收进球;一次没被看到算"完美"。
+//   为了连抓 31 次够快,一只从起点走到跟前约 1.6 秒(不停的话);果子 = 下一只回头前预警更长,高级球 = 走得快。数都是自拟。
+CATCH_KEYS.push('mutou'); CATCH_MIX.push('mutou');
+CATCH_NAMES.mutou = '连抓·木头人'; CATCH_SHORT.mutou = '连抓·木头人'; CATCH_LABELS.mutou = '原神木头人';
+CATCH_TIPS.mutou = ['同一种连抓 31 次:它背对你时按住往前走,它要回头(抖一下、冒"?")就松手停住', '被它看到会退回一段,不扣东西;一次没被看到算"完美"'];
+CATCH_REF.mutou = ['', '二游原型 × 捉宠:照原神积木小人"一二三木头人",趁它背身靠近、回头就停,换成连抓帕萌'];
+const MT = { hz: 236, far: [NX, 330, 24], near: [NX, 540, 58], walk: 1.6, walkGreat: 1.15,
+  away: [.7, 1.5], warn: .35, warnBait: .7, look: [.7, 1.1], grace: .12, back: .35, me: [NX, 650, 44] };
+CM.mutou = Object.assign({}, CM.combo, {
+  keyTxt(c) { return [['果子 ×' + c.berryN, c.fed ? '已喂,它回头前抖得久' : '回头前抖得久'], ['高级球 ×' + c.greatN, c.useGreat ? '下一只用它' : '走得快']]; },
+  bottomTxt: '球不限',
+  init(c) { CM.combo.init.call(this, c); },
+  spawn(c, first) { CM.combo.spawn.call(this, c, first);
+    c.d = 1; c.st = 'away'; c.stT = rnd(MT.away[0], MT.away[1]) + (first ? .4 : .2); c.hold = false; c.clean = true; c.seen = 0; c.gk = 0; c.fedNow = c.fed;
+    c.great = c.useGreat && c.greatN > 0; if (c.great) { c.greatN--; if (!c.greatN) c.useGreat = false; }
+    c.decos = []; for (let i = 0; i < 18; i++) c.decos.push({ x: rnd(10, W - 10), y: rnd(MT.hz + 10, H - 20) }); c.decos.sort((a, b) => a.y - b.y); },
+  pos(c) { const u = 1 - c.d, [x0, y0, r0] = MT.far, [x1, y1, r1] = MT.near; return [lerp(x0, x1, u), lerp(y0, y1, u), lerp(r0, r1, u)]; },
+  step(c, dt) { if (c.enter > 0) c.enter = Math.max(0, c.enter - dt); if (c.banner) { c.banner.t += dt; if (c.banner.t > 1.8) c.banner = null; }
+    if (c.seq || c.enter > 0) return;
+    c.stT -= dt; if (c.seen > 0) c.seen -= dt;
+    if (c.stT <= 0) {
+      if (c.st === 'away') { c.st = 'warn'; c.stT = c.fedNow ? MT.warnBait : MT.warn; }
+      else if (c.st === 'warn') { c.st = 'look'; c.stT = rnd(MT.look[0], MT.look[1]); c.gk = 0; }
+      else { c.st = 'away'; c.stT = rnd(MT.away[0], MT.away[1]); } }
+    if (c.st === 'look') { c.gk += dt;
+      if (c.hold && c.gk > MT.grace && c.seen <= 0) { c.fails++; c.clean = false; c.seen = .8; c.d = Math.min(1, c.d + MT.back);
+        const [x, y, r] = this.pos(c); cSay(c, '被看到了!退回一段,不扣东西', NX, 600, '#ff8a80', 17); cBurst(c, x, y - r, '#ff8a80', 10); } }
+    if (c.hold && c.seen <= 0) c.d = Math.max(0, c.d - dt / (c.great ? MT.walkGreat : MT.walk));
+    if (c.d <= 0) { c.hold = false; const [x, y, r] = this.pos(c); c.fed = false;
+      cSay(c, c.clean ? '没被发现,摸到了!' : '摸到了!', NX, 300, '#ffe66d', 20);
+      seqStart(c, x, y, y + r * .9, .99, c.great ? 1 : 0, 18, { fast: true, crit: c.clean }); } },
+  caught(c, q) { CM.combo.caught.call(this, c, q); },
+  broke(c) { c.fails++; cSay(c, '挣开了,不扣东西,再靠近', NX, 600, '#fff', 16); c.d = .25; c.st = 'away'; c.stT = rnd(MT.away[0], MT.away[1]); },
+  down(c, x, y) { if (this.uiDown(c, x, y) || c.enter > 0 || c.seq) return; c.hold = true; },
+  move() {},
+  up(c) { c.hold = false; },
+  draw(c) {
+    fieldBg(MT.hz, 0);
+    const [x, y, r] = this.pos(c);
+    for (const d of c.decos || []) if (d.y < y + r) tuft(d.x, d.y, 6 + (d.y - MT.hz) * .04);
+    const ent = c.enter > 0 ? 1 - c.enter / .35 : 1, col = c.col || 'rare';
+    if (!seqDraw(c, x, y, r, col)) {
+      const shake = c.st === 'warn' ? Math.sin(c.t * 60) * 3 : 0, th = c.st === 'look' ? 0 : c.st === 'warn' ? Math.PI * .8 : Math.PI;      // π 背对你,0 看着你
+      g.fillStyle = 'rgba(0,0,0,.22)'; g.beginPath(); g.ellipse(x, y + r * .95, r * .9, r * .22, 0, 0, 7); g.fill();
+      wildPaint(x + shake, y, r * (.3 + .7 * ent), { col, alpha: ent, th, flash: c.seen > 0 ? 1 : 0 });
+      if (col === 'shiny') for (let k = 0; k < 4; k++) { const a = c.t * 2 + k * 1.57; label('✦', x + Math.cos(a) * r * 1.2, y + Math.sin(a) * r * 1.1, 13, '#e0f7fa', false); }
+      if (c.st === 'warn') label('?', x + r * .7, y - r * 1.3, 28, '#ffe66d');
+      if (c.st === 'look') label('👀', x, y - r * 1.45, 22, '#fff'); }
+    for (const d of c.decos || []) if (d.y >= y + r) tuft(d.x, d.y, 6 + (d.y - MT.hz) * .04);
+    const [mx, my, ms] = MT.me; trainerBack(mx, my, ms, 0);
+    if (!c.seq) { const bw = 200, bx = NX - bw / 2, by = 600;      // 离它多远
+      g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(bx, by, bw, 6); g.fillStyle = '#ffe66d'; g.fillRect(bx, by, bw * (1 - c.d), 6);
+      const tx = c.st === 'look' ? (c.hold ? '它在看!快松手' : '它在看:别动') : c.st === 'warn' ? '它要回头了,松手!' : (c.hold ? '往前走…' : '它背对你:按住往前走');
+      label(tx, NX, 580, 15, c.st === 'away' ? '#fff' : '#ffe66d'); }
+    this.hud(c); },
+  bot(c) { if (c.enter > 0 || c.seq) return null;
+    if (c.st === 'away' && c.stT > .12) return { name: '按住', drag: [NX, 400, NX + 1, 401], secs: Math.min(.34, c.stT - .08) };
+    return { name: '等它转回去', do() {} }; },      // 它在看时就停着,别让试玩乱按
+});
+
+// layer 两层抓法(12-15 用户认主线:"平时扔球,第一次遇见、异色、首领时换那一类的特殊抓法";"不同的宠物类型用不同的3C")。
+// 一轮 31 只:每 8 只换一种帕萌(水边的 / 会飞的 / 警觉的,最后是普通的,顺序随机);
+//   第一次遇见这种、或冒出异色时,用它那一类的特殊抓法(钓 / 网 / 背后偷袭);其余一律第三人称瞄准扔球,一下就收。
+//   进度、异色、果子、高级球共用一套(换只时键上的说法跟着那种抓法走)。类型、比例、触发条件都是自拟,只为试节奏。
+CATCH_KEYS.push('layer'); CATCH_MIX.unshift('layer');
+CATCH_NAMES.layer = '两层:平时扔球+特殊'; CATCH_SHORT.layer = '两层抓法'; CATCH_LABELS.layer = '主线';
+CATCH_TIPS.layer = ['平时第三人称瞄准扔球;第一次遇见一种帕萌、或冒出异色时,换它那一类的特殊抓法', '水边的钓、会飞的用网罩、警觉的从背后偷袭;每 8 只换一种'];
+CATCH_REF.layer = ['', '12-15 定的主线:日常层扔球,特殊层按宠物类型(钓、网、偷袭)'];
+const LY = { per: 8, types: { fish: ['水边的', '钓'], net: ['会飞的', '网罩'], mutou: ['警觉的', '背后偷袭'], aimc: ['普通的', '扔球'] } };
+const LYPX = {};      // 每种抓法一个"替身":方法照它的,只把"冒下一只"换成两层的
+function lyPx(k) { if (!LYPX[k]) { LYPX[k] = Object.create(CM[k]); LYPX[k].spawn = (c, f) => CM.layer.spawn(c, f); } return LYPX[k]; }
+function lyCall(c, fn, ...a) { const m = CM[c.sub || 'aimc']; return m[fn] ? m[fn].call(lyPx(c.sub || 'aimc'), c, ...a) : undefined; }
+CM.layer = {
+  init(c) { const sp = ['fish', 'net', 'mutou']; for (let i = sp.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [sp[i], sp[j]] = [sp[j], sp[i]]; }
+    c.lyOrder = sp.concat(['aimc']); c.lyBase = c.name; c.byType = {}; c.special = 0; c.sub = 'aimc';
+    CM.aimc.init.call(lyPx('aimc'), c); },
+  spawn(c, first) {
+    const n = c.combo || 0, ty = c.lyOrder[Math.min(c.lyOrder.length - 1, Math.floor(n / LY.per))], newKind = n % LY.per === 0;
+    const tier = CC.comboTiers.filter(t => n >= t).length, shiny = Math.random() < CC.shinyP[tier];
+    const sub = ty !== 'aimc' && (newKind || shiny) ? ty : 'aimc';
+    c.lyType = ty; c.sub = sub; c.lyWhy = sub === 'aimc' ? '' : newKind ? '第一次遇见' : '异色';
+    c.baseName = c.lyBase + '·' + LY.types[ty][0].replace('的', '');
+    const keep = CC.shinyP; CC.shinyP = keep.map(() => shiny ? 1 : 0);      // 异色先抽好,交给那种抓法时照用
+    try { CM[sub].spawn.call(lyPx(sub), c, first); } finally { CC.shinyP = keep; }
+    try { if (window.parent && window.parent !== window) window.parent.postMessage({ catch3c: sub }, '*'); } catch (e) {}      // 网页右边跟着换原型
+    if (sub !== 'aimc') { c.special++; cSay(c, c.lyWhy + LY.types[ty][0] + '帕萌:' + LY.types[ty][1] + '!', NX, 270, '#80deea', 20); }
+    else if (newKind) cSay(c, '普通帕萌:扔球就行', NX, 270, '#fff', 18); },
+  step(c, dt) { return lyCall(c, 'step', dt); },
+  draw(c) { lyCall(c, 'draw');
+    const T = LY.types[c.lyType || 'aimc'], sp = c.sub !== 'aimc';
+    g.fillStyle = sp ? 'rgba(0,96,100,.75)' : 'rgba(0,0,0,.4)'; g.beginPath(); g.roundRect(NX - 120, 160, 240, 22, 11); g.fill();
+    label(T[0] + '帕萌 · ' + (sp ? c.lyWhy + ' · ' + T[1] : '扔球') + ' · 特殊 ' + c.special + ' 次', NX, 171, 12, '#fff', false); },
+  down(c, x, y) { return lyCall(c, 'down', x, y); },
+  move(c, x, y) { return lyCall(c, 'move', x, y); },
+  up(c, x, y) { return lyCall(c, 'up', x, y); },
+  caught(c, q) { c.byType[c.sub] = (c.byType[c.sub] || 0) + 1; return lyCall(c, 'caught', q); },
+  broke(c, q) { return lyCall(c, 'broke', q); },
+  result(c) { return lyCall(c, 'result'); },
+  bot(c) { return lyCall(c, 'bot'); },
+};
+
 // letsgo:宝可梦 Let's Go 两种扔法(12-14 用户"把 Let's Go 两种扔法都做进小样"),挥臂扔在前、按键扔在后,两种共用下面的常量,所以放一个文件。
 // lgswing 挥臂扔(宝可梦 Let's Go 电视模式)。证据:数据/结果/卡片/LetsGo.json(攻略文字)、数据/结果/卡片_视频/LetsGo.json(片段逐秒)、12-14 网搜评测(Game Informer 等,原页没逐条核)。
 // 照视频:碰到后切第一人称抓宠画面、它在正中;先选"准备扔";白圈里彩圈反复缩小;扔出后球落地亮约 3 下,约 7.5 秒弹"收服了";画面不显示成功率(原视频约 65~77 秒)。
