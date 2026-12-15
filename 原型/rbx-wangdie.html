@@ -32,14 +32,16 @@ window.GAME = {
     for (let i = 0; i < this.C.n; i++) bs.push(this.mk(R, false));
     const p = this.mk(R, true); p.hx = 1.2; p.hz = 11.4; p.x = p.hx; p.z = p.hz; bs.push(p);
     const amb = []; for (let i = 0; i < 3; i++) amb.push({ ox: R.rnd(-2.6, 2.6), oz: R.rnd(1.4, 2.8), h: R.rnd(1.2, 2.6), ph: R.rnd(0, 7), v: R.rnd(0.6, 1.2) * (i % 2 ? 1 : -1), ty: i % 3 });
-    this.S = { ph: 'play', t: 0, wx: 0.3, wz: 0, camx: 0.3, camz: -this.V.D, px: 210, py: 380, holding: false, dt0: 0, dx0: 0, dy0: 0, mx: 0, my: 0, moved: false,
+    this.S = { ph: 'play', t: 0, wx: 0.3, wz: 0, camx: 0.3, camz: -this.V.D, yaw: 0, kick: 0, px: 210, py: 380, holding: false, dt0: 0, dx0: 0, dy0: 0, mx: 0, my: 0, moved: false,
       cd: 0, swing: null, swings: [], bs, pet: p, amb, feed: [], plus: [], sp: [], trail: [], run: 0 }; },
   mk(R, pet) { const T = this.T; let r = Math.random(), ty = 0; for (let i = 0; i < T.length; i++) { if (r < T[i].w) { ty = i; break; } r -= T[i].w; }
     const hx = this.NEST.x + R.rnd(-1.0, 2.4), hz = this.NEST.z + R.rnd(-1.8, 1.0);
     return { x: hx, z: hz, h: R.rnd(0.4, 1.9), hx, hz, ph: R.rnd(0, 7), vx: 0, vz: 0, pet, ty, scare: 0 }; },
   // 世界 → 画面
-  pj(x, z, h) { const S = this.S, V = this.V, dz = z - S.camz; if (dz < 0.35) return null; const k = V.F / dz; return [210 + (x - S.camx) * k, V.HZ + (V.CH - h) * k, k]; },
-  ground(sx, sy) { const S = this.S, V = this.V; if (sy < V.HZ + 4) sy = V.HZ + 4; const dz = V.F * V.CH / (sy - V.HZ); return [S.camx + (sx - 210) * dz / V.F, S.camz + dz]; },
+  pj(x, z, h) { const S = this.S, c = Math.cos(S.yaw), s = Math.sin(S.yaw), dx = x - S.camx, dz = z - S.camz; return this.pjc(dx * c - dz * s, dz * c + dx * s, h); },      // 镜头会转向:世界先绕镜头转 yaw 再投影
+  pjc(cx, cz, h) { const V = this.V; if (cz < 0.35) return null; const k = V.F / cz; return [210 + cx * k, V.HZ + (V.CH - h) * k, k]; },
+  dep(x, z) { const S = this.S, dx = x - S.camx, dz = z - S.camz; return dz * Math.cos(S.yaw) + dx * Math.sin(S.yaw); },
+  ground(sx, sy) { const S = this.S, V = this.V; if (sy < V.HZ + 4) sy = V.HZ + 4; const dz = V.F * V.CH / (sy - V.HZ), dx = (sx - 210) * dz / V.F, c = Math.cos(S.yaw), s = Math.sin(S.yaw); return [S.camx + dx * c + dz * s, S.camz - dx * s + dz * c]; },
   down(x, y, R) { const S = this.S; if (S.ph !== 'play') return; S.holding = true; S.dt0 = S.t; S.dx0 = x; S.dy0 = y; S.mx = x; S.my = y; S.moved = false; },
   move(x, y, R) { const S = this.S; if (!S.holding) return; if (R.dist(x, y, S.dx0, S.dy0) > this.C.tapD) S.moved = true; S.mx = x; S.my = y; },
   up(x, y, R) { const S = this.S, C = this.C; if (!S.holding) return; S.holding = false;
@@ -47,7 +49,7 @@ window.GAME = {
   swing(x, y, R) { const S = this.S, C = this.C; if (S.cd > 0) return; S.cd = C.cd;
     const [gx, gz] = this.ground(x, Math.max(y, this.V.HZ + 30)), a = Math.atan2(gx - S.wx, Math.max(0.4, gz - S.wz));
     const tip = this.pj(S.wx + Math.sin(a) * 2, S.wz + Math.cos(a) * 2, 1), sa = tip ? Math.atan2(tip[1] - (S.py - 30), tip[0] - S.px) : -Math.PI / 2;
-    S.swing = { a, l: 0.25 }; S.swings.push({ sa, l: 0.6, r: R.rnd(220, 300), dir: (S.nsw = (S.nsw || 0) + 1) % 2 ? -1 : 1 }); R.sfx.net();
+    S.swing = { a, l: 0.25 }; S.kick += (a > 0 ? 1 : -1) * 0.18; S.swings.push({ sa, l: 0.6, r: R.rnd(220, 300), dir: (S.nsw = (S.nsw || 0) + 1) % 2 ? -1 : 1 }); R.sfx.net();
     let n = 0, petHit = false, near = null, nd = 1e9;
     for (const b of S.bs) { if (b.gone) continue; const dx = b.x - S.wx, dz = b.z - S.wz, d = Math.hypot(dx, dz); let da = Math.atan2(dx, dz) - a;
       while (da > Math.PI) da -= Math.PI * 2; while (da < -Math.PI) da += Math.PI * 2;
@@ -73,9 +75,10 @@ window.GAME = {
     // 跑:摇杆,往上拖 = 往前
     S.run = 0;
     if (S.ph === 'play' && S.holding && S.moved) { let jx = S.mx - S.dx0, jy = S.dy0 - S.my; const m = Math.hypot(jx, jy);
-      if (m > 6) { jx /= m; jy /= m; S.wx += jx * C.speed * dt; S.wz += jy * C.speed * dt; S.run = 1; if (Math.random() < dt * 7) R.sfx.step(); S.trail.push({ x: S.wx, z: S.wz, l: 0.45 }); } }
+      if (m > 6) { jx /= m; jy /= m; const c = Math.cos(S.yaw), s = Math.sin(S.yaw); S.wx += (jx * c + jy * s) * C.speed * dt; S.wz += (jy * c - jx * s) * C.speed * dt; S.run = 1; if (Math.random() < dt * 7) R.sfx.step(); S.trail.push({ x: S.wx, z: S.wz, l: 0.45 }); } }
     S.wx = R.clamp(S.wx, -3.2, 1.9); S.wz = R.clamp(S.wz, -2, 13);
-    const k = Math.min(1, dt * 8); S.camx += (S.wx - S.camx) * k; S.camz += (S.wz - this.V.D - S.camz) * k;
+    const pb = Math.atan2(S.pet.x - S.wx, Math.max(0.5, S.pet.z - S.wz)), yt = 0.55 * Math.sin(S.t * 0.5) + 0.5 * R.clamp(pb, -1, 1) + S.kick; S.kick *= Math.max(0, 1 - dt * 2.2); S.yaw += (yt - S.yaw) * Math.min(1, dt * 5);      // 镜头转向:慢慢往右转约 40 度再转回来,挥网时往挥的那边再甩一点
+    const k = Math.min(1, dt * 12); S.camx += (S.wx - this.V.D * Math.sin(S.yaw) - S.camx) * k; S.camz += (S.wz - this.V.D * Math.cos(S.yaw) - S.camz) * k;
     const me = this.pj(S.wx, S.wz, 0); if (me) { S.px = me[0]; S.py = me[1]; }
     for (const a of S.amb) { a.ph += dt * 3; a.ox += a.v * dt; if (Math.abs(a.ox) > 3.4) { a.ox = -Math.sign(a.v) * 3.3; a.oz = R.rnd(1.4, 2.8); a.h = R.rnd(1.2, 2.6); } }
     if (S.ph !== 'play') return;
@@ -177,15 +180,15 @@ window.GAME = {
     this.drawBg(g, R);
     // 远到近排序画:巨兽、蛋窝、蝴蝶、人
     const items = [];
-    items.push({ z: 10.3, f: () => this.drawBeast(g, R) });
-    items.push({ z: 8.7, f: () => this.drawNest(g, -1.4, 8.7) }, { z: 9.5, f: () => this.drawNest(g, -0.5, 9.5) });
-    for (const b of S.bs) if (!b.gone && (S.ph === 'play' || !b.pet)) items.push({ z: b.z, f: () => { const p = this.pj(b.x, b.z, b.h); if (!p) return; const s = p[2] * (b.pet ? 0.3 : 0.19);
+    items.push({ z: this.dep(-3.8, 12.7), f: () => this.drawBeast(g, R) });
+    items.push({ z: this.dep(-1.4, 8.7), f: () => this.drawNest(g, -1.4, 8.7) }, { z: this.dep(-0.5, 9.5), f: () => this.drawNest(g, -0.5, 9.5) });
+    for (const b of S.bs) if (!b.gone && (S.ph === 'play' || !b.pet)) items.push({ z: this.dep(b.x, b.z), f: () => { const p = this.pj(b.x, b.z, b.h); if (!p) return; const s = p[2] * (b.pet ? 0.3 : 0.19);
       const sh = this.pj(b.x, b.z, 0); if (sh) { g.fillStyle = 'rgba(0,0,0,.13)'; g.beginPath(); g.ellipse(sh[0], sh[1], s * 0.7, s * 0.22, 0, 0, 7); g.fill(); }
       this.drawFly(g, p[0], p[1], s, b.pet ? this.color : this.T[b.ty].c, b.ph, b.pet); if (b.pet) R.blob(p[0], p[1] - s * 0.3, s * 0.55, '#ffe680'); } });
-    items.push({ z: S.wz, f: () => { // 疾跑光:脚下往后拖一道青色
+    items.push({ z: this.dep(S.wx, S.wz), f: () => { // 疾跑光:脚下往后拖一道青色
       const tr = S.trail.map(q => this.pj(q.x, q.z, 0.05)).filter(Boolean); if (tr.length > 1) { g.strokeStyle = 'rgba(80,240,220,.75)'; g.lineWidth = 7; g.lineCap = 'round'; g.beginPath(); g.moveTo(tr[0][0], tr[0][1]); for (const q of tr) g.lineTo(q[0], q[1]); g.lineTo(S.px, S.py); g.stroke(); g.strokeStyle = 'rgba(220,255,250,.9)'; g.lineWidth = 2.5; g.stroke(); }
       this.meBack(g, R); this.drawNet(g, R); } });
-    for (const a of S.amb) items.push({ z: S.camz + a.oz, f: () => { const p = this.pj(S.camx + a.ox, S.camz + a.oz, a.h); if (p) this.drawFly(g, p[0], p[1], p[2] * 0.13, this.T[a.ty].c, a.ph, false); } });
+    for (const a of S.amb) items.push({ z: a.oz, f: () => { const p = this.pjc(a.ox, a.oz, a.h); if (p) this.drawFly(g, p[0], p[1], p[2] * 0.13, this.T[a.ty].c, a.ph, false); } });
     items.sort((a, b) => b.z - a.z).forEach(it => it.f());
     // 挥网光弧(照实录):白、粉两道长线,从人身边甩向左下或右下屏幕边,一闪而过
     for (const w of S.swings) { const k = 1 - w.l / 0.6, rv = Math.min(1, k * 3), x0 = S.px + w.dir * 14, y0 = S.py - 40, x1 = S.px + w.dir * w.r * 0.75, y1 = 640, cx = S.px + w.dir * w.r * 0.15, cy = S.py + 60;

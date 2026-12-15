@@ -23,10 +23,14 @@ window.GAME = {
   ST: [128, 214, 74, 40],      // 收集站(开口木箱)x,y,w,h,场景坐标
   ACT: [298, 520, 112, 58],     // 右下动作键(屏幕坐标)
   edge(y) { return y < 350 ? 65 - (350 - y) * 0.25 : 65 + (y - 350) * 0.55; },      // 台地左边沿(实录:往右下斜),再往左是灰石岸和水
-  init(R) { this.S = { ph: 'play', st: 'free', t: 0, x: 130, y: 360, a: 0, turn: R.rnd(1.2, 2.2), px: 195, py: 430, dx: 0, dy: -1, fs: null, mov: 0, sg: 0, k: 0, cx: 0, cy: 0, dust: 0 };
+  init(R) { this.S = { ph: 'play', st: 'free', t: 0, x: 130, y: 360, a: 0, turn: R.rnd(1.2, 2.2), px: 195, py: 430, dx: 0, dy: -1, fs: null, mov: 0, sg: 0, k: 0, cx: 0, cy: 0, dust: 0, yaw: 0 };
     R.cam = { x: 210, y: 370, z: 1 }; R.camTo = { x: 210, y: 370, z: 1 }; },
+  // 镜头转向(实录 6.5~7 秒):扣笼时镜头绕人转过去,看到的是正对岸线的一面;扛着走时转回一半。只是看的角度变,规则和坐标不变
+  ang() { return (this.S.yaw || 0) * 0.62; },
+  rot(x, y) { const S = this.S, a = this.ang(), c = Math.cos(a), s = Math.sin(a), dx = x - S.px, dy = y - S.py; return [S.px + dx * c - dy * s, S.py + dx * s + dy * c]; },
+  unrot(x, y) { const S = this.S, a = -this.ang(), c = Math.cos(a), s = Math.sin(a), dx = x - S.px, dy = y - S.py; return [S.px + dx * c - dy * s, S.py + dx * s + dy * c]; },
   scr(R, x, y) { return [(x - R.cam.x) * R.cam.z + 210, (y - R.cam.y) * R.cam.z + 370]; },
-  wld(R, x, y) { return [(x - 210) / R.cam.z + R.cam.x, (y - 370) / R.cam.z + R.cam.y]; },
+  wld(R, x, y) { return this.unrot((x - 210) / R.cam.z + R.cam.x, (y - 370) / R.cam.z + R.cam.y); },
   near() { const S = this.S; return Math.hypot(S.px - S.x, S.py - 10 - S.y) <= this.C.near; },
   nearCage() { const S = this.S; return Math.hypot(S.px - S.cx, S.py - 10 - S.cy) <= this.C.near + 10; },
   nearSt() { const S = this.S, b = this.ST; return Math.hypot(S.px - (b[0] + b[2] / 2), S.py - (b[1] + b[3] + 15)) <= 70; },
@@ -34,7 +38,7 @@ window.GAME = {
     if (S.st === 'ground') return this.nearCage() ? '拎起' : ''; if (S.st === 'carry') return this.nearSt() ? '放进去' : ''; return ''; },
   down(x, y, R) { const S = this.S; if (S.ph !== 'play') return; const [sx, sy] = this.scr(R, x, y), b = this.ACT, a = this.act();
     if (a && sx > b[0] && sx < b[0] + b[2] && sy > b[1] && sy < b[1] + b[3]) {
-      if (a === '放笼') { if (!R.throwJar(S.x, S.y)) return; S.st = 'drop'; S.k = 0; S.cx = S.x; S.cy = S.y; R.sfx.click(); }
+      if (a === '放笼') { if (!R.throwJar(...this.rot(S.x, S.y))) return; S.st = 'drop'; S.k = 0; S.cx = S.x; S.cy = S.y; R.sfx.click(); }
       else if (a === '拎起') { S.st = 'lift'; S.k = 0; R.sfx.click(); }
       else { S.st = 'put'; S.k = 0; R.sfx.click(); }
       S.fs = null; return; }
@@ -43,6 +47,7 @@ window.GAME = {
   up() { this.S.fs = null; },
   update(dt, R) { const S = this.S, C = this.C; S.t += dt;
     R.camTo = { x: 210 + (S.px - 195), y: 370 + 0.65 * (S.py - 430), z: 1 };      // 跟拍:人一直在画面中间偏下
+    const yt = S.st === 'free' ? 0 : (S.st === 'carry' || S.st === 'put') ? 0.5 : 1; S.yaw += Math.max(-1, Math.min(1, yt - S.yaw)) * Math.min(1, dt * 5.5);
     if (S.ph !== 'play') return;
     S.mov = Math.max(0, S.mov - dt);
     const walk = S.st === 'free' || S.st === 'ground' || S.st === 'carry';
@@ -60,9 +65,9 @@ window.GAME = {
     S.sg += dt / C.free;
     S.kt = (S.kt || 0) - dt; if (S.kt <= 0) { S.kt = 0.6 - S.sg * 0.4; R.sfx.thump(); R.quake = Math.max(R.quake, 0.02 + S.sg * 0.04); }
     if (S.st === 'lift') { S.k += dt; if (S.k >= C.lift) { S.st = 'carry'; S.k = 0; R.say('扛去左上收集站!', '#ffe066'); } }
-    if (S.st === 'put') { S.k += dt; if (S.k >= C.put) { S.ph = 'gone'; S.st = 'in'; const b = this.ST; R.sfx.thump(); R.bump(b[0] + b[2] / 2, b[1] + b[3] / 2, 1.08); R.result([{ x: b[0] + b[2] / 2, y: b[1] + b[3] - (b[3] - 6) * (this.stS || 1), ok: true }]); return; } }
+    if (S.st === 'put') { S.k += dt; if (S.k >= C.put) { S.ph = 'gone'; S.st = 'in'; const b = this.ST; R.sfx.thump(); R.bump(...this.rot(b[0] + b[2] / 2, b[1] + b[3] / 2), 1.08); R.result([{ ...(([x, y]) => ({ x, y }))(this.rot(b[0] + b[2] / 2, b[1] + b[3] - (b[3] - 6) * (this.stS || 1))), ok: true }]); return; } }
     const [cx, cy] = this.cagePos(); S.x = cx; S.y = cy;
-    if (S.sg >= 1) { S.ph = 'gone'; S.st = 'broke'; R.result([{ x: cx, y: cy, ok: false, why: '在笼里挣脱了' }]); } },
+    if (S.sg >= 1) { S.ph = 'gone'; S.st = 'broke'; R.result([{ x: this.rot(cx, cy)[0], y: this.rot(cx, cy)[1], ok: false, why: '在笼里挣脱了' }]); } },
   cagePos() { const S = this.S, b = this.ST, ox = S.px, oy = S.py - 120;
     if (S.st === 'drop') { const k = Math.min(1, S.k / this.C.drop), sx = S.px + S.dx * 18, sy = S.py - 30; return [sx + (S.cx - sx) * k, sy + (S.cy - sy) * k - Math.sin(k * Math.PI) * 30]; }
     if (S.st === 'ground' || S.st === 'broke' && !S.up) return [S.cx, S.cy];
@@ -96,6 +101,16 @@ window.GAME = {
       g.fillStyle = '#f59a66'; g.beginPath(); g.moveTo(x1, y1 - 3); g.lineTo(x2, y2 - 3); g.lineTo(x2, y2); g.lineTo(x1, y1); g.fill(); };
     band(120, 200, 340, 352, 16); band(265, 375, 440, 580, 22);
       },
+  horizon(g, R) { const S = this.S, k = Math.min(1, (S.yaw || 0) * 1.6); if (k < 0.02) return;      // 转过去后画面上方露出平的地平线:天、一排棕榈和绿丛(屏幕坐标,不跟着转)
+    const ox = R.cam.x - 210, oy = R.cam.y - 370, hy = 232; g.save(); g.globalAlpha = k; g.translate(ox, oy);
+    const sk = g.createLinearGradient(0, 0, 0, hy); sk.addColorStop(0, '#6fc6ee'); sk.addColorStop(1, '#d6f1f6'); g.fillStyle = sk; g.fillRect(-40, -60, 500, hy + 60);
+    g.fillStyle = '#3d8f93'; g.fillRect(-40, hy - 26, 500, 26);
+    for (let i = 0; i < 14; i++) { const x = 6 + i * 31 + (i % 2) * 9, h = 46 + (i % 3) * 14, by = hy - 4;
+      g.strokeStyle = '#8a6a44'; g.lineWidth = 4; g.beginPath(); g.moveTo(x, by); g.quadraticCurveTo(x + 6, by - h / 2, x + 3, by - h); g.stroke();
+      g.fillStyle = i % 2 ? '#2f9a3e' : '#3aa848'; for (let q = 0; q < 6; q++) { const a = -2.9 + q * 0.6; g.beginPath(); g.ellipse(x + 3 + Math.cos(a) * 14, by - h + Math.sin(a) * 6 + 5, 16, 5, a, 0, 7); g.fill(); } }
+    for (let i = 0; i < 16; i++) { const x = 4 + i * 28, y = hy + 4 + (i % 3) * 6; g.fillStyle = i % 3 ? '#3c9a4a' : '#57b04f';
+      g.beginPath(); g.arc(x, y, 15, 0, 7); g.arc(x + 13, y + 4, 12, 0, 7); g.arc(x - 12, y + 5, 11, 0, 7); g.fill(); g.fillStyle = '#e8c54a'; g.fillRect(x - 4, y - 4, 5, 5); }
+    g.restore(); },
   cage(g, x, y, s, fill) { g.save(); g.translate(x, y); g.scale(s, s);      // 笼子:深色方笼,脚在 y
     g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(-28, -4, 60, 8);
     g.fillStyle = '#3d2f25'; g.beginPath(); g.moveTo(-28, -46); g.lineTo(-18, -56); g.lineTo(34, -56); g.lineTo(28, -46); g.fill();      // 顶
@@ -137,21 +152,22 @@ window.GAME = {
     if (!back) { g.fillStyle = '#222'; g.beginPath(); g.arc(x - 5, y - 86, 2, 0, 7); g.arc(x + 5, y - 86, 2, 0, 7); g.fill(); }
     g.restore(); hold(); },
   draw(g, R) { const S = this.S; if (!S) return; const b = this.ST;
-    this.bgDraw(g, R);
+    const an = this.ang(); g.save(); g.translate(S.px, S.py); g.rotate(an); g.translate(-S.px, -S.py); this.bgDraw(g, R); g.restore(); this.horizon(g, R);
     const inside = S.st === 'in', items = [];
     const sy = this.scr(R, 0, b[1] + b[3])[1]; this.stS = R.clamp(1 + (sy - 260) / 110, 1, 1.9); const bx = b[0] + b[2] / 2, bb = b[1] + b[3];
-    items.push([b[1] + b[3], () => { g.save(); g.translate(bx, bb); g.scale(this.stS, this.stS); g.translate(-bx, -bb); this.station(g, b, inside ? () => this.cage(g, b[0] + b[2] / 2, b[1] + 18, 0.9, () => this.beast(g, b[0] + b[2] / 2 + 2, b[1] + 14, 0.9, 1)) : null); g.restore(); }]);
-    items.push([305, () => this.cactus(g, 195, 305)]);
+    items.push([b[1] + b[3], bx, bb, () => { g.save(); g.translate(bx, bb); g.scale(this.stS, this.stS); g.translate(-bx, -bb); this.station(g, b, inside ? () => this.cage(g, b[0] + b[2] / 2, b[1] + 18, 0.9, () => this.beast(g, b[0] + b[2] / 2 + 2, b[1] + 14, 0.9, 1)) : null); g.restore(); }]);
+    items.push([305, 195, 305, () => this.cactus(g, 195, 305)]);
     const caged = S.st !== 'free' && !inside;
-    if (S.ph === 'play' && S.st === 'free') items.push([S.y + 10, () => this.beast(g, S.x, S.y + 10, 1.3, Math.cos(S.a))]);
-    items.push([S.py, () => this.me(g, R)]);
+    if (S.ph === 'play' && S.st === 'free') items.push([S.y + 10, S.x, S.y + 10, () => this.beast(g, S.x, S.y + 10, 1.3, Math.cos(S.a))]);
+    items.push([S.py, S.px, S.py, () => this.me(g, R)]);
     if (caged && S.ph === 'play') { const [cx, cy] = this.cagePos(), j = S.st === 'drop' ? 0 : Math.sin(S.t * 30) * (1.5 + S.sg * 5), over = S.st !== 'ground' && S.st !== 'drop';
-      items.push([over ? S.py + 1 : cy + 10, () => { this.cage(g, cx + j, cy + 10, 1.25, S.st === 'drop' ? null : () => this.beast(g, cx + j, cy + 6, 1.15, 1));
+      items.push([over ? S.py + 1 : cy + 10, cx, cy, () => { this.cage(g, cx + j, cy + 10, 1.25, S.st === 'drop' ? null : () => this.beast(g, cx + j, cy + 6, 1.15, 1));
         if (S.st === 'drop') this.beast(g, S.cx, S.cy + 10, 1.3, 1);
         if (S.sg > 0.5 && Math.random() < 0.3) R.bits.push({ x: cx + R.rnd(-24, 24), y: cy, vx: R.rnd(-60, 60), vy: R.rnd(-120, -40), l: 0.4, s: 4, c: '#c98a52' });
         if (S.st !== 'drop') { g.fillStyle = 'rgba(0,0,0,.45)'; g.fillRect(cx - 30, cy - 72, 60, 7); g.fillStyle = S.sg > 0.7 ? '#ff6b5b' : '#ffd54a'; g.fillRect(cx - 30, cy - 72, 60 * S.sg, 7); }
         if (S.st === 'carry' && S.mov > 0) { g.strokeStyle = 'rgba(255,255,255,.7)'; g.lineWidth = 2; for (let k = 0; k < 3; k++) { const o = (S.t * 300 + k * 30) % 60; g.beginPath(); g.moveTo(S.px + 26 + k * 6, S.py - 70 + o); g.lineTo(S.px + 22 + k * 6, S.py - 50 + o); g.stroke(); } } }]); }
-    items.sort((p, q) => p[0] - q[0]).forEach(p => p[1]());
+    items.forEach(p => { const [rx, ry] = this.rot(p[1], p[2]); p.d = p[0] + (ry - p[2]); p.ox = rx - p[1]; p.oy = ry - p[2]; });
+    items.sort((p, q) => p.d - q.d).forEach(p => { g.save(); g.translate(p.ox, p.oy); p[3](); g.restore(); });
     // 落点框:白色四角,扣在它身上(实录 3 秒、6.5 秒)
     if (S.ph === 'play' && S.st === 'free') { const n = this.near(), fx = n ? S.x : S.px + S.dx * 46, fy = n ? S.y + 6 : S.py + S.dy * 30 - 4, r = 24;
       g.strokeStyle = n ? '#ffffff' : 'rgba(255,255,255,.55)'; g.lineWidth = 3; g.beginPath();
