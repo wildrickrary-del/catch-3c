@@ -1025,7 +1025,7 @@ function draw() {
 
 // ================= 抓那一下:四种抓法(战斗里稀有的、首领打残后切过来;"直接练抓"直接进来) =================
 const CATCH_KEYS = ['now', 'combo', 'tap', 'aim', 'swipe', 'menu'];
-const CATCH_PT = ['combo', 'tap'];      // 顶上三排:给 PT 的 / 竞品 7 类 / 特殊抓法(12-14 用户"都列到开局小样里")
+const CATCH_PT = ['combo', 'tap']; const CATCH_MIX = [];      // CATCH_MIX:二游小游戏原型 × 捉宠(12-15 起,如钓帕萌)      // 顶上三排:给 PT 的 / 竞品 7 类 / 特殊抓法(12-14 用户"都列到开局小样里")
 const CATCH_CLS = ['menu', 'aim', 'swipe', 'talk', 'tame', 'scan', 'grenade', 'drone', 'tata'];      // 竞品 7 类,顺序同网页;"其他独一份"三种做法各一个
 const CATCH_SP = ['mhw', 'luigi', 'ape', 'acnh', 'pinball', 'quest', 'walker', 'sleep', 'slime', 'disc', 'pinata'];      // 特殊又优秀的 11 款
 // 12-14 用户"建议参考的或者建议参考的元素放在前面,不建议的滞后":按 12-10 会上六条初判(六条本身待用户认),另派一个 AI 独立分档对过,
@@ -1278,8 +1278,8 @@ function modesDraw() { modesEl.textContent = '';      // 三排:给 PT 的连抓
       b.onclick = () => pickMode(k); r.appendChild(b); }
     modesEl.appendChild(r); };
   const has = ks => ks.filter(k => CM[k]);      // 片段没合进来的不出按钮
-  row('给 PT', has(CATCH_PT), false); row('竞品:可参考(黄字是可参考的那一点)', has(CATCH_GOOD), true); row('竞品:不建议参考', has(CATCH_NO), true);
-  tipEl.textContent = CATCH_PT.includes(CMODE) ? '同一只抓满 31 次,11 / 21 / 31 是图鉴节点;数都是自拟的,只为试手感'
+  row('给 PT', has(CATCH_PT), false); if (has(CATCH_MIX).length) row('二游原型 × 捉宠', has(CATCH_MIX), false); row('竞品:可参考(黄字是可参考的那一点)', has(CATCH_GOOD), true); row('竞品:不建议参考', has(CATCH_NO), true);
+  tipEl.textContent = CATCH_MIX.includes(CMODE) ? CATCH_REF[CMODE][1] + ';同一只抓满 31 次,数都是自拟的,只为试手感' : CATCH_PT.includes(CMODE) ? '同一只抓满 31 次,11 / 21 / 31 是图鉴节点;数都是自拟的,只为试手感'
     : (CATCH_REF[CMODE] ? CATCH_REF[CMODE][1] + '。' : '') + '按 12-10 会上六条初判;照原作那一下做,被抓的统一画成帕萌';
   try { if (window.parent && window.parent !== window) window.parent.postMessage({ catch3c: CMODE }, '*'); } catch (e) {} }      // 嵌在网页里:告诉外面换了哪种抓法,外面放那款游戏的实录对比
 function logDraw() { if (!logEl) return; logEl.textContent = '';
@@ -1490,7 +1490,7 @@ CM.combo = Object.assign({}, CM.swipe, {
   onThrow(c, b) { if (c.useGreat && c.greatN > 0) { b.kind = 1; c.greatN--; if (!c.greatN) c.useGreat = false; } },
   pmod(c, p, b) { return (p + (c.fed ? CC.berry : 0)) * (b.kind === 1 ? CC.greatK : 1); },      // 果子加、高级球乘
   seqOpt(c, ri) { c.fed = false; return { fast: true, crit: ri === 2 }; },
-  caught(c, q) { c.combo++; c.times.push(Math.max(0, c.t - c.t1) * 1000);      // 这一只用时:从它冒出来到收进球(毫秒) if (q.crit) c.crits++; if (c.shiny) c.shinies++;
+  caught(c, q) { c.combo++; c.times.push(Math.max(0, c.t - c.t1) * 1000); if (q.crit) c.crits++; if (c.shiny) c.shinies++;      // 这一只用时:从它冒出来到收进球(毫秒)
     cSay(c, '+1', NX + 80, 300, '#ffe66d', 30);
     const ti = CC.comboTiers.indexOf(c.combo);
     if (ti >= 0) c.banner = { t: 0, a: '图鉴节点 ' + c.combo + ' ✓', b: ti < 2 ? '之后冒出异色的机会升到 ' + pct(CC.shinyP[ti + 1]) : '' };
@@ -1516,9 +1516,10 @@ CM.combo = Object.assign({}, CM.swipe, {
       label(c.banner.a, NX, 198, 24, '#ffe66d'); if (c.banner.b) label(c.banner.b, NX, 225, 13, '#fff', false); g.globalAlpha = 1; }
     const key = (r, on, dis, s1, s2) => { g.fillStyle = on ? '#ffd54f' : 'rgba(0,0,0,.45)'; g.beginPath(); g.roundRect(r.x, r.y, r.w, r.h, 12); g.fill();
       const fc = on ? '#222' : dis ? '#777' : '#fff'; label(s1, r.x + r.w / 2, r.y + 18, 15, fc, false); label(s2, r.x + r.w / 2, r.y + 38, 11, on ? '#222' : dis ? '#777' : '#cfd8d3', false); };
-    key(CB.berry, c.fed, !c.berryN, '果子 ×' + c.berryN, c.fed ? '已喂,下一下 +' + pct(CC.berry) : '喂了好抓 +' + pct(CC.berry));
-    key(CB.great, c.useGreat, !c.greatN, '高级球 ×' + c.greatN, c.useGreat ? '下一球用它' : '成功率 ×' + CC.greatK);
-    label('普通球不限', NX, 712, 11, '#e8f0ea'); },
+    const kt = this.keyTxt ? this.keyTxt(c) : [['果子 ×' + c.berryN, c.fed ? '已喂,下一下 +' + pct(CC.berry) : '喂了好抓 +' + pct(CC.berry)], ['高级球 ×' + c.greatN, c.useGreat ? '下一球用它' : '成功率 ×' + CC.greatK]];      // 钓帕萌等换说法
+    key(CB.berry, c.fed, !c.berryN, kt[0][0], kt[0][1]);
+    key(CB.great, c.useGreat, !c.greatN, kt[1][0], kt[1][1]);
+    label(this.bottomTxt || '普通球不限', NX, 712, 11, '#e8f0ea'); },
   result(c) { if (c.fromBattle) return false; const r = c.res, avg = c.times.reduce((s, v) => s + v, 0) / Math.max(1, c.times.length);
     g.fillStyle = 'rgba(0,0,0,' + Math.min(.6, c.resT * 2).toFixed(2) + ')'; g.fillRect(0, 0, W, H);
     g.fillStyle = 'rgba(24,36,30,.95)'; g.beginPath(); g.roundRect(30, 236, 360, 290, 18); g.fill(); g.strokeStyle = '#b9f6ca'; g.lineWidth = 3; g.stroke();
@@ -1650,6 +1651,102 @@ CM.menu = {
   move() {}, up() {},
 };
 // ==== 新抓法开始(数据/跑/新抓法/合进小样.py 生成,别手改)====
+// fish 连抓·钓帕萌(二游原型 × 捉宠,12-15 用户"希望小样里也能做出来,我筛选出来的原型和捉宠结合,比如钓鱼的3C和捉宠结合";理解"抛饵球 → 咬钩 → 拉力条留绿区"用户回"理解对")。
+// 照原神钓鱼(视频核过,数据/../mini_四款二游小游戏/数据/结果/页面节.json「原神 · 钓鱼」):抛竿等咬钩;咬钩有字和水花;顶部横条,光标留在亮框里就填充,填满收进来(原作约 5 秒)。
+// 推断 / 自拟:手机上抛竿改成"点水面哪里就抛到哪里";咬钩后点一下提竿(原作按左键);拉扯改成"按住光标往右、松手往左"(原作左键,手感是推断);
+//   为了连抓 31 次够快,拉满压到约 1.5 秒;拉脱了不扣东西、它不跑,原地再抛;收进来沿用连抓的球(PT 用球);全程没出框算"完美"。数都是自拟。
+CATCH_KEYS.push('fish'); CATCH_MIX.push('fish');
+CATCH_NAMES.fish = '连抓·钓帕萌'; CATCH_SHORT.fish = '连抓·钓帕萌'; CATCH_LABELS.fish = '原神钓鱼';
+CATCH_TIPS.fish = ['同一种连抓 31 次:点水面抛饵,咬钩后点一下提竿', '按住光标往右、松手往左,留在绿框里拉满就收'];
+CATCH_REF.fish = ['', '二游原型 × 捉宠:照原神钓鱼的抛竿、咬钩、拉扯三步,换成连抓帕萌'];
+const FISH = { water: [236, 590], castR: 140, flyT: .35, biteWin: 1.2, missT: 1.1,
+  bar: { x: 40, y: 262, w: 340, h: 22 }, zw: .3, zwBait: .36, fill: 1.5, fillGreat: 1.0, drain: 2.5, up: 1.0, down: .85, outMax: 2.0,
+  me: [NX, 628, 46] };      // 主角站哪、多大
+CM.fish = Object.assign({}, CM.combo, {
+  keyTxt(c) { return [['好饵 ×' + c.berryN, c.fed ? '已挂上,下一竿' : '咬得快、绿框宽'], ['高级球 ×' + c.greatN, c.useGreat ? '下一只用它' : '拉得快']]; },
+  bottomTxt: '饵不限',
+  init(c) { CM.combo.init.call(this, c); c.ph = 'aim'; c.bob = null; c.hold = false; c.waves = []; for (let i = 0; i < 14; i++) c.waves.push({ x: rnd(0, W), y: rnd(FISH.water[0] + 10, FISH.water[1] - 10) }); },
+  spawn(c, first) { CM.combo.spawn.call(this, c, first);
+    c.fx = rnd(80, 340); c.fy = rnd(310, 500); c.fvx = rnd(-30, 30); c.ph = 'aim'; c.bob = null; c.hold = false; c.r = 38; },
+  pose() {},
+  cast(c, x, y) { const hand = this.tip(); c.bob = { x0: hand[0], y0: hand[1], x, y, t: 0 }; c.ph = 'fly'; c.used++; },
+  tip() { const [x, y, s] = FISH.me; return [x + s * 1.5, y - s * 2.6]; },
+  step(c, dt) { if (c.enter > 0) c.enter = Math.max(0, c.enter - dt); if (c.banner) { c.banner.t += dt; if (c.banner.t > 1.8) c.banner = null; }
+    for (const w of c.waves) { w.x += 12 * dt; if (w.x > W + 20) w.x = -20; }
+    if (c.seq) return;
+    const b = c.bob;
+    if (c.ph === 'aim' || (c.ph === 'wait' && !b.hit)) {      // 平时在水里慢慢游
+      c.fx += c.fvx * dt; if (c.fx < 60 || c.fx > 360) c.fvx *= -1; c.fy += Math.sin(c.t * .9) * 8 * dt; }
+    if (c.ph === 'fly') { b.t += dt; if (b.t >= FISH.flyT) { c.ph = 'wait'; b.t = 0; cBurst(c, b.x, b.y, '#e3f2fd', 8);
+        b.hit = Math.hypot(b.x - c.fx, b.y - c.fy) < FISH.castR;
+        if (b.hit) cSay(c, '它看到饵了…', b.x, b.y - 40, '#fff', 16); } }
+    else if (c.ph === 'wait') { b.t += dt;
+      if (b.hit) { const d = Math.hypot(b.x - c.fx, b.y - c.fy), v = (c.fed ? 260 : 150) * dt;      // 游过去咬
+        if (d > 12) { c.fx += (b.x - c.fx) / d * Math.min(v, d); c.fy += (b.y - c.fy) / d * Math.min(v, d); }
+        else { c.ph = 'bite'; b.t = 0; cBurst(c, b.x, b.y, '#fff', 18); cSay(c, '咬钩了!点一下提竿', NX, 330, '#ffe66d', 22); } }
+      else if (b.t > FISH.missT) { cSay(c, '离它太远,它没看到;再抛', NX, 560, '#fff', 16); c.ph = 'aim'; c.bob = null; } }
+    else if (c.ph === 'bite') { b.t += dt; if (b.t > FISH.biteWin) { cSay(c, '没提上,它松口了;再抛', NX, 560, '#fff', 16); c.fails++; c.ph = 'aim'; c.bob = null; c.fy += 30; } }
+    else if (c.ph === 'reel') { const R = c.reel;
+      R.tt -= dt; if (R.tt <= 0) { R.zt = rnd(.12, .88); R.tt = rnd(.5, 1.1); }      // 它往哪边挣
+      R.zc += clamp(R.zt - R.zc, -.45 * dt, .45 * dt);
+      R.cur = clamp(R.cur + (c.hold ? FISH.up : -FISH.down) * dt, 0, 1);
+      const inZ = Math.abs(R.cur - R.zc) < R.zw / 2;
+      if (inZ) { R.out = 0; R.prog += dt / (R.great ? FISH.fillGreat : FISH.fill); }
+      else { R.out += dt; R.clean = false; R.prog = Math.max(0, R.prog - dt / FISH.drain); }
+      c.fx = lerp(b.x, NX, R.prog * .6) + Math.sin(c.t * 14) * 6; c.fy = lerp(b.y, 560, R.prog * .6);
+      if (R.out > FISH.outMax) { c.fails++; cSay(c, '拉脱了,不扣东西,再抛', NX, 560, '#fff', 16); c.ph = 'aim'; c.bob = null; c.reel = null; c.hold = false; return; }
+      if (R.prog >= 1) { c.ph = 'land'; c.hold = false; c.perfect = R.clean;
+        seqStart(c, c.fx, c.fy, c.fy + 20, .99, R.great ? 1 : 0, 18, { fast: true, crit: R.clean }); } } },
+  hook(c) { const b = c.bob; c.ph = 'reel'; const zw = c.fed ? FISH.zwBait : FISH.zw; c.fed = false;
+    const great = c.useGreat && c.greatN > 0; if (great) { c.greatN--; if (!c.greatN) c.useGreat = false; }
+    c.reel = { cur: .5, zc: .5, zt: rnd(.2, .8), tt: .6, zw, prog: .15, out: 0, clean: true, great }; cSay(c, '拉住!', b.x, b.y - 40, '#ffe66d', 20); },
+  caught(c, q) { CM.combo.caught.call(this, c, q); c.reel = null; },
+  broke(c) { c.fails++; cSay(c, '挣脱了,不扣东西,再抛', NX, 560, '#fff', 16); c.ph = 'aim'; c.bob = null; c.reel = null; },
+  down(c, x, y) { if (this.uiDown(c, x, y) || c.enter > 0 || c.seq) return;
+    if (c.ph === 'aim') { if (y > FISH.water[0] + 6 && y < FISH.water[1] - 6) this.cast(c, x, y); else cSay(c, '点水面抛饵', NX, 560, '#fff', 16); }
+    else if (c.ph === 'bite') this.hook(c);
+    else if (c.ph === 'reel') c.hold = true; },
+  move() {},
+  up(c) { c.hold = false; },
+  draw(c) {
+    fieldBg(FISH.water[0], 0);
+    const [w0, w1] = FISH.water, wg = g.createLinearGradient(0, w0, 0, w1); wg.addColorStop(0, '#7ec8e3'); wg.addColorStop(1, '#2f7fb0');
+    g.fillStyle = wg; g.fillRect(0, w0, W, w1 - w0);
+    g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 2; for (const w of c.waves) { g.beginPath(); g.moveTo(w.x - 10, w.y); g.quadraticCurveTo(w.x, w.y - 4, w.x + 10, w.y); g.stroke(); }
+    const ent = c.enter > 0 ? 1 - c.enter / .35 : 1, col = c.col || 'rare';
+    if (!seqDraw(c, c.fx, c.fy, c.r, col)) {      // 帕萌半身在水里
+      g.save(); g.beginPath(); g.rect(0, 0, W, c.fy + c.r * .15); g.clip();
+      wildPaint(c.fx, c.fy, c.r * (.3 + .7 * ent), { col, alpha: ent, th: c.fvx > 0 ? -.4 : .4, mood: c.ph === 'reel' ? 1 : 0 }); g.restore();
+      g.strokeStyle = 'rgba(255,255,255,.7)'; g.lineWidth = 2; g.beginPath(); g.ellipse(c.fx, c.fy + c.r * .15, c.r * 1.1, c.r * .25, 0, 0, 7); g.stroke();
+      if (col === 'shiny') for (let k = 0; k < 4; k++) { const a = c.t * 2 + k * 1.57; label('✦', c.fx + Math.cos(a) * c.r * 1.2, c.fy + Math.sin(a) * c.r * 1.1, 13, '#e0f7fa', false); } }
+    g.fillStyle = '#6fa845'; g.fillRect(0, w1, W, H - w1); for (let i = 0; i < 12; i++) tuft(20 + i * 36, w1 + 18 + (i * 37) % 60, 12);      // 近岸
+    const [mx, my, ms] = FISH.me, hand = trainerBack(mx, my, ms, c.ph === 'reel' || c.ph === 'bite' ? 1 : 0), tp = this.tip();
+    g.strokeStyle = '#5d4037'; g.lineWidth = 4; g.lineCap = 'round'; g.beginPath(); g.moveTo(hand[0], hand[1]); g.lineTo(tp[0], tp[1]); g.stroke(); g.lineCap = 'butt';      // 竿
+    const b = c.bob; if (b && !c.seq) { let bx = b.x, by = b.y;
+      if (c.ph === 'fly') { const u = Math.min(1, b.t / FISH.flyT); bx = lerp(b.x0, b.x, u); by = lerp(b.y0, b.y, u) - Math.sin(u * Math.PI) * 90; }
+      if (c.ph === 'reel' || c.ph === 'land') { bx = c.fx; by = c.fy; }
+      const dip = c.ph === 'bite' ? Math.sin(c.t * 30) * 4 + 4 : 0;
+      g.strokeStyle = c.ph === 'reel' ? '#fff' : 'rgba(255,255,255,.8)'; g.lineWidth = c.ph === 'reel' ? 2 : 1; g.beginPath(); g.moveTo(tp[0], tp[1]);
+      g.quadraticCurveTo((tp[0] + bx) / 2, Math.max(tp[1], by) + (c.ph === 'reel' ? -10 : 30), bx, by + dip); g.stroke();
+      if (c.ph !== 'reel') { g.fillStyle = '#ff5252'; g.beginPath(); g.arc(bx, by + dip, 6, 0, 7); g.fill(); g.fillStyle = '#fff'; g.beginPath(); g.arc(bx, by + dip - 3, 6, Math.PI, 0); g.fill(); }
+      if (c.ph === 'bite') label('!', bx, by - 34, 34, '#ffe66d'); }
+    if (c.ph === 'reel' && c.reel) { const R = c.reel, B = FISH.bar, inZ = Math.abs(R.cur - R.zc) < R.zw / 2;      // 拉力条:绿框 + 光标 + 下面的进度
+      g.fillStyle = 'rgba(0,0,0,.5)'; g.beginPath(); g.roundRect(B.x - 6, B.y - 6, B.w + 12, B.h + 24, 8); g.fill();
+      g.fillStyle = 'rgba(255,255,255,.18)'; g.fillRect(B.x, B.y, B.w, B.h);
+      g.fillStyle = inZ ? 'rgba(118,255,3,.75)' : 'rgba(118,255,3,.45)'; g.fillRect(B.x + B.w * (R.zc - R.zw / 2), B.y, B.w * R.zw, B.h);
+      g.fillStyle = inZ ? '#fff' : '#ff5252'; g.fillRect(B.x + B.w * R.cur - 3, B.y - 4, 6, B.h + 8);
+      g.fillStyle = 'rgba(255,255,255,.25)'; g.fillRect(B.x, B.y + B.h + 6, B.w, 6); g.fillStyle = inZ ? '#4dd0e1' : '#ff8a80'; g.fillRect(B.x, B.y + B.h + 6, B.w * Math.min(1, R.prog), 6);
+      label(c.hold ? '按住:往右' : '松手:往左', NX, B.y + B.h + 30, 13, '#fff'); }
+    else if (c.ph === 'aim' && !c.seq) label('点水面抛饵(抛到它附近它才会来咬)', NX, 562, 14, '#fff');
+    this.hud(c); },
+  bot(c) { if (c.enter > 0 || c.seq) return null;
+    if (c.ph === 'aim') return Math.random() < .25 ? null : { name: '点', tap: [clamp(c.fx + rnd(-90, 90), 20, 400), clamp(c.fy + rnd(-60, 60), FISH.water[0] + 10, FISH.water[1] - 10)] };
+    if (c.ph === 'bite') return c.bob.t > .15 ? { name: '点', tap: [NX, 400] } : null;
+    if (c.ph === 'reel') { const R = c.reel, need = (R.zc + rnd(-.08, .08) - R.cur + .3 * FISH.down) / (FISH.up + FISH.down);      // 下一次出手前 0.35 秒:按多久能落到绿框中间
+      return need > .03 ? { name: '按住', drag: [NX, 400, NX + 1, 401], secs: Math.min(.34, need) } : null; }
+    return null; },
+});
+
 // letsgo:宝可梦 Let's Go 两种扔法(12-14 用户"把 Let's Go 两种扔法都做进小样"),挥臂扔在前、按键扔在后,两种共用下面的常量,所以放一个文件。
 // lgswing 挥臂扔(宝可梦 Let's Go 电视模式)。证据:数据/结果/卡片/LetsGo.json(攻略文字)、数据/结果/卡片_视频/LetsGo.json(片段逐秒)、12-14 网搜评测(Game Informer 等,原页没逐条核)。
 // 照视频:碰到后切第一人称抓宠画面、它在正中;先选"准备扔";白圈里彩圈反复缩小;扔出后球落地亮约 3 下,约 7.5 秒弹"收服了";画面不显示成功率(原视频约 65~77 秒)。
