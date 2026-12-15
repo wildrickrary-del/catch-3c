@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="zh"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>投网罩鱼群</title>
+<style>
+html,body{margin:0;height:100%;background:#1d2a24;font-family:"Microsoft YaHei","PingFang SC",sans-serif}
+body{display:flex;align-items:center;justify-content:center}
+canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*740/420));aspect-ratio:420/740}
+</style></head><body>
+<canvas id="c" width="420" height="740"></canvas>
+<script>
+// 电系 · 投网罩鱼群(借自 touwang-yuqun 投网罩鱼群)。一网扔一个罐子,网里的逐只开奖,没罩到的逃走。数都是自拟。
+window.GAME = {
+  sys: '电系', name: '投网罩鱼群', beat: '一网下去逐只开奖', color: '#f2d03b', bg: '#2f6f8f',
+  how: ['一群帕萌在水里游,按住拖动瞄网', '松手扔出一个罐子,罐子张开成网罩下去', '网里的逐只开奖,网外的全吓跑'],
+  C: { netR: 62, n: 5, speed: 70 },
+  init(R) { const n = this.C.n; this.S = { ph: 'swim', t: 0, cx: 210, cy: 300, ca: Math.random() * 6.28, aim: null, land: 0,
+    f: Array.from({ length: n }, (_, i) => ({ ox: Math.cos(i / n * 6.28) * 45, oy: Math.sin(i / n * 6.28) * 30, w: Math.random() * 6, x: 210, y: 300 })) }; },
+  down(x, y) { if (this.S.ph === 'swim') this.S.aim = [x, y]; },
+  move(x, y, R, d) { if (d && this.S.aim) this.S.aim = [x, y]; },
+  up(x, y, R) { const S = this.S; if (S.ph !== 'swim' || !S.aim) return; if (!R.throwJar(x, y)) { S.aim = null; return; } S.aim = [x, y]; S.ph = 'net'; S.land = 0.35; },
+  update(dt, R) { const S = this.S, C = this.C; S.t += dt;
+    if (S.ph === 'swim' || S.ph === 'net') { S.ca += (Math.random() - 0.5) * 2 * dt; S.cx += Math.cos(S.ca) * C.speed * dt; S.cy += Math.sin(S.ca) * C.speed * dt;
+      if (S.cx < 90 || S.cx > 330) { S.ca = Math.PI - S.ca; S.cx = R.clamp(S.cx, 90, 330); } if (S.cy < 180 || S.cy > 480) { S.ca = -S.ca; S.cy = R.clamp(S.cy, 180, 480); }
+      for (const f of S.f) { f.x = S.cx + f.ox + Math.sin(S.t * 2 + f.w) * 12; f.y = S.cy + f.oy + Math.cos(S.t * 1.6 + f.w) * 8; } }
+    if (S.ph === 'net') { S.land -= dt; if (S.land <= 0) { S.ph = 'gone';
+      const items = S.f.map(f => R.dist(f.x, f.y, S.aim[0], S.aim[1]) <= C.netR ? { x: f.x, y: f.y, ok: true } : { x: f.x, y: f.y, ok: false, why: '没罩到,吓跑了', jar: false });
+      items.sort((a, b) => b.ok - a.ok); R.result(items); } } },
+  draw(g, R) { const S = this.S; if (!S) return;
+    if (S.ph !== 'gone') for (const f of S.f) R.blob(f.x, f.y, 18, this.color);
+    if (S.aim && S.ph !== 'gone') { const k = S.ph === 'net' ? 1 - S.land / 0.35 : 0, r = this.C.netR * (S.ph === 'net' ? 1.6 - 0.6 * k : 1);
+      g.strokeStyle = S.ph === 'net' ? '#fff' : 'rgba(255,255,255,.75)'; g.lineWidth = 2; g.setLineDash(S.ph === 'net' ? [] : [6, 5]);
+      g.beginPath(); g.arc(S.aim[0], S.aim[1], r, 0, 7); g.stroke(); g.setLineDash([]);
+      if (S.ph === 'net') { g.globalAlpha = 0.3; for (let i = -3; i <= 3; i++) { g.beginPath(); g.moveTo(S.aim[0] + i * r / 3.5, S.aim[1] - r); g.lineTo(S.aim[0] + i * r / 3.5, S.aim[1] + r); g.moveTo(S.aim[0] - r, S.aim[1] + i * r / 3.5); g.lineTo(S.aim[0] + r, S.aim[1] + i * r / 3.5); g.stroke(); } g.globalAlpha = 1; } } },
+  tip(R) { const S = this.S; return S.ph === 'swim' ? (S.aim ? '松手扔网' : '按住拖动瞄网') : ''; },
+};
+
+</script>
+<script src="jar.js"></script>
+</body></html>

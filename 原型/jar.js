@@ -1,0 +1,175 @@
+// 罐子层(2026-12-15):12 个特殊抓法小样共用。每页先定义 window.GAME,再引这个文件。
+// 只放用户 12-15 定过的规矩:
+//   1. 罐子捕宠物;限量;每扔一次扣一个,失败也扣。
+//   2. 高级罐只提高捕捉概率(×1.5,倍数自拟);不自动换罐,用哪种由玩家点下面的键。
+//   3. 捕捉失败 → 播逃脱画面 → 这一只不能再抓。
+// 一局 = 来一只帕萌,用这一系的抓法抓它;抓到或逃走就结束,点"下一只"再来。
+// 自拟的数:普通罐 10 个、高级罐 3 个、罐子收住的概率 60%(高级 ×1.5 = 90%)、罐子摇 1.4 秒。
+(function () {
+  const W = 420, H = 740, BAR = 676;
+  const CFG = window.JARCFG = Object.assign({ normal: 10, great: 3, p: 0.6, greatK: 1.5, shake: 1.4 }, window.JARCFG || {});
+  const G = window.GAME;
+  const cv = document.getElementById('c'), g = cv.getContext('2d'); cv.width = W; cv.height = H;
+  const R = window.R = { W, H, g, CFG, t: 0, phase: 'ready', n: CFG.normal, gr: CFG.great, useGreat: false,
+    got: 0, lost: 0, thrown: 0, anims: [], fly: [], msg: null, final: false, endWait: 0, round: null };
+
+  // ---------- 画图小工具(给各抓法用) ----------
+  R.blob = function (x, y, r, color, face, alpha) {
+    g.save(); if (alpha != null) g.globalAlpha = alpha; g.fillStyle = color;
+    g.beginPath(); g.arc(x - r * 0.55, y - r * 0.75, r * 0.38, 0, 7); g.arc(x + r * 0.55, y - r * 0.75, r * 0.38, 0, 7); g.fill();
+    g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
+    if (face !== false) { g.fillStyle = '#222'; g.beginPath(); g.arc(x - r * 0.33, y - r * 0.1, r * 0.11, 0, 7); g.arc(x + r * 0.33, y - r * 0.1, r * 0.11, 0, 7); g.fill(); }
+    g.restore();
+  };
+  R.label = function (s, x, y, size, color, stroke, align) {
+    g.font = 'bold ' + size + 'px "Microsoft YaHei","PingFang SC",sans-serif'; g.textAlign = align || 'center'; g.textBaseline = 'middle';
+    if (stroke !== false) { g.lineWidth = 4; g.lineJoin = 'round'; g.strokeStyle = 'rgba(0,0,0,.75)'; g.strokeText(s, x, y); }
+    g.fillStyle = color || '#fff'; g.fillText(s, x, y);
+  };
+  R.jar = function (x, y, s, great, rot) {      // 画一个罐子
+    g.save(); g.translate(x, y); g.rotate(rot || 0); g.scale(s, s);
+    g.fillStyle = great ? '#f2c14e' : '#d9e2e8'; g.strokeStyle = '#333'; g.lineWidth = 2;
+    g.beginPath(); g.roundRect(-14, -12, 28, 26, 8); g.fill(); g.stroke();
+    g.fillStyle = great ? '#b8860b' : '#5b8bd6'; g.fillRect(-14, -2, 28, 6);
+    g.fillStyle = '#8a6a45'; g.beginPath(); g.roundRect(-10, -19, 20, 8, 3); g.fill(); g.stroke();
+    g.restore();
+  };
+  R.say = function (s, color) { R.msg = { s, color: color || '#fff', life: 1.4 }; };
+  R.dist = (a, b, c, d) => Math.hypot(a - c, b - d);
+  R.rnd = (a, b) => a + Math.random() * (b - a);
+  R.clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+  // ---------- 规矩 ----------
+  // 扔一个罐子:扣当前选中的那种;没了就不让扔(不自动换另一种)
+  R.throwJar = function (x, y) {
+    if (R.phase !== 'play') return false;
+    if (R.useGreat ? R.gr <= 0 : R.n <= 0) { R.say(R.useGreat ? '高级罐用完了' : '普通罐用完了', '#ff8a80'); return false; }
+    const great = R.useGreat;
+    if (great) { R.gr--; if (R.gr <= 0) R.useGreat = false; } else R.n--;
+    R.thrown++; R.round.thrown++; R.lastGreat = great;
+    R.fly.push({ x0: W / 2, y0: 640, x, y, t: 0, great });
+    return true;
+  };
+  // 这一下的结果:items = [{x, y, ok, why, color, jar}]。ok = 抓法做对了,罐子落到它身上,再看罐子收不收得住;
+  // ok=false = 抓法没做对,直接逃走。jar=false 表示没扔罐子它就跑了(不扣罐)。final=false 表示这一局还没完(一次放出几只的抓法)
+  R.result = function (items, final) {
+    let i = 0, said = false;      // 一次逃走好几只时,"逃走了"只写一遍,免得字叠在一起
+    for (const it of items) {
+      const great = it.jar === false ? false : R.lastGreat;
+      const a = { x: it.x, y: it.y, color: it.color || G.color, great, jar: it.jar !== false, t: -0.35 * i, why: it.why || '' };
+      if (it.ok) { a.type = 'shake'; a.p = Math.min(1, CFG.p * (great ? CFG.greatK : 1)); a.win = Math.random() < a.p; i++; }
+      else { a.type = 'flee'; a.quiet = said; said = true; }
+      R.anims.push(a);
+    }
+    if (final !== false) { R.final = true; if (R.phase === 'play') R.phase = 'judge'; }
+  };
+  R.flee = function (x, y, why, color) { R.result([{ x, y, ok: false, why, color, jar: false }]); };
+
+  function start() {
+    if (R.n <= 0 && R.gr <= 0) return;
+    R.phase = 'play'; R.t = 0; R.anims = []; R.fly = []; R.final = false; R.endWait = 0; R.msg = null;
+    R.round = { thrown: 0, got: 0, lost: 0 };
+    G.init(R);
+  }
+  function refill() { R.n = CFG.normal; R.gr = CFG.great; R.useGreat = false; }
+
+  function update(dt) {
+    if (R.msg) { R.msg.life -= dt; if (R.msg.life <= 0) R.msg = null; }
+    for (const f of R.fly) f.t += dt; R.fly = R.fly.filter(f => f.t < 0.25);
+    if (R.phase === 'play' || R.phase === 'judge') { R.t += dt; G.update(dt, R); }
+    for (const a of R.anims) {
+      a.t += dt;
+      if (a.type === 'shake' && a.t >= CFG.shake) { a.type = a.win ? 'caught' : 'flee'; a.t = 0; if (!a.win) a.why = '罐子没收住'; }
+      if (a.type === 'caught' && !a.counted) { a.counted = 1; R.got++; R.round.got++; }
+      if (a.type === 'flee' && !a.counted && a.t >= 0) { a.counted = 1; R.lost++; R.round.lost++; a.dir = a.x < W / 2 ? -1 : 1; }
+    }
+    if (R.final && R.anims.every(a => a.type === 'caught' ? a.t > 0.8 : a.type === 'flee' ? a.t > 1.3 : false)) {
+      R.endWait += dt; if (R.endWait > 0.3) R.phase = 'done';
+    }
+  }
+
+  function drawAnims() {
+    for (const a of R.anims) {
+      if (a.t < 0 && a.type !== 'shake') continue;
+      if (a.type === 'shake') {
+        const t = Math.max(0, a.t), k = Math.floor(t / (CFG.shake / 3)), ph = (t % (CFG.shake / 3)) / (CFG.shake / 3);
+        const rot = ph < 0.4 ? Math.sin(ph / 0.4 * Math.PI * 2) * 0.35 : 0;
+        R.jar(a.x, a.y, 1.3, a.great, rot);
+        R.label(['…', '……', '………'][Math.min(2, k)], a.x, a.y - 40, 18, '#fff');
+      } else if (a.type === 'caught') {
+        R.jar(a.x, a.y, 1.3, a.great, 0);
+        for (let i = 0; i < 5; i++) { const an = i * 1.256 + a.t * 2, r = 30 + a.t * 30; g.fillStyle = '#ffe066'; g.beginPath(); g.arc(a.x + Math.cos(an) * r, a.y + Math.sin(an) * r, 4, 0, 7); g.fill(); }
+        R.label('抓到了!', a.x, a.y - 46, 24, '#ffe066');
+      } else if (a.type === 'flee') {      // 逃脱画面:有罐子的,罐子蹦开、帕萌跳出来;跑出画面
+        const t = a.t, jump = Math.min(1, t / 0.35);
+        if (a.jar) { R.jar(a.x - 26 * jump, a.y + 10 * jump, 1.2, a.great, -1.2 * jump); }
+        const ex = a.x + a.dir * Math.max(0, t - 0.3) * 420, ey = a.y - Math.sin(jump * Math.PI) * 40 + Math.sin(t * 30) * 2;
+        R.blob(ex, ey, 22, a.color, true, Math.max(0, 1 - Math.max(0, t - 0.9) / 0.5));
+        if (t < 0.9) R.label('!', a.x + 18, a.y - 44, 26, '#ff5252');
+        if (!a.quiet) R.label('逃走了', a.x, a.y - 66, 24, '#ff8a80');
+        if (!a.quiet) R.label(a.why + ' · 这只不能再抓', a.x < 130 ? 140 : a.x > 290 ? 280 : a.x, a.y - 40, 14, '#ffd0c8');
+      }
+    }
+    for (const f of R.fly) { const k = f.t / 0.25; R.jar(f.x0 + (f.x - f.x0) * k, f.y0 + (f.y - f.y0) * k - Math.sin(k * Math.PI) * 80, 0.9, f.great, k * 6); }
+  }
+
+  const BTN = [120, 470, 180, 54];
+  const KN = [12, BAR, 190, 56], KG = [218, BAR, 190, 56];
+  function btn(b, s, c) { g.fillStyle = c || '#ffb703'; g.beginPath(); g.roundRect(...b, 14); g.fill(); R.label(s, b[0] + b[2] / 2, b[1] + b[3] / 2, 20, '#222', false); }
+  function draw() {
+    g.fillStyle = G.bg || '#5f8f5a'; g.fillRect(0, 0, W, H);
+    G.draw(g, R);
+    drawAnims();
+    // 顶部:名字 + 心跳在哪
+    g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(0, 0, W, 64);
+    R.label(G.sys + ' · ' + G.name, W / 2, 20, 18, '#fff');
+    R.label('心跳:' + G.beat, W / 2, 46, 13, '#ffe9a8');
+    R.label('抓到 ' + R.got + '  逃走 ' + R.lost, W - 8, 84, 12, '#fff', true, 'right');
+    if (R.msg && R.phase === 'play') R.label(R.msg.s, W / 2, 120, 18, R.msg.color);
+    if (R.phase === 'play' && G.tip) R.label(G.tip(R), W / 2, 648, 15, '#fff');
+    // 底部:两种罐子(点一下选用哪种,不自动换)
+    g.fillStyle = 'rgba(0,0,0,.45)'; g.fillRect(0, BAR - 8, W, H - BAR + 8);
+    const on = (b, sel, c) => { g.fillStyle = sel ? c : 'rgba(255,255,255,.12)'; g.beginPath(); g.roundRect(...b, 10); g.fill(); if (sel) { g.strokeStyle = '#fff'; g.lineWidth = 2; g.stroke(); } };
+    on(KN, !R.useGreat, '#3b6fb6'); on(KG, R.useGreat, '#a07410');
+    R.jar(KN[0] + 24, KN[1] + 30, 0.8, false); R.jar(KG[0] + 24, KG[1] + 30, 0.8, true);
+    R.label('普通罐 ×' + R.n, KN[0] + 46, KN[1] + 19, 16, R.n > 0 ? '#fff' : '#ff8a80', true, 'left');
+    R.label(R.useGreat ? '' : '正在用', KN[0] + 46, KN[1] + 40, 12, '#cfe3ff', true, 'left');
+    R.label('高级罐 ×' + R.gr, KG[0] + 46, KG[1] + 19, 16, R.gr > 0 ? '#fff' : '#ff8a80', true, 'left');
+    R.label(R.useGreat ? '正在用 · 概率 ×' + CFG.greatK : '点一下用 · 概率 ×' + CFG.greatK, KG[0] + 46, KG[1] + 40, 12, '#ffe9a8', true, 'left');
+    R.label('罐子数、收住概率 ' + Math.round(CFG.p * 100) + '%、×' + CFG.greatK + ' 都是自拟', W / 2, H - 4 - 2, 10, '#aaa', false);
+    if (R.phase === 'ready' || R.phase === 'done') {
+      g.fillStyle = 'rgba(10,16,30,.72)'; g.fillRect(0, 64, W, BAR - 72);
+      if (R.phase === 'ready') {
+        (G.how || []).forEach((s, i) => R.label(s, W / 2, 300 + i * 28, 16, '#fff'));
+        R.label('扔一次扣一个罐子,失败也扣;没抓住它就逃走,这只不能再抓', W / 2, 420, 13, '#ffd0c8');
+      } else {
+        const r = R.round;
+        R.label(r.got && !r.lost ? '抓到了!' : r.got ? '抓到 ' + r.got + ' 只,逃走 ' + r.lost + ' 只' : '逃走了,这只不能再抓', W / 2, 330, 22, r.got ? '#ffe066' : '#ff8a80');
+        R.label('这一只扔了 ' + r.thrown + ' 个罐子 · 用时 ' + R.t.toFixed(1) + ' 秒', W / 2, 372, 15, '#fff');
+      }
+      if (R.n <= 0 && R.gr <= 0) { R.label('罐子用完了', W / 2, 430, 18, '#ff8a80'); btn(BTN, '补满罐子(试玩用)', '#9ad1ff'); }
+      else btn(BTN, R.phase === 'ready' ? '来一只' : '下一只');
+    }
+  }
+
+  function pos(ev) { const r = cv.getBoundingClientRect(); return [(ev.clientX - r.left) / r.width * W, (ev.clientY - r.top) / r.height * H]; }
+  const inb = (b, x, y) => x > b[0] && x < b[0] + b[2] && y > b[1] && y < b[1] + b[3];
+  let down = false;
+  cv.addEventListener('pointerdown', ev => {
+    const [x, y] = pos(ev);
+    if (inb(KN, x, y)) { R.useGreat = false; return; }
+    if (inb(KG, x, y)) { if (R.gr > 0) R.useGreat = !R.useGreat; else R.say('高级罐用完了', '#ff8a80'); return; }
+    if (R.phase === 'ready' || R.phase === 'done') { if (inb(BTN, x, y)) { if (R.n <= 0 && R.gr <= 0) refill(); else start(); } return; }
+    if (R.phase !== 'play' || y > BAR - 10) return;
+    down = true; try { cv.setPointerCapture(ev.pointerId); } catch (e) {}
+    G.down && G.down(x, y, R);
+  });
+  cv.addEventListener('pointermove', ev => { if (R.phase !== 'play') return; const [x, y] = pos(ev); G.move && G.move(x, Math.min(y, BAR - 12), R, down); });
+  const up = ev => { if (!down) return; down = false; if (R.phase !== 'play') return; const [x, y] = pos(ev); G.up && G.up(x, Math.min(y, BAR - 12), R); };
+  addEventListener('pointerup', up); addEventListener('pointercancel', up);
+  R.start = start; R.refill = refill;
+
+  let last = performance.now();
+  function loop(now) { const dt = Math.min(0.05, (now - last) / 1000); last = now; update(dt); draw(); requestAnimationFrame(loop); }
+  requestAnimationFrame(loop);
+})();

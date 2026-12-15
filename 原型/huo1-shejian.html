@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="zh"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>射箭化网</title>
+<style>
+html,body{margin:0;height:100%;background:#1d2a24;font-family:"Microsoft YaHei","PingFang SC",sans-serif}
+body{display:flex;align-items:center;justify-content:center}
+canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*740/420));aspect-ratio:420/740}
+</style></head><body>
+<canvas id="c" width="420" height="740"></canvas>
+<script>
+// 火系 · 射箭化网(借自 shejian-huawang 射箭化网)。一箭 = 一个罐子,只有一箭。数都是自拟。
+window.GAME = {
+  sys: '火系', name: '射箭化网', beat: '要射提前量,射偏就惊飞', color: '#f07a4a', bg: '#7fb0d8',
+  how: ['它在天上横着飞', '按住拖动瞄准,松手射出带罐子的箭', '要往它前面射;射偏它就惊飞'],
+  C: { arrow: 650, hit: 30 },
+  init(R) { const dir = Math.random() < 0.5 ? 1 : -1; this.S = { ph: 'aim', t: 0, bx: dir > 0 ? 40 : 380, by: R.rnd(200, 300), v: dir * R.rnd(120, 190), aim: null, ar: null }; },
+  down(x, y) { if (this.S.ph === 'aim') this.S.aim = [x, y]; },
+  move(x, y, R, d) { if (d && this.S.aim) this.S.aim = [x, y]; },
+  up(x, y, R) { const S = this.S; if (S.ph !== 'aim' || !S.aim) return; const d = R.dist(210, 620, x, y) || 1;
+    if (!R.throwJar(210, 600)) { S.aim = null; return; } S.ar = { x: 210, y: 620, vx: (x - 210) / d * this.C.arrow, vy: (y - 620) / d * this.C.arrow }; S.ph = 'fly'; },
+  update(dt, R) { const S = this.S, C = this.C; S.t += dt; if (S.ph === 'gone') return;
+    S.bx += S.v * dt; S.by += Math.sin(S.t * 3) * 30 * dt; if (S.bx < 30 || S.bx > 390) S.v *= -1;
+    if (S.ph === 'fly') { const a = S.ar; a.x += a.vx * dt; a.y += a.vy * dt;
+      if (R.dist(a.x, a.y, S.bx, S.by) <= C.hit) { S.ph = 'gone'; R.result([{ x: S.bx, y: S.by, ok: true }]); }
+      else if (a.y < 60 || a.x < -20 || a.x > 440) { S.ph = 'gone'; R.result([{ x: S.bx, y: S.by, ok: false, why: '射偏了,它惊飞了' }]); } } },
+  draw(g, R) { const S = this.S; if (!S) return;
+    g.fillStyle = '#5f8f5a'; g.fillRect(0, 560, 420, 120);
+    if (S.ph !== 'gone') { const fl = Math.sin(S.t * 18) * 6; R.blob(S.bx, S.by, 22, this.color);
+      g.fillStyle = '#ffd0a8'; g.beginPath(); g.ellipse(S.bx - 22, S.by - 8 + fl, 14, 6, -0.5, 0, 7); g.ellipse(S.bx + 22, S.by - 8 + fl, 14, 6, 0.5, 0, 7); g.fill(); }
+    R.blob(210, 630, 18, '#4d96ff');
+    if (S.ph === 'aim' && S.aim) { g.strokeStyle = 'rgba(255,255,255,.7)'; g.setLineDash([6, 6]); g.lineWidth = 2; g.beginPath(); g.moveTo(210, 620); const d = R.dist(210, 620, S.aim[0], S.aim[1]) || 1; g.lineTo(210 + (S.aim[0] - 210) / d * 600, 620 + (S.aim[1] - 620) / d * 600); g.stroke(); g.setLineDash([]); }
+    if (S.ph === 'fly') { const a = S.ar, d = Math.hypot(a.vx, a.vy); g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(a.x - a.vx / d * 26, a.y - a.vy / d * 26); g.stroke(); R.jar(a.x, a.y, 0.45, R.lastGreat); } },
+  tip(R) { const S = this.S; return S.ph === 'aim' ? (S.aim ? '往它前面瞄,松手射' : '按住拖动瞄准') : ''; },
+};
+
+</script>
+<script src="jar.js"></script>
+</body></html>

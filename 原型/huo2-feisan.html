@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="zh"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>飞散点抓</title>
+<style>
+html,body{margin:0;height:100%;background:#1d2a24;font-family:"Microsoft YaHei","PingFang SC",sans-serif}
+body{display:flex;align-items:center;justify-content:center}
+canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*740/420));aspect-ratio:420/740}
+</style></head><body>
+<canvas id="c" width="420" height="740"></canvas>
+<script>
+// 火系 · 飞散点抓(借自 nx10 飞散点抓)。一次惊飞 3 只;点一下 = 扔一个罐子,点中的那只开奖,没点中的落回草里跑掉。数都是自拟。
+window.GAME = {
+  sys: '火系', name: '飞散点抓', beat: '三只同时飞,手忙脚乱', color: '#f07a4a', bg: '#7fb0d8',
+  how: ['点草丛,惊飞 3 只', '趁它们在空中点它,点一下扔一个罐子', '落回草里的就跑了'],
+  C: { n: 3, g: 380, hit: 38 },
+  init(R) { this.S = { ph: 'wait', t: 0, b: [] }; },
+  down(x, y, R) { const S = this.S;
+    if (S.ph === 'wait') { if (y < 480) return; S.ph = 'fly'; for (let i = 0; i < this.C.n; i++) S.b.push({ x: 210 + R.rnd(-30, 30), y: 560, vx: (i - 1) * R.rnd(60, 110) + R.rnd(-30, 30), vy: -R.rnd(470, 560), live: true }); return; }
+    if (S.ph !== 'fly') return;
+    if (!R.throwJar(x, y)) return;
+    let best = null, bd = 1e9; for (const b of S.b) if (b.live) { const d = R.dist(x, y, b.x, b.y); if (d < bd) { bd = d; best = b; } }
+    if (best && bd <= this.C.hit) { best.live = false; this.res([{ x: best.x, y: best.y, ok: true }], R); }
+    else R.say('扔空了', '#ff8a80'); },
+  res(items, R) { const left = this.S.b.filter(b => b.live).length; if (!left) this.S.ph = 'gone'; R.result(items, !left); },
+  update(dt, R) { const S = this.S, C = this.C; S.t += dt; if (S.ph !== 'fly') return;
+    for (const b of S.b) if (b.live) { b.vy += C.g * dt; b.x += b.vx * dt; b.y += b.vy * dt; if (b.x < 20 || b.x > 400) b.vx *= -1;
+      if (b.vy > 0 && b.y >= 560) { b.live = false; this.res([{ x: b.x, y: 540, ok: false, why: '落回草里跑了', jar: false }], R); } } },
+  draw(g, R) { const S = this.S; if (!S) return;
+    g.fillStyle = '#5f8f5a'; g.fillRect(0, 540, 420, 140);
+    g.fillStyle = '#3f7a3a'; for (let i = 0; i < 9; i++) { g.beginPath(); g.arc(150 + i * 15, 548 + Math.sin(i) * 4, 18, 0, 7); g.fill(); }
+    for (const b of S.b) if (b.live) { R.blob(b.x, b.y, 18, this.color); const fl = Math.sin(S.t * 20) * 5; g.fillStyle = '#ffd0a8'; g.beginPath(); g.ellipse(b.x - 18, b.y - 6 + fl, 11, 5, -0.5, 0, 7); g.ellipse(b.x + 18, b.y - 6 + fl, 11, 5, 0.5, 0, 7); g.fill(); } },
+  tip(R) { const S = this.S; return S.ph === 'wait' ? '点草丛惊飞它们' : S.ph === 'fly' ? '快点它们!' : ''; },
+};
+
+</script>
+<script src="jar.js"></script>
+</body></html>

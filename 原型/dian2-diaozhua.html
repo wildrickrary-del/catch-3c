@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="zh"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>吊爪抓兽</title>
+<style>
+html,body{margin:0;height:100%;background:#1d2a24;font-family:"Microsoft YaHei","PingFang SC",sans-serif}
+body{display:flex;align-items:center;justify-content:center}
+canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*740/420));aspect-ratio:420/740}
+</style></head><body>
+<canvas id="c" width="420" height="740"></canvas>
+<script>
+// 电系 · 吊爪抓兽(借自 nx14 吊爪抓兽)。数都是自拟。
+window.GAME = {
+  sys: '电系', name: '吊爪抓兽', beat: '像抓娃娃,松手那一下最紧张', color: '#f2d03b', bg: '#3b4a6b',
+  how: ['按住左右拖,吊爪跟着走', '松手:吊爪带着罐子落下去', '爪子正对着它才抓得住,抓空它就吓跑'],
+  C: { win: 26, drop: 0.55, lift: 0.6, top: 150, floor: 540 },
+  init(R) { this.S = { ph: 'aim', t: 0, cx: 210, fx: 210, hold: false, ct: 0, px: R.rnd(80, 340), pv: 90, pT: 1 }; },
+  down(x, y) { const S = this.S; if (S.ph === 'aim') { S.hold = true; S.fx = x; } },
+  move(x, y, R, d) { const S = this.S; if (S.ph === 'aim' && d) S.fx = x; },
+  up(x, y, R) { const S = this.S; if (S.ph !== 'aim' || !S.hold) return; S.hold = false; if (!R.throwJar(S.cx, this.C.floor)) return; S.ph = 'drop'; S.ct = 0; },
+  update(dt, R) { const S = this.S, C = this.C; S.t += dt;
+    if (S.ph === 'aim' || S.ph === 'drop') { S.pT -= dt; if (S.pT <= 0) { S.pv = (Math.random() < 0.5 ? -1 : 1) * R.rnd(40, 150); S.pT = R.rnd(0.4, 1.4); }
+      S.px += S.pv * dt; if (S.px < 40 || S.px > 380) { S.pv *= -1; S.px = R.clamp(S.px, 40, 380); } }
+    if (S.ph === 'aim') { const d = S.fx - S.cx; S.cx += R.clamp(d, -260 * dt, 260 * dt); }
+    if (S.ph === 'drop') { S.ct += dt; if (S.ct >= C.drop) { if (Math.abs(S.px - S.cx) <= C.win) { S.ph = 'lift'; S.ct = 0; } else { S.ph = 'gone'; R.result([{ x: S.px, y: C.floor, ok: false, why: '抓空了,它吓跑了' }]); } } }
+    if (S.ph === 'lift') { S.ct += dt; if (S.ct >= C.lift) { S.ph = 'gone'; R.result([{ x: S.cx, y: C.top + 120, ok: true }]); } } },
+  draw(g, R) { const S = this.S; if (!S) return; const C = this.C;
+    g.fillStyle = '#5c4a3a'; g.fillRect(0, C.floor + 22, 420, 120); g.fillStyle = '#222'; g.fillRect(0, 100, 420, 10);
+    let cy = C.top; if (S.ph === 'drop') cy = C.top + (C.floor - 30 - C.top) * Math.min(1, S.ct / C.drop); if (S.ph === 'lift') cy = C.floor - 30 - (C.floor - 30 - C.top - 120) * Math.min(1, S.ct / C.lift);
+    if (S.ph === 'gone') cy = C.top;
+    g.strokeStyle = '#ccc'; g.lineWidth = 3; g.beginPath(); g.moveTo(S.cx, 110); g.lineTo(S.cx, cy); g.stroke();
+    g.strokeStyle = 'rgba(255,255,100,.35)'; g.setLineDash([4, 6]); g.beginPath(); g.moveTo(S.cx - C.win, cy); g.lineTo(S.cx - C.win, C.floor + 20); g.moveTo(S.cx + C.win, cy); g.lineTo(S.cx + C.win, C.floor + 20); g.stroke(); g.setLineDash([]);
+    const open = S.ph === 'lift' ? 0.2 : 0.7; g.strokeStyle = '#ddd'; g.lineWidth = 5;
+    g.beginPath(); g.moveTo(S.cx, cy); g.lineTo(S.cx - 20 * open - 8, cy + 26); g.moveTo(S.cx, cy); g.lineTo(S.cx + 20 * open + 8, cy + 26); g.stroke();
+    if (S.ph === 'aim' || S.ph === 'drop') R.jar(S.cx, cy + 20, 0.6, R.useGreat);
+    if (S.ph === 'lift') R.blob(S.cx, cy + 40, 22, this.color);
+    else if (S.ph !== 'gone') R.blob(S.px, C.floor, 22, this.color); },
+  tip(R) { const S = this.S; return S.ph === 'aim' ? (S.hold ? '对准了就松手' : '按住左右拖') : S.ph === 'drop' ? '……' : ''; },
+};
+
+</script>
+<script src="jar.js"></script>
+</body></html>

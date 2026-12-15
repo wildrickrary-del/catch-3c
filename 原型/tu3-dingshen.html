@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="zh"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>定身再靠近</title>
+<style>
+html,body{margin:0;height:100%;background:#1d2a24;font-family:"Microsoft YaHei","PingFang SC",sans-serif}
+body{display:flex;align-items:center;justify-content:center}
+canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*740/420));aspect-ratio:420/740}
+</style></head><body>
+<canvas id="c" width="420" height="740"></canvas>
+<script>
+// 土系 · 定身再靠近(借自 nx06 定身再靠近)。定身不扣罐;碰到它那一下扔罐子。数都是自拟。
+window.GAME = {
+  sys: '土系', name: '定身再靠近', beat: '定身在倒数,跑慢了它就醒', color: '#b9875a', bg: '#6f8f4a',
+  how: ['先点它,放一个定身圈(只有一次)', '再按住拖着跑过去,碰到它就扔罐子', '定身倒数完它就醒了跑掉'],
+  C: { freeze: 2.2, speed: 230, pet: 150, touch: 40 },
+  init(R) { this.S = { ph: 'play', t: 0, px: 210, py: 610, fx: null, bx: R.rnd(80, 340), by: R.rnd(180, 300), a: Math.random() * 6.28, fz: 0, used: false }; },
+  down(x, y, R) { const S = this.S; if (S.ph !== 'play') return;
+    if (!S.used && R.dist(x, y, S.bx, S.by) < 60) { S.used = true; S.fz = this.C.freeze; R.say('定住了!快跑过去', '#ffe9a8'); return; }
+    S.fx = [x, y]; },
+  move(x, y, R, d) { if (d && this.S.fx) this.S.fx = [x, y]; },
+  up() { this.S.fx = null; },
+  update(dt, R) { const S = this.S, C = this.C; S.t += dt; if (S.ph !== 'play') return;
+    if (S.fx) { const d = R.dist(S.px, S.py, S.fx[0], S.fx[1]); if (d > 3) { const st = Math.min(d, C.speed * dt); S.px += (S.fx[0] - S.px) / d * st; S.py += (S.fx[1] - S.py) / d * st; } }
+    if (S.fz > 0) { S.fz -= dt;
+      if (R.dist(S.px, S.py, S.bx, S.by) <= C.touch) { if (R.throwJar(S.bx, S.by)) { S.ph = 'gone'; R.result([{ x: S.bx, y: S.by, ok: true }]); } else S.fx = null; return; }
+      if (S.fz <= 0) { S.ph = 'gone'; R.flee(S.bx, S.by, '定身过了,它醒了跑掉(没扔罐子,不扣)'); } return; }
+    // 没定住时它乱跑,玩家靠近它就躲开
+    S.a += (Math.random() - 0.5) * 3 * dt; const dp = R.dist(S.px, S.py, S.bx, S.by);
+    if (dp < 110) S.a = Math.atan2(S.by - S.py, S.bx - S.px);
+    S.bx += Math.cos(S.a) * C.pet * dt; S.by += Math.sin(S.a) * C.pet * dt;
+    if (S.bx < 40 || S.bx > 380) { S.a = Math.PI - S.a; S.bx = R.clamp(S.bx, 40, 380); } if (S.by < 150 || S.by > 560) { S.a = -S.a; S.by = R.clamp(S.by, 150, 560); } },
+  draw(g, R) { const S = this.S; if (!S) return; const C = this.C;
+    if (S.ph === 'play') {
+      if (S.fz > 0) { g.strokeStyle = '#9ad1ff'; g.lineWidth = 4; g.beginPath(); g.arc(S.bx, S.by, 38, -Math.PI / 2, -Math.PI / 2 + 6.283 * S.fz / C.freeze); g.stroke(); R.label(S.fz.toFixed(1), S.bx, S.by - 50, 18, S.fz < 0.8 ? '#ff5252' : '#fff'); }
+      R.blob(S.bx, S.by, 22, S.fz > 0 ? '#c8b8a0' : this.color);
+    }
+    R.blob(S.px, S.py, 18, '#4d96ff'); },
+  tip(R) { const S = this.S; return S.ph !== 'play' ? '' : S.fz > 0 ? '快跑过去碰它' : S.used ? '' : '点它放定身圈'; },
+};
+
+</script>
+<script src="jar.js"></script>
+</body></html>
