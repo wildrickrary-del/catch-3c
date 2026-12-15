@@ -26,7 +26,7 @@ window.GAME = {
   inSt() { const S = this.S, b = this.ST; return S.px > b[0] && S.px < b[0] + b[2] && S.py - 20 > b[1] && S.py - 20 < b[1] + b[3] + 30; },
   down(x, y, R) { const S = this.S, b = this.BTN; if (S.ph !== 'play') return;
     if (!S.caged && this.near() && x > b[0] && x < b[0] + b[2] && y > b[1] && y < b[1] + b[3]) {
-      if (!R.throwJar(S.x, S.y)) return; S.caged = true; S.sg = 0; R.sfx.click(); R.quake = 0.08; R.say('扣住了!扛去中转站', '#ffe066'); return; }
+      if (!R.throwJar(S.x, S.y)) return; S.caged = true; S.sg = 0; R.sfx.click(); R.sfx.thump(); R.quake = 0.12; for (let i = 0; i < 14; i++) R.bits.push({ x: S.x + R.rnd(-26, 26), y: S.y + 14, vx: R.rnd(-140, 140), vy: R.rnd(-220, -60), l: 0.5, s: R.rnd(3, 6), c: i % 2 ? '#c98a52' : '#e9a070' }); R.say('扣住了!扛去中转站', '#ffe066'); return; }
     S.fx = [x, y]; },
   move(x, y, R, d) { if (d && this.S.fx) this.S.fx = [x, y]; },
   up() { this.S.fx = null; },
@@ -41,17 +41,57 @@ window.GAME = {
     S.kt = (S.kt || 0) - dt; if (S.kt <= 0) { S.kt = 0.6 - S.sg * 0.4; R.sfx.thump(); R.quake = 0.03 + S.sg * 0.05; }
     if (this.inSt()) { S.ph = 'gone'; const b = this.ST; R.bump(b[0] + b[2] / 2, b[1] + b[3] / 2, 1.12); R.result([{ x: b[0] + b[2] / 2, y: b[1] + b[3] / 2, ok: true }]); return; }
     if (S.sg >= 1) { S.ph = 'gone'; R.result([{ x: S.x, y: S.y, ok: false, why: '在笼里挣脱了' }]); } },
+  // 12-15 照实录画:斜后上方看;橙红台地 + 左边青绿水 + 远处棕榈和绿丛;木条笼;条纹甲壳小兽;右上小地图圈;扣笼时木屑尘土
+  bgDraw(g, R) { const S = this.S;
+    const sk = g.createLinearGradient(0, 0, 0, 200); sk.addColorStop(0, '#8fd3f0'); sk.addColorStop(1, '#d9f2f7'); g.fillStyle = sk; g.fillRect(0, 0, 420, 200);
+    g.fillStyle = '#3f8f6a'; g.fillRect(0, 168, 420, 30);      // 远处绿岸
+    for (let i = 0; i < 9; i++) { const x = 20 + i * 52 + (i % 2) * 14, h = 34 + (i % 3) * 10;      // 棕榈
+      g.strokeStyle = '#7a5a36'; g.lineWidth = 4; g.beginPath(); g.moveTo(x, 196); g.quadraticCurveTo(x + 6, 196 - h / 2, x + 3, 196 - h); g.stroke();
+      g.fillStyle = '#2f9a3e'; for (let k = 0; k < 5; k++) { const a = -2.6 + k * 0.55; g.beginPath(); g.ellipse(x + 3 + Math.cos(a) * 11, 196 - h + Math.sin(a) * 6 + 4, 13, 4, a, 0, 7); g.fill(); } }
+    const gd = g.createLinearGradient(0, 196, 0, 740); gd.addColorStop(0, '#e98a4c'); gd.addColorStop(1, '#d4613a'); g.fillStyle = gd; g.fillRect(0, 196, 420, 544);      // 橙红台地
+    g.fillStyle = '#2c8a86'; g.beginPath(); g.moveTo(0, 230); g.lineTo(30, 230); g.lineTo(30, 300); g.lineTo(52, 300); g.lineTo(52, 420); g.lineTo(70, 420); g.lineTo(70, 560); g.lineTo(88, 560); g.lineTo(88, 740); g.lineTo(0, 740); g.fill();      // 左边水(台阶状岸)
+    g.strokeStyle = 'rgba(200,245,240,.35)'; g.lineWidth = 2; for (let i = 0; i < 10; i++) { const y = 250 + i * 50, o = Math.sin(S.t * 2 + i) * 6; g.beginPath(); g.moveTo(6 + o, y); g.lineTo(22 + o, y); g.stroke(); }
+    g.fillStyle = '#b44e2c'; [[30, 230, 6, 70], [52, 300, 6, 120], [70, 420, 6, 140], [88, 560, 6, 180]].forEach(r => g.fillRect(...r));      // 岸边侧面
+    g.fillStyle = '#c4572f'; [[150, 300, 230, 10], [110, 470, 270, 10], [200, 600, 200, 10]].forEach(r => g.fillRect(...r));      // 台地挖出的沟
+    g.fillStyle = '#f2a06a'; [[150, 296, 230, 4], [110, 466, 270, 4], [200, 596, 200, 4]].forEach(r => g.fillRect(...r));
+    for (const [x, y] of [[100, 210], [180, 205], [260, 212], [340, 206], [395, 230], [60, 330]]) { g.fillStyle = '#3c9a4a'; g.beginPath(); g.arc(x, y, 12, 0, 7); g.arc(x + 12, y + 3, 10, 0, 7); g.arc(x - 11, y + 4, 9, 0, 7); g.fill(); }      // 绿丛
+  },
+  crate(g, x, y, w, h, c) { g.fillStyle = c || '#8a5a32'; g.fillRect(x, y, w, h); g.fillStyle = 'rgba(255,255,255,.15)'; g.fillRect(x, y, w, 4);
+    g.strokeStyle = '#4a2e18'; g.lineWidth = 3; g.strokeRect(x, y, w, h); g.beginPath(); for (let k = 1; k < 4; k++) { g.moveTo(x + w * k / 4, y); g.lineTo(x + w * k / 4, y + h); } g.stroke(); },
+  beast(g, x, y, s, R, dir) { const S = this.S; g.save(); g.translate(x, y); g.scale(dir < 0 ? -s : s, s);      // 条纹甲壳小兽
+    g.fillStyle = 'rgba(0,0,0,.25)'; g.beginPath(); g.ellipse(0, 12, 20, 5, 0, 0, 7); g.fill();
+    const lg = Math.sin(S.t * 16) * 2; g.fillStyle = '#5a4a40'; [-11, -4, 5, 12].forEach((lx, i) => g.fillRect(lx, 6 + (i % 2 ? lg : -lg), 4, 6));
+    g.fillStyle = '#9a8a7a'; g.beginPath(); g.ellipse(0, 0, 20, 12, 0, Math.PI, 0); g.lineTo(20, 6); g.lineTo(-20, 6); g.fill();
+    g.strokeStyle = '#6a5a4c'; g.lineWidth = 2; for (let k = -2; k <= 2; k++) { g.beginPath(); g.moveTo(k * 7, 6); g.quadraticCurveTo(k * 8, -10, k * 6, -11); g.stroke(); }
+    g.fillStyle = '#b8a48e'; g.beginPath(); g.ellipse(22, 2, 7, 5, 0.2, 0, 7); g.fill(); g.fillStyle = '#222'; g.beginPath(); g.arc(25, 0, 1.4, 0, 7); g.fill();
+    g.strokeStyle = '#6a5a4c'; g.beginPath(); g.moveTo(-20, 3); g.lineTo(-27, 6); g.stroke(); g.restore(); },
   draw(g, R) { const S = this.S; if (!S) return; const b = this.ST;
-    g.fillStyle = '#6a4a2a'; g.fillRect(b[0], b[1], b[2], b[3]); g.fillStyle = '#8a6a40'; g.fillRect(b[0] + 8, b[1] + 8, b[2] - 16, b[3] - 16); R.label('中转站', b[0] + b[2] / 2, b[1] + b[3] / 2, 16, '#fff', true);
-    if (S.ph === 'play' && !S.caged) R.blob(S.x, S.y, 20, this.color);
+    this.bgDraw(g, R);
+    // 中转站:木条箱子(照实录的方木箱)
+    g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(b[0] + 6, b[1] + b[3] - 4, b[2], 10);
+    this.crate(g, b[0], b[1] + 18, b[2], b[3] - 18, '#7a4e2a'); g.fillStyle = '#5a3820'; g.fillRect(b[0] - 4, b[1] + 10, b[2] + 8, 12);
+    R.label('中转站', b[0] + b[2] / 2, b[1] + b[3] / 2 + 10, 15, '#fff', true);
+    if (S.ph === 'play' && !S.caged) this.beast(g, S.x, S.y, 1, R, Math.cos(S.a));
     R.person(S.px, S.py, { walk: S.mov > 0, aim: S.caged ? [S.px, S.py - 80] : null });
-    if (S.ph === 'play' && S.caged) { const j = Math.sin(S.t * 30) * (2 + S.sg * 6);
-      R.blob(S.x + j, S.y, 16, this.color); g.strokeStyle = '#3a2a1a'; g.lineWidth = 3; g.strokeRect(S.x - 24 + j, S.y - 26, 48, 44);
-      for (let k = 1; k < 4; k++) { g.beginPath(); g.moveTo(S.x - 24 + j + k * 12, S.y - 26); g.lineTo(S.x - 24 + j + k * 12, S.y + 18); g.stroke(); }
-      g.fillStyle = 'rgba(0,0,0,.45)'; g.fillRect(S.x - 30, S.y - 40, 60, 7); g.fillStyle = S.sg > 0.7 ? '#ff6b5b' : '#ffd54a'; g.fillRect(S.x - 30, S.y - 40, 60 * S.sg, 7);
+    if (!S.caged && S.ph === 'play') this.crate(g, S.px + 8, S.py - 28, 18, 16);      // 手里拎着空笼
+    if (S.ph === 'play' && S.caged) { const j = Math.sin(S.t * 30) * (2 + S.sg * 6), cx = S.x + j;
+      this.beast(g, cx, S.y + 2, 0.75, R, 1);
+      g.strokeStyle = '#5a3820'; g.lineWidth = 4; g.strokeRect(cx - 26, S.y - 24, 52, 40);      // 木条笼框
+      g.lineWidth = 3; g.beginPath(); for (let k = 1; k < 5; k++) { g.moveTo(cx - 26 + k * 10.4, S.y - 24); g.lineTo(cx - 26 + k * 10.4, S.y + 16); } g.stroke();
+      g.fillStyle = '#7a4e2a'; g.fillRect(cx - 28, S.y - 28, 56, 7); g.fillRect(cx - 28, S.y + 14, 56, 5);
+      if (S.sg > 0.5 && Math.random() < 0.3) R.bits.push({ x: cx + R.rnd(-24, 24), y: S.y + 10, vx: R.rnd(-60, 60), vy: R.rnd(-120, -40), l: 0.4, s: 4, c: '#c98a52' });      // 挣得木屑乱飞
+      g.fillStyle = 'rgba(0,0,0,.45)'; g.fillRect(S.x - 30, S.y - 42, 60, 7); g.fillStyle = S.sg > 0.7 ? '#ff6b5b' : '#ffd54a'; g.fillRect(S.x - 30, S.y - 42, 60 * S.sg, 7);
       g.strokeStyle = 'rgba(255,224,102,.6)'; g.setLineDash([6, 6]); g.lineWidth = 2; g.beginPath(); g.moveTo(S.px, S.py - 40); g.lineTo(b[0] + b[2] / 2, b[1] + b[3] / 2); g.stroke(); g.setLineDash([]); }
-    if (S.ph === 'play' && !S.caged && this.near()) { const bb = this.BTN, p = 1 + 0.06 * Math.sin(S.t * 20);
-      g.fillStyle = '#ffb703'; g.beginPath(); g.roundRect(bb[0] - (p - 1) * 50, bb[1] - (p - 1) * 30, bb[2] * p, bb[3] * p, 18); g.fill(); R.label('扣笼', bb[0] + bb[2] / 2, bb[1] + bb[3] / 2, 26, '#222', false); } },
+    // 右上小地图圈(实录右上角)
+    const mx = 376, my = 196, mr = 28; g.fillStyle = 'rgba(240,200,120,.9)'; g.beginPath(); g.arc(mx, my, mr, 0, 7); g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 3; g.stroke();
+    g.fillStyle = '#2c8a86'; g.fillRect(mx - mr + 4, my - 8, 8, 30); const m = (x, y) => [mx - mr + x / 420 * mr * 2, my - mr + (y - 150) / 520 * mr * 2];
+    let q = m(b[0] + b[2] / 2, b[1] + b[3] / 2); g.fillStyle = '#7a4e2a'; g.fillRect(q[0] - 4, q[1] - 4, 8, 8);
+    if (S.ph === 'play') { q = m(S.x, S.y); g.fillStyle = '#ff5252'; g.beginPath(); g.arc(q[0], q[1], 3, 0, 7); g.fill(); }
+    q = m(S.px, S.py); g.fillStyle = '#fff'; g.beginPath(); g.moveTo(q[0], q[1] - 5); g.lineTo(q[0] + 4, q[1] + 4); g.lineTo(q[0] - 4, q[1] + 4); g.fill();
+    // 扣笼键:做成实录底部物品栏那种方格,格里画笼子
+    if (S.ph === 'play' && !S.caged && this.near()) { const bb = this.BTN, p = 1 + 0.06 * Math.sin(S.t * 20), w = bb[2] * p, h = bb[3] * p, x0 = bb[0] - (p - 1) * 50, y0 = bb[1] - (p - 1) * 30;
+      g.fillStyle = 'rgba(40,30,20,.75)'; g.beginPath(); g.roundRect(x0, y0, w, h, 10); g.fill(); g.strokeStyle = '#ffd54a'; g.lineWidth = 3; g.stroke();
+      this.crate(g, x0 + 10, y0 + h / 2 - 14, 30, 28); R.label('扣笼', x0 + w / 2 + 18, y0 + h / 2, 24, '#ffe066', false); } },
   tip(R) { const S = this.S; if (S.ph !== 'play') return ''; if (S.caged) return S.sg > 0.7 ? '快!它要挣脱了' : '扛去左上角中转站'; return this.near() ? '点右下"扣笼"' : '按住拖着走到它跟前'; },
 };
 </script>

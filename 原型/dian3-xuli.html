@@ -22,6 +22,8 @@ window.GAME = {
   down(x, y) { const S = this.S; if (S.ph === 'play') { S.hold = true; S.h = 0; } },
   up(x, y, R) { const S = this.S; if (S.ph !== 'play' || !S.hold) return; S.hold = false;
     if (!R.throwJar(S.x, S.y)) return; const r = this.r(), ok = r <= this.C.green && S.mode === 'stop';
+    S.shot = S.t; R.sfx.twang(); R.bump(S.x, S.y, 1.06);      // 12-15 像实录:松弦"嘣"、黄光箭迹、镜头推一下
+    for (let i = 0; i < 10; i++) R.bits.push({ x: S.x, y: S.y, vx: R.rnd(-220, 220), vy: R.rnd(-260, 40), c: i % 2 ? '#fff6b0' : '#f2d03b', l: 0.5, s: 4 });
     S.ph = 'gone'; R.result([{ x: S.x, y: S.y, ok, why: S.mode !== 'stop' ? '它在跑,罩偏了' : '圈还太大,罩不住' }]); },
   update(dt, R) { const S = this.S, C = this.C; S.t += dt; if (S.ph !== 'play') return;
     if (S.hold) { S.h += dt; S.ck = (S.ck || 0) - dt; if (S.ck <= 0) { S.ck = 0.1; R.sfx.charge(Math.min(1, S.h / this.C.shrink)); } }      // 蓄力声越来越高
@@ -29,11 +31,77 @@ window.GAME = {
     S.mt -= dt;
     if (S.mode === 'stop' && S.mt <= 0) { S.mode = 'run'; S.tx = R.rnd(60, 360); S.ty = R.rnd(170, 520); }
     if (S.mode === 'run') { const d = R.dist(S.x, S.y, S.tx, S.ty); if (d < 4) { S.mode = 'stop'; S.mt = C.stop; } else { S.x += (S.tx - S.x) / d * C.speed * dt; S.y += (S.ty - S.y) / d * C.speed * dt; } } },
-  draw(g, R) { const S = this.S; if (!S || S.ph !== 'play') return; const C = this.C;
-    const warn = S.mode === 'stop' && S.mt < C.warn;
-    R.blob(S.x + (warn ? Math.sin(S.t * 60) * 2 : 0), S.y, 22, this.color);
-    if (warn) R.label('!', S.x + 20, S.y - 36, 20, '#ff5252');
-    if (S.hold) { const r = this.r(), gr = r <= C.green; g.strokeStyle = gr ? (S.mode === 'stop' ? '#7CFC00' : '#ff5252') : '#fff'; g.lineWidth = 3; g.beginPath(); g.arc(S.x, S.y, r, 0, 7); g.stroke(); } },
+  // 12-15 像实录(mini_趁停蓄力抓):草原远景 + 背后视角拉弓蓄力 + 中间准星 + 右下蓄力键;打中黄白大闪
+  flashColor: '#fff3a8', flashBig: true, me: { x: 118, y: 640 },
+  bg(g, R) { const W = 420;
+    let gr = g.createLinearGradient(0, 64, 0, 230); gr.addColorStop(0, '#5f9fe0'); gr.addColorStop(1, '#bfe0f5'); g.fillStyle = gr; g.fillRect(0, 0, W, 240);
+    g.fillStyle = 'rgba(255,255,255,.85)'; [[300, 150, 1], [360, 175, .7], [90, 160, .6]].forEach(([x, y, k]) => { g.beginPath(); g.ellipse(x, y, 46 * k, 12 * k, 0, 0, 7); g.ellipse(x + 20 * k, y - 8 * k, 26 * k, 12 * k, 0, 0, 7); g.fill(); });
+    g.fillStyle = '#5a6f9a'; g.beginPath(); g.moveTo(0, 215); g.lineTo(60, 170); g.lineTo(130, 150); g.lineTo(190, 185); g.lineTo(250, 200); g.lineTo(330, 175); g.lineTo(420, 195); g.lineTo(420, 240); g.lineTo(0, 240); g.fill();
+    g.fillStyle = '#7b8fb5'; g.beginPath(); g.moveTo(90, 160); g.lineTo(130, 150); g.lineTo(150, 170); g.lineTo(110, 178); g.fill();
+    gr = g.createLinearGradient(0, 200, 0, 680); gr.addColorStop(0, '#9cc84a'); gr.addColorStop(.35, '#7dba3c'); gr.addColorStop(1, '#4f9a2c'); g.fillStyle = gr;
+    g.beginPath(); g.moveTo(0, 230); g.quadraticCurveTo(140, 195, 260, 220); g.quadraticCurveTo(350, 236, 420, 214); g.lineTo(420, 740); g.lineTo(0, 740); g.fill();
+    g.fillStyle = '#2f4f8a'; g.beginPath(); g.moveTo(0, 300); g.bezierCurveTo(120, 280, 200, 330, 300, 300); g.bezierCurveTo(360, 284, 400, 296, 420, 290);      // 远处小河
+    g.lineTo(420, 302); g.bezierCurveTo(400, 310, 360, 300, 300, 318); g.bezierCurveTo(200, 348, 120, 298, 0, 318); g.fill();
+    g.fillStyle = '#5aa04a'; [[240, 318], [262, 314], [330, 302]].forEach(([x, y]) => { g.beginPath(); g.ellipse(x, y, 9, 3, 0, 0, 7); g.fill(); });
+    g.fillStyle = '#f2a6c8'; g.beginPath(); g.arc(250, 313, 3, 0, 7); g.fill();
+    g.fillStyle = '#7d8790'; g.beginPath(); g.ellipse(40, 262, 26, 10, 0, 0, 7); g.fill(); g.fillStyle = '#9aa4ad'; g.beginPath(); g.ellipse(36, 258, 16, 6, 0, 0, 7); g.fill();
+    g.strokeStyle = 'rgba(40,90,20,.45)'; g.lineWidth = 2;
+    for (let i = 0; i < 46; i++) { const x = (i * 97) % 420, y = 340 + ((i * 53) % 320), h = 6 + (y - 340) / 30; g.beginPath(); g.moveTo(x, y); g.lineTo(x - 2, y - h); g.moveTo(x + 3, y); g.lineTo(x + 5, y - h * .8); g.stroke(); } },
+  critter(g, R, x, y, s, run, warn) {      // 小电兽:黄身子、尖耳、闪电尾,侧身
+    const t = R.t, leg = run ? Math.sin(t * 30) * 4 * s : 0, f = 1;
+    g.save(); g.translate(x, y); g.scale(s, s);
+    g.fillStyle = 'rgba(0,0,0,.22)'; g.beginPath(); g.ellipse(0, 14, 20, 5, 0, 0, 7); g.fill();
+    g.fillStyle = '#e0a800'; g.beginPath(); g.moveTo(-14, -2); g.lineTo(-24, -12); g.lineTo(-20, -14); g.lineTo(-30, -26); g.lineTo(-18, -18); g.lineTo(-22, -16); g.lineTo(-10, -6); g.fill();      // 闪电尾
+    g.strokeStyle = '#b37f00'; g.lineWidth = 3; g.lineCap = 'round'; g.beginPath(); g.moveTo(-8, 6); g.lineTo(-8 + leg, 14); g.moveTo(8, 6); g.lineTo(8 - leg, 14); g.stroke();
+    g.fillStyle = '#f2d03b'; g.beginPath(); g.ellipse(0, 0, 16, 11, 0, 0, 7); g.fill();
+    g.beginPath(); g.arc(14, -8, 9, 0, 7); g.fill();
+    g.beginPath(); g.moveTo(10, -14); g.lineTo(8, -28); g.lineTo(16, -16); g.moveTo(16, -15); g.lineTo(22, -28); g.lineTo(21, -13); g.fill();
+    g.fillStyle = '#333'; g.beginPath(); g.moveTo(8, -28); g.lineTo(9, -24); g.lineTo(11, -25); g.moveTo(22, -28); g.lineTo(21, -24); g.lineTo(19.5, -25); g.fill();
+    g.beginPath(); g.arc(17, -9, 1.6, 0, 7); g.fill(); g.fillStyle = '#ff6b6b'; g.beginPath(); g.arc(19, -4, 2, 0, 7); g.fill();
+    if (!run) { g.strokeStyle = '#fff6b0'; g.lineWidth = 1.5; for (let i = 0; i < 3; i++) { const a = t * 7 + i * 2.1, r1 = 18, r2 = 26; g.beginPath(); g.moveTo(Math.cos(a) * r1, Math.sin(a) * r1 - 4); g.lineTo(Math.cos(a + .25) * (r1 + 4), Math.sin(a + .25) * (r1 + 4) - 4); g.lineTo(Math.cos(a) * r2, Math.sin(a) * r2 - 4); g.stroke(); } }
+    else { g.fillStyle = 'rgba(200,190,140,.5)'; for (let i = 0; i < 3; i++) { g.beginPath(); g.arc(-20 - i * 8, 12 - (i % 2) * 3, 3 + i, 0, 7); g.fill(); } }
+    g.restore(); },
+  archer(g, R, k, aim) {      // 背后视角:你背对屏幕拉弓,k=蓄力 0~1
+    const x = 118, y = 640, ax = aim[0] - x, ay = aim[1] - (y - 96), d = Math.hypot(ax, ay) || 1, ux = ax / d, uy = ay / d;
+    R.me = { x: x + 24, y: y - 96 }; R.meDrawn = true;
+    g.save();
+    g.fillStyle = '#f3ead8'; g.beginPath(); g.moveTo(x - 30, y + 30); g.lineTo(x - 26, y - 60); g.quadraticCurveTo(x, y - 76, x + 26, y - 60); g.lineTo(x + 32, y + 30); g.fill();      // 白外衣
+    g.fillStyle = '#a3262e'; g.beginPath(); g.moveTo(x - 26, y - 60); g.quadraticCurveTo(x, y - 74, x + 26, y - 60); g.lineTo(x + 22, y - 30); g.lineTo(x - 22, y - 30); g.fill();      // 红披肩
+    g.fillStyle = '#f2b8b8'; g.beginPath(); g.ellipse(x, y - 88, 20, 22, 0, 0, 7); g.fill();      // 粉发后脑
+    g.beginPath(); g.moveTo(x - 20, y - 86); g.lineTo(x - 24, y - 58); g.lineTo(x - 10, y - 66); g.fill(); g.beginPath(); g.moveTo(x + 20, y - 86); g.lineTo(x + 22, y - 60); g.lineTo(x + 8, y - 66); g.fill();
+    g.fillStyle = '#5a2a2a'; g.beginPath(); g.moveTo(x - 12, y - 106); g.lineTo(x - 8, y - 118); g.lineTo(x - 4, y - 106); g.moveTo(x + 4, y - 106); g.lineTo(x + 8, y - 118); g.lineTo(x + 12, y - 106); g.fill();
+    const bx = x + 24 + ux * 40, by = y - 66 + uy * 40, px = -uy, py = ux, pull = 6 + 22 * k;      // 弓在前,弦往回拉
+    g.strokeStyle = '#f3ead8'; g.lineWidth = 7; g.lineCap = 'round'; g.beginPath(); g.moveTo(x + 18, y - 62); g.lineTo(bx, by); g.stroke();      // 持弓手
+    if (k > 0) { const gl = g.createRadialGradient(bx, by, 2, bx, by, 30 + 26 * k); gl.addColorStop(0, 'rgba(255,240,150,' + (.35 + .5 * k) + ')'); gl.addColorStop(1, 'rgba(255,220,80,0)'); g.fillStyle = gl; g.beginPath(); g.arc(bx, by, 30 + 26 * k, 0, 7); g.fill(); }
+    g.strokeStyle = '#3a3550'; g.lineWidth = 4; g.beginPath(); g.moveTo(bx + px * 38, by + py * 38); g.quadraticCurveTo(bx + ux * 16, by + uy * 16, bx - px * 38, by - py * 38); g.stroke();
+    g.strokeStyle = '#ddd'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(bx + px * 38, by + py * 38); g.lineTo(bx - ux * pull, by - uy * pull); g.lineTo(bx - px * 38, by - py * 38); g.stroke();
+    if (k > 0) { g.strokeStyle = '#ffe680'; g.lineWidth = 2.5; g.beginPath(); g.moveTo(bx - ux * pull, by - uy * pull); g.lineTo(bx + ux * 22, by + uy * 22); g.stroke();
+      g.strokeStyle = 'rgba(255,230,120,' + (.4 + .5 * k) + ')'; g.lineWidth = 2; g.beginPath(); g.arc(bx, by, 22 + 8 * Math.sin(R.t * 20), R.t * 6, R.t * 6 + 1.5 + 3 * k); g.stroke(); }
+    g.restore(); },
+  hud(g, R, k) {      // 照实录:左上小地图、右下蓄力键(圈随蓄力走满)、下方血条
+    g.save(); g.fillStyle = 'rgba(20,40,60,.55)'; g.beginPath(); g.arc(34, 172, 24, 0, 7); g.fill(); g.strokeStyle = 'rgba(255,255,255,.7)'; g.lineWidth = 2; g.stroke();
+    g.fillStyle = '#7dba3c'; g.beginPath(); g.arc(30, 176, 12, 0, 7); g.fill(); g.fillStyle = '#5fd3ff'; g.beginPath(); g.moveTo(34, 164); g.lineTo(39, 176); g.lineTo(29, 176); g.fill();
+    const cx = 368, cy = 596; g.fillStyle = 'rgba(0,0,0,.35)'; g.beginPath(); g.arc(cx, cy, 30, 0, 7); g.fill(); g.strokeStyle = 'rgba(255,255,255,.6)'; g.lineWidth = 2; g.stroke();
+    if (k > 0) { g.strokeStyle = k >= 1 ? '#ffe066' : '#f2d03b'; g.lineWidth = 4; g.beginPath(); g.arc(cx, cy, 34, -Math.PI / 2, -Math.PI / 2 + 6.283 * k); g.stroke(); }
+    g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.arc(cx + 6, cy + 6, 16, Math.PI * .75, Math.PI * 1.75); g.stroke();
+    g.lineWidth = 2; g.beginPath(); g.moveTo(cx - 10, cy + 10); g.lineTo(cx + 12, cy - 12); g.lineTo(cx + 5, cy - 12); g.moveTo(cx + 12, cy - 12); g.lineTo(cx + 12, cy - 5); g.stroke();
+    g.fillStyle = 'rgba(0,0,0,.4)'; g.fillRect(150, 626, 120, 5); g.fillStyle = '#8fe04a'; g.fillRect(150, 626, 120, 5); g.restore(); },
+  draw(g, R) { const S = this.S; this.bg(g, R); if (!S) return; const C = this.C;
+    const k = S.hold ? Math.min(1, S.h / C.shrink) : 0;
+    if (S.ph === 'play') {
+      const warn = S.mode === 'stop' && S.mt < C.warn, sc = 0.7 + 0.7 * (S.y - 170) / 350;      // 远小近大
+      this.critter(g, R, S.x + (warn ? Math.sin(S.t * 60) * 2 : 0), S.y, sc, S.mode === 'run', warn);
+      if (warn) R.label('!', S.x + 20, S.y - 40 * sc, 20, '#ff5252');
+      const r = this.r(), gr = S.hold && r <= C.green, col = S.hold ? (gr ? (S.mode === 'stop' ? '#7CFC00' : '#ff5252') : '#fff') : 'rgba(255,255,255,.6)';
+      g.strokeStyle = col; g.lineWidth = 2;      // 准星:中间小十字,蓄力时外圈收紧
+      g.beginPath(); g.moveTo(S.x - 6, S.y - 4); g.lineTo(S.x + 6, S.y - 4); g.moveTo(S.x, S.y - 10); g.lineTo(S.x, S.y + 2); g.stroke();
+      if (S.hold) { g.lineWidth = 3; g.beginPath(); g.arc(S.x, S.y, r, 0, 7); g.stroke();
+        for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + Math.PI / 4; g.beginPath(); g.moveTo(S.x + Math.cos(a) * r, S.y + Math.sin(a) * r); g.lineTo(S.x + Math.cos(a) * (r + 8), S.y + Math.sin(a) * (r + 8)); g.stroke(); } }
+    }
+    if (S.shot != null && S.t - S.shot < 0.25) { const q = (S.t - S.shot) / 0.25, sx = R.me.x, sy = R.me.y;      // 黄光箭迹
+      g.strokeStyle = 'rgba(255,236,120,' + (1 - q) + ')'; g.lineWidth = 4; g.beginPath(); g.moveTo(sx + (S.x - sx) * q * .6, sy + (S.y - sy) * q * .6); g.lineTo(sx + (S.x - sx) * Math.min(1, q * 1.6), sy + (S.y - sy) * Math.min(1, q * 1.6)); g.stroke(); }
+    this.archer(g, R, k, [S.x, S.y]);
+    this.hud(g, R, k); },
   tip(R) { const S = this.S; return S.hold ? (this.r() <= this.C.green ? (S.mode === 'stop' ? '绿了!松手' : '它在跑!') : '蓄力中…') : '按住蓄力'; },
 };
 

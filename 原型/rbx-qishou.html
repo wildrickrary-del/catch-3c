@@ -20,7 +20,7 @@ window.GAME = {
   me: { x: 210, y: 600 },
   C: { closeV: 70, sprintV: -60, jumpGap: 120, alignX: 48, jumpT: 0.45, tame: 2.6, drain: 0.5, fleeGap: 430, btn: [352, 590, 40] },
   init(R) { this.S = { ph: 'play', mode: 'chase', t: 0, px: 210, steer: 210, tx: 210, ty: 300, gap: 300, sprint: 0, scroll: 0,
-    jt: 0, jx0: 0, jy0: 0, tame: 0, hold: false, buck: 0, hearts: [], miss: [] }; },
+    jt: 0, jx0: 0, jy0: 0, tame: 0, hold: false, buck: 0, hearts: [], miss: [], dust: [], big: 0 }; },
   inBtn(x, y) { const b = this.C.btn; return Math.hypot(x - b[0], y - b[1]) <= b[2] + 8; },
   down(x, y, R) { const S = this.S, C = this.C; if (S.ph !== 'play') return;
     if (S.mode === 'chase' && this.inBtn(x, y)) { this.jump(R); return; }
@@ -34,6 +34,9 @@ window.GAME = {
   update(dt, R) { const S = this.S, C = this.C; S.t += dt;
     for (const m of S.miss) m.l -= dt; S.miss = S.miss.filter(m => m.l > 0);
     for (const h of S.hearts) { h.y -= 60 * dt; h.l -= dt; } S.hearts = S.hearts.filter(h => h.l > 0);
+    for (const d of S.dust) { d.x += d.vx * dt; d.y += d.vy * dt; d.l -= dt; } S.dust = S.dust.filter(d => d.l > 0); if (S.big > 0) S.big -= dt;
+    if (S.ph === 'play' && S.mode !== 'jump' && Math.random() < dt * 14) { const rx = S.mode === 'ride' ? S.tx : S.px, ry = S.mode === 'ride' ? S.ty + 28 : 628;      // 跑起来身后扬土(实录)
+      S.dust.push({ x: rx + (Math.random() - 0.5) * 40, y: ry, vx: (Math.random() - 0.5) * 40, vy: 40 + Math.random() * 40, l: 0.5, r: 6 + Math.random() * 6 }); }
     if (S.ph !== 'play') return;
     // 目标左右蛇行,偶尔冲刺拉开距离
     S.tx = 210 + Math.sin(S.t * 1.3) * 110 + Math.sin(S.t * 3.1) * 25;
@@ -45,8 +48,8 @@ window.GAME = {
       if (S.gap > C.fleeGap) { S.ph = 'gone'; R.flee(S.tx, S.ty, '被它甩开了'); } }
     else if (S.mode === 'jump') { S.jt += dt;
       if (S.jt >= C.jumpT) {
-        if (S.hit) { S.mode = 'ride'; R.sfx.thump(); R.quake = 0.12; R.bump(S.tx, S.ty, 1.15); R.say('跳上去了!按住抓紧', '#fff27a'); }
-        else { S.mode = 'chase'; S.gap += 140; R.sfx.step(); R.say(S.gap - 140 > C.jumpGap ? '还太远,跳空了' : '没对准,跳空了', '#ffd0c8'); S.px = S.jx0; } } }
+        if (S.hit) { S.mode = 'ride'; R.sfx.thump(); R.quake = 0.12; R.bump(S.tx, S.ty, 1.15); this.puff(S.tx, S.ty + 20, 14); R.say('跳上去了!按住抓紧', '#fff27a'); }
+        else { S.mode = 'chase'; S.gap += 140; R.sfx.step(); this.puff(S.jx0 + (S.tx - S.jx0) * 0.5, 600 - S.gap * 0.3 + 30, 8); R.say(S.gap - 140 > C.jumpGap ? '还太远,跳空了' : '没对准,跳空了', '#ffd0c8'); S.px = S.jx0; } } }
     else if (S.mode === 'ride') { S.scroll += 300 * dt;
       S.buck = Math.sin(S.t * 9) * (S.hold ? 3 : 8);
       if (S.hold) S.tame = Math.min(1, S.tame + dt / C.tame); else S.tame = Math.max(0, S.tame - C.drain * dt);
@@ -54,45 +57,92 @@ window.GAME = {
       if (S.tame >= 1) { const x = S.tx, y = S.ty - 10;
         for (let i = 0; i < 6; i++) S.hearts.push({ x: x + R.rnd(-40, 40), y: y - R.rnd(30, 70), l: 1.2 });
         if (!R.throwJar(x, y)) { S.tame = 0.9; return; }
-        S.ph = 'gone'; R.sfx.win(); R.result([{ x, y, ok: true }]); } } },
-  drawDino(g, x, y, s, color, rider) {
-    g.fillStyle = 'rgba(0,0,0,.22)'; g.beginPath(); g.ellipse(x, y + 26 * s, 34 * s, 10 * s, 0, 0, 7); g.fill();
-    g.fillStyle = color; g.beginPath(); g.ellipse(x, y, 30 * s, 22 * s, 0, 0, 7); g.fill();
-    g.beginPath(); g.ellipse(x, y - 34 * s, 12 * s, 22 * s, 0, 0, 7); g.fill();
-    g.beginPath(); g.arc(x, y - 56 * s, 13 * s, 0, 7); g.fill();
-    const k = Math.sin(this.S.t * 14) * 5 * s; g.fillRect(x - 20 * s, y + 12 * s + k, 9 * s, 16 * s); g.fillRect(x + 11 * s, y + 12 * s - k, 9 * s, 16 * s);
-    g.fillStyle = '#222'; g.beginPath(); g.arc(x - 5 * s, y - 58 * s, 2.2 * s, 0, 7); g.arc(x + 5 * s, y - 58 * s, 2.2 * s, 0, 7); g.fill(); },
-  draw(g, R) { const S = this.S, C = this.C; if (!S) return;
-    // 草地往下滚 = 在往前跑
-    g.fillStyle = 'rgba(255,255,255,.08)'; for (let i = 0; i < 12; i++) { const y = ((i * 80 + S.scroll) % 960) - 120; g.fillRect(0, y, 420, 30); }
-    for (let i = 0; i < 6; i++) { const y = ((i * 170 + S.scroll * 1.1) % 1020) - 120, x = i % 2 ? 30 : 390;
-      g.fillStyle = '#5b3b1c'; g.fillRect(x - 4, y, 8, 26); g.fillStyle = '#3f8f3a'; g.beginPath(); g.arc(x, y - 6, 24, 0, 7); g.fill(); }
+        S.big = 1.4; R.sfx.hit(); S.ph = 'gone'; R.sfx.win(); R.result([{ x, y, ok: true }]); } } },
+  puff(x, y, n) { for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, v = 60 + Math.random() * 90;
+    this.S.dust.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.4 - 20, l: 0.6, r: 7 + Math.random() * 8 }); } },
+  // 方块风(实录是方块拼的低多边形):目标是长脖子走禽,坐骑是带尾巴的恐龙,都从背后看
+  box(g, x, y, w, h, c, top) { g.fillStyle = c; g.fillRect(x, y, w, h); if (top) { g.fillStyle = top; g.fillRect(x, y, w, Math.max(2, h * 0.22)); } },
+  drawDino(g, x, y, s, kind) { const k = Math.sin(this.S.t * 14) * 5 * s, B = this.box;
+    g.fillStyle = 'rgba(0,40,0,.25)'; g.beginPath(); g.ellipse(x, y + 26 * s, 34 * s, 9 * s, 0, 0, 7); g.fill();
+    if (kind === 'bird') {      // 目标:粉色长脖子走禽
+      B(g, x - 14 * s, y - 2 * s + k, 8 * s, 28 * s - k, '#c9566c'); B(g, x + 6 * s, y - 2 * s - k, 8 * s, 28 * s + k, '#c9566c');
+      B(g, x - 26 * s, y - 30 * s, 52 * s, 32 * s, '#ff8fa3', '#ffb3c1');
+      B(g, x - 14 * s, y - 8 * s, 28 * s, 12 * s, '#ffd1da');      // 屁股绒毛(朝着你)
+      B(g, x - 6 * s, y - 74 * s, 12 * s, 46 * s, '#ff8fa3', '#ffb3c1');
+      B(g, x - 10 * s, y - 90 * s, 20 * s, 18 * s, '#ff8fa3', '#ffc2cf');
+      B(g, x + 8 * s, y - 84 * s, 10 * s, 6 * s, '#ffb347');
+    } else {      // 坐骑:黄褐色带纹恐龙,尾巴朝你
+      B(g, x - 16 * s, y + 4 * s + k, 10 * s, 22 * s - k, '#9a6a2c'); B(g, x + 6 * s, y + 4 * s - k, 10 * s, 22 * s + k, '#9a6a2c');
+      B(g, x - 28 * s, y - 22 * s, 56 * s, 30 * s, '#e3b55c', '#f2d08a');
+      g.fillStyle = '#8a5a22'; for (let i = -1; i <= 1; i++) g.fillRect(x + i * 14 * s - 3 * s, y - 22 * s, 6 * s, 30 * s);
+      g.fillStyle = '#d29a45'; g.beginPath(); g.moveTo(x - 12 * s, y + 4 * s); g.lineTo(x + 12 * s, y + 4 * s); g.lineTo(x + 4 * s + k, y + 34 * s); g.lineTo(x - 4 * s + k, y + 34 * s); g.fill();
+      B(g, x - 9 * s, y - 46 * s, 18 * s, 26 * s, '#e3b55c', '#f2d08a');
+    } },
+  heart(g, x, y, r, c) { g.fillStyle = c; g.beginPath(); g.moveTo(x, y + r * 0.9);
+    g.bezierCurveTo(x - r * 1.4, y - r * 0.1, x - r * 0.6, y - r * 1.1, x, y - r * 0.35);
+    g.bezierCurveTo(x + r * 0.6, y - r * 1.1, x + r * 1.4, y - r * 0.1, x, y + r * 0.9); g.fill(); },
+  draw(g, R) { const S = this.S, C = this.C; if (!S) return; const HZ = 178;
+    // 天空:亮蓝渐变 + 方块云(实录)
+    let gr = g.createLinearGradient(0, 0, 0, HZ); gr.addColorStop(0, '#4fb3f0'); gr.addColorStop(1, '#bfe6ff'); g.fillStyle = gr; g.fillRect(0, 0, 420, HZ);
+    g.fillStyle = 'rgba(255,255,255,.9)'; for (let i = 0; i < 4; i++) { const cx = ((i * 140 - S.t * 6) % 560 + 560) % 560 - 70, cy = 80 + (i % 2) * 34;
+      g.fillRect(cx, cy, 70, 16); g.fillRect(cx + 14, cy - 12, 38, 14); }
+    // 远处:绿色方块山 + 两侧米色崖壁
+    g.fillStyle = '#5fbf4a'; for (let i = 0; i < 7; i++) { const w = 70 + (i * 37) % 50, h = 14 + (i * 23) % 22; g.fillRect(i * 64 - 20, HZ - h, w, h); }
+    g.fillStyle = '#d9cfb8'; g.beginPath(); g.moveTo(0, 110); g.lineTo(60, 120); g.lineTo(70, HZ + 6); g.lineTo(0, 300); g.fill();
+    g.beginPath(); g.moveTo(420, 100); g.lineTo(350, 116); g.lineTo(346, HZ + 6); g.lineTo(420, 320); g.fill();
+    g.fillStyle = '#5fbf4a'; g.fillRect(0, 104, 62, 10); g.fillRect(350, 94, 70, 10);
+    // 草地:近亮远暗,横纹按透视往下滚 = 在往前跑
+    gr = g.createLinearGradient(0, HZ, 0, 740); gr.addColorStop(0, '#62c23f'); gr.addColorStop(1, '#8fe35a'); g.fillStyle = gr;
+    g.beginPath(); g.moveTo(70, HZ); g.lineTo(346, HZ); g.lineTo(420, 320); g.lineTo(420, 740); g.lineTo(0, 740); g.lineTo(0, 300); g.fill();
+    const fr = (S.scroll / 140) % 1; g.fillStyle = 'rgba(255,255,255,.10)';
+    for (let i = 0; i < 16; i += 2) { const d0 = i + 1 - fr, y0 = HZ + 560 / (d0 + 0.5), y1 = HZ + 560 / (d0 + 1.5); g.fillRect(0, y1, 420, y0 - y1); }
+    // 两侧方块树(平顶伞形)和灰石块,远小近大往下走
+    const props = [];
+    for (let i = 0; i < 10; i++) { const d = ((i * 1.7 - S.scroll / 140) % 17 + 17) % 17 + 0.35, sc = 1 / (d + 0.5), side = i % 2 ? 1 : -1;
+      props.push({ d, sc, x: 210 + side * (70 + 420 * sc), y: HZ + 560 * sc, rock: i % 3 === 2 }); }
+    props.sort((a, b) => b.d - a.d);
+    for (const p of props) { const s = p.sc * 2.2;
+      if (p.rock) { this.box(g, p.x - 18 * s, p.y - 26 * s, 36 * s, 26 * s, '#9aa3a8', '#c4cbcf'); continue; }
+      this.box(g, p.x - 5 * s, p.y - 60 * s, 10 * s, 60 * s, '#8a5a2b');
+      this.box(g, p.x - 40 * s, p.y - 76 * s, 80 * s, 18 * s, '#3f9e3a', '#6fd35a'); this.box(g, p.x - 24 * s, p.y - 88 * s, 48 * s, 14 * s, '#3f9e3a', '#6fd35a'); }
+    // 速度线
+    if (S.ph === 'play' && S.mode !== 'jump') { g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 2;
+      for (let i = 0; i < 6; i++) { const yy = ((i * 97 + S.scroll * 3) % 520) + 200, xx = i % 2 ? 12 + (i * 7) % 20 : 408 - (i * 7) % 20; g.beginPath(); g.moveTo(xx, yy); g.lineTo(xx + (i % 2 ? -4 : 4), yy + 30); g.stroke(); } }
+    for (const d of S.dust) { g.fillStyle = 'rgba(214,196,150,' + Math.min(0.7, d.l * 1.4) + ')'; g.fillRect(d.x - d.r / 2, d.y - d.r / 2, d.r, d.r); }
     const riding = S.mode === 'ride' || (S.ph === 'gone' && S.tame >= 1);
-    // 目标脚下的黄圈 = 能跳的地方
+    // 目标脚下的黄圈 = 能跳的地方(实录地上黄圈)
     if (S.ph === 'play' && (S.mode === 'chase' || S.mode === 'jump')) { const ok = S.gap <= C.jumpGap && Math.abs(S.px - S.tx) <= C.alignX;
-      g.strokeStyle = ok ? '#fff27a' : 'rgba(255,230,90,.55)'; g.lineWidth = ok ? 6 : 3; g.beginPath(); g.ellipse(S.tx, S.ty + 30, 52, 16, 0, 0, 7); g.stroke(); }
-    const ts = 0.75 + 0.35 * (1 - S.gap / 430);
-    if (S.ph === 'play' || riding) this.drawDino(g, S.tx + (S.mode === 'ride' ? S.buck : 0), S.ty, riding ? 1.1 : ts, this.color);
-    // 驯服圈(它头上)
-    if (riding || S.mode === 'ride') { const x = S.tx + S.buck, y = S.ty - 100;
-      g.lineWidth = 8; g.strokeStyle = 'rgba(0,0,0,.35)'; g.beginPath(); g.arc(x, y, 22, 0, 7); g.stroke();
-      g.strokeStyle = '#7ee081'; g.beginPath(); g.arc(x, y, 22, -Math.PI / 2, -Math.PI / 2 + S.tame * Math.PI * 2); g.stroke();
-      R.label(Math.round(S.tame * 100) + '%', x, y, 12, '#fff'); }
-    // 坐骑 + 你
-    if (S.mode === 'chase' || (S.mode === 'jump')) { const mx = S.mode === 'jump' ? S.jx0 : S.px; this.drawDino(g, mx, 600, 1.0, '#c98a4b'); }
-    if (S.mode === 'chase') R.person(S.px, 560, { walk: false });
-    else if (S.mode === 'jump') { const p = S.jt / C.jumpT, tx = S.hit ? S.tx : S.jx0 + (S.tx - S.jx0) * 0.5, ty = S.hit ? S.ty - 40 : 600 - S.gap * 0.5;
-      R.person(S.jx0 + (tx - S.jx0) * p, 560 + (ty - 560) * p - Math.sin(p * Math.PI) * 90, { tag: false }); }
-    else if (riding) R.person(S.tx + S.buck, S.ty - 40, { tag: false });
-    for (const h of S.hearts) { g.globalAlpha = Math.min(1, h.l * 2); R.label('♥', h.x, h.y, 22, '#ff5c8a', false); g.globalAlpha = 1; }
-    // 跳 键
+      g.strokeStyle = ok ? '#fff27a' : 'rgba(255,230,90,.6)'; g.lineWidth = ok ? 6 : 3; g.beginPath(); g.ellipse(S.tx, S.ty + 30, 52, 16, 0, 0, 7); g.stroke();
+      if (ok) { g.strokeStyle = 'rgba(255,242,122,.45)'; g.lineWidth = 10; g.beginPath(); g.ellipse(S.tx, S.ty + 30, 60 + Math.sin(S.t * 10) * 4, 20, 0, 0, 7); g.stroke(); } }
+    const ts = 0.75 + 0.35 * (1 - S.gap / 430), bx0 = S.tx + (S.mode === 'ride' ? S.buck : 0);
+    if (S.ph === 'play' || riding) { this.drawDino(g, bx0, S.ty, riding ? 1.1 : ts, 'bird');
+      if (!riding) R.label('野生 · 走禽', S.tx, S.ty - 104 * ts, 11, '#fff'); }
+    // 驯服条:头上深绿牌子 + 绿条(实录"驯服中"牌子)
+    if (riding) { const x = bx0, y = S.ty - 132;
+      g.fillStyle = 'rgba(20,60,30,.85)'; g.beginPath(); g.roundRect(x - 62, y - 16, 124, 34, 6); g.fill(); g.strokeStyle = '#7ee081'; g.lineWidth = 2; g.stroke();
+      g.fillStyle = 'rgba(0,0,0,.45)'; g.fillRect(x - 52, y + 4, 104, 8); g.fillStyle = '#7ee081'; g.fillRect(x - 52, y + 4, 104 * S.tame, 8);
+      R.label((S.tame >= 1 ? '驯服成功!' : '驯服中 ') + (S.tame >= 1 ? '' : Math.round(S.tame * 100) + '%'), x, y - 5, 12, '#eaffea'); }
+    // 坐骑 + 你(背后视角)
+    if (S.mode === 'chase' || (S.mode === 'jump')) { const mx = S.mode === 'jump' ? S.jx0 : S.px; this.drawDino(g, mx, 600, 1.0, 'mount'); }
+    if (S.mode === 'chase') R.person(S.px, 572, { walk: false });
+    else if (S.mode === 'jump') { const p = S.jt / C.jumpT, tx = S.hit ? S.tx : S.jx0 + (S.tx - S.jx0) * 0.5, ty = S.hit ? S.ty - 26 : 600 - S.gap * 0.5;
+      R.person(S.jx0 + (tx - S.jx0) * p, 572 + (ty - 572) * p - Math.sin(p * Math.PI) * 90, { tag: false }); }
+    else if (riding) R.person(bx0, S.ty - 26, { tag: false });
+    for (const h of S.hearts) { g.globalAlpha = Math.min(1, h.l * 2); this.heart(g, h.x, h.y, 9, '#ff3d6e'); g.globalAlpha = 1; }
+    // 驯服成那一下:中间一颗大红心弹出来(实录)
+    if (S.big > 0) { const k = 1.4 - S.big, sc = k < 0.25 ? k / 0.25 * 1.3 : 1.3 - Math.min(0.3, (k - 0.25)), x = bx0, y = S.ty - 190;
+      g.globalAlpha = Math.min(1, S.big * 2); this.heart(g, x, y, 34 * sc, '#e0143c'); this.heart(g, x - 6 * sc, y - 8 * sc, 12 * sc, 'rgba(255,255,255,.5)'); g.globalAlpha = 1; }
+    // 跳 键:右下深绿圆钮 + 上箭头(实录右侧圆钮)
     if (S.ph === 'play' && S.mode === 'chase') { const [bx, by, br] = C.btn; const ok = S.gap <= C.jumpGap && Math.abs(S.px - S.tx) <= C.alignX;
-      g.fillStyle = ok ? 'rgba(255,230,80,.9)' : 'rgba(255,255,255,.35)'; g.beginPath(); g.arc(bx, by, br, 0, 7); g.fill();
-      R.label('跳', bx, by, 22, ok ? '#3a2a00' : '#fff', false); }
-    // 距离条
+      g.fillStyle = 'rgba(15,40,25,.8)'; g.beginPath(); g.arc(bx, by, br, 0, 7); g.fill();
+      g.strokeStyle = ok ? '#fff27a' : 'rgba(255,255,255,.55)'; g.lineWidth = ok ? 5 : 3; g.beginPath(); g.arc(bx, by, br - 2, 0, 7); g.stroke();
+      g.fillStyle = ok ? '#fff27a' : '#7ee081'; g.beginPath(); g.moveTo(bx, by - 22); g.lineTo(bx + 14, by - 6); g.lineTo(bx - 14, by - 6); g.fill(); g.fillRect(bx - 5, by - 7, 10, 10);
+      R.label('跳', bx, by + 16, 15, ok ? '#fff27a' : '#fff', false); }
+    // 距离条:左上方小牌(实录左上绿黄条)
     if (S.ph === 'play' && S.mode !== 'ride') { const k = R.clamp(1 - (S.gap - 60) / (C.fleeGap - 60), 0, 1);
-      g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(40, 96, 340, 10); g.fillStyle = k > 0.8 ? '#fff27a' : '#9fd3ff'; g.fillRect(40, 96, 340 * k, 10);
-      R.label(S.gap > C.fleeGap - 80 ? '快甩开了' : '追近', 40, 86, 11, '#fff', true, 'left'); } },
+      g.fillStyle = 'rgba(0,0,0,.5)'; g.beginPath(); g.roundRect(68, 136, 150, 30, 5); g.fill();
+      g.fillStyle = 'rgba(255,255,255,.2)'; g.fillRect(74, 154, 138, 7); g.fillStyle = k > 0.8 ? '#fff27a' : '#f2c14e'; g.fillRect(74, 154, 138 * k, 7);
+      R.label(S.gap > C.fleeGap - 80 ? '快甩开了' : '追近', 74, 145, 11, '#fff', true, 'left'); } },
   tip(R) { const S = this.S, C = this.C; if (S.ph !== 'play') return '';
     if (S.mode === 'ride') return S.hold ? '抓紧了,驯服圈在涨' : '按住屏幕抓紧!';
     if (S.mode === 'jump') return '跳!';

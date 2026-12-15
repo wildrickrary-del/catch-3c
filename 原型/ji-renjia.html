@@ -13,14 +13,14 @@ canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*7
 // 实录:野猪在草地上溜达,人在场上放下罗网;它发现人就直冲过来,"就算没丢中,被发现后它也会自投罗网";第 7 秒罗网落地成圈,捕获数 +1。
 // 这里:点地面 = 扔一张罗网(= 一个罐子),落地成圈留在那;落下时罩住它、或它冲过来踩进圈,都算抓到。它撞到你就跑了。
 window.GAME = {
-  sys: '基础', name: '扔夹等它踩', beat: '它发现你直冲过来,网就铺在它必经的路上', color: '#a0745a', bg: '#4f7a45',
+  sys: '基础', name: '扔夹等它踩', beat: '它发现你直冲过来,网就铺在它必经的路上', color: '#a0745a', bg: '#2e5a3c',
   limit: 0,      // 12-15 用户"基础不限时":本抓法用户分在"基础",不限时(原 15 秒)
   flashColor: '#ffd54a',
   how: ['它在草地上溜达,过一会儿会发现你', '发现你后它会直冲过来', '点地面扔罗网:罩住它、或铺在它冲过来的路上'],
   C: { walk: 50, notice: [2.5, 3.5], alert: 0.6, charge: 230, netR: 38, fly: 0.35 },
   me: { x: 210, y: 610 },
   init(R) { this.S = { ph: 'play', t: 0, x: R.rnd(90, 330), y: R.rnd(180, 300), a: Math.random() * 6.28, mode: 'roam', mt: R.rnd(this.C.notice[0], this.C.notice[1]), net: null, fly: [], turn: 1 }; },
-  catchAt(x, y, R) { const S = this.S; S.ph = 'gone'; S.x = x; S.y = y; R.sfx.net(); R.bump(x, y, 1.12); R.result([{ x, y, ok: true }]); },
+  catchAt(x, y, R) { const S = this.S; S.ph = 'gone'; S.x = x; S.y = y; S.cat = S.t; R.sfx.net(); R.sfx.zap(); R.quake = Math.max(R.quake, 0.12); R.bump(x, y, 1.12); R.result([{ x, y, ok: true }]); },
   down(x, y, R) { const S = this.S; if (S.ph !== 'play' || y < 140 || y > 580) return;
     if (!R.throwJar(x, y)) return; S.fly.push({ x, y, t: 0 }); },
   move() {}, up() {},
@@ -39,18 +39,75 @@ window.GAME = {
       S.st = (S.st || 0) - dt; if (S.st <= 0) { S.st = 0.15; R.sfx.step(); R.quake = Math.max(R.quake, 0.03); }
       if (R.dist(S.x, S.y, R.me.x, R.me.y - 20) < 28) { S.ph = 'gone'; R.quake = 0.25; R.flee(S.x, S.y, '它撞翻你跑了'); return; } }
     if (S.net && R.dist(S.net.x, S.net.y, S.x, S.y) <= C.netR * 0.8) { R.say('自投罗网!', '#c9ffcf'); this.catchAt(S.net.x, S.net.y, R); } },
+  // 12-15 照实录画:黄昏草地 + 远处深色树和蓝灰石头、红褐灌木;背后视角(远小近大);扔出去的是发青光的捕兽装置,落地铺成青色网圈;抓到冒青色光柱 + 光点;左上小地图和任务条、右下道具键。
+  sc(y) { return 0.55 + 0.45 * Math.max(0, Math.min(1, (y - 150) / 460)); },
+  bg(g, R) { const W = 420;
+    let gr = g.createLinearGradient(0, 64, 0, 170); gr.addColorStop(0, '#1d3b4a'); gr.addColorStop(1, '#3f6f6a'); g.fillStyle = gr; g.fillRect(0, 0, W, 170);
+    g.fillStyle = '#1f3a2c'; for (let i = 0; i < 9; i++) { const x = (i * 53 + 10) % 440, h = 60 + (i * 37) % 40; g.beginPath(); g.ellipse(x, 150 - h / 2, 30, h / 2, 0, 0, 7); g.fill(); }      // 远树
+    g.fillStyle = '#5a6f80'; g.beginPath(); g.moveTo(-10, 175); g.lineTo(30, 120); g.lineTo(95, 112); g.lineTo(130, 175); g.fill();      // 远处蓝灰大石
+    g.fillStyle = '#6f8494'; g.beginPath(); g.moveTo(30, 120); g.lineTo(95, 112); g.lineTo(80, 140); g.fill();
+    gr = g.createLinearGradient(0, 150, 0, 740); gr.addColorStop(0, '#2e5a3c'); gr.addColorStop(0.5, '#3f7a45'); gr.addColorStop(1, '#4f8a4a'); g.fillStyle = gr; g.fillRect(0, 150, W, 600);
+    g.strokeStyle = 'rgba(120,180,110,.5)'; g.lineWidth = 1.5;      // 草叶,远小近大
+    for (let i = 0; i < 70; i++) { const y = 160 + (i * 97) % 560, x = (i * 131) % 420, s = this.sc(y) * 7; g.beginPath(); g.moveTo(x - s, y); g.lineTo(x - s * 0.6, y - s * 1.4); g.moveTo(x, y); g.lineTo(x + s * 0.2, y - s * 1.8); g.moveTo(x + s, y); g.lineTo(x + s * 0.7, y - s * 1.3); g.stroke(); }
+    const bush = (x, y) => { const s = this.sc(y); g.fillStyle = '#7a3b2c'; for (let k = 0; k < 5; k++) { g.beginPath(); g.arc(x + (k - 2) * 11 * s, y - (k % 2) * 9 * s, 14 * s, 0, 7); g.fill(); } g.fillStyle = '#a0523a'; g.beginPath(); g.arc(x - 6 * s, y - 12 * s, 8 * s, 0, 7); g.fill(); };
+    bush(30, 230); bush(395, 300); bush(20, 470); bush(400, 520);
+    const rock = (x, y, r) => { const s = this.sc(y); g.fillStyle = '#4f6878'; g.beginPath(); g.ellipse(x, y, r * s, r * 0.6 * s, 0, Math.PI, 0); g.fill(); g.fillStyle = '#6d8796'; g.beginPath(); g.ellipse(x - r * 0.25 * s, y - r * 0.25 * s, r * 0.5 * s, r * 0.25 * s, 0, 0, 7); g.fill(); };
+    rock(360, 200, 34); rock(60, 380, 30); },
+  boar(g, x, y, s, a, run, t) { const dir = Math.cos(a) >= 0 ? 1 : -1, lg = Math.sin(t * (run ? 22 : 8)) * 4 * s;
+    g.save(); g.translate(x, y); g.scale(dir * s, s);
+    g.fillStyle = 'rgba(0,0,0,.3)'; g.beginPath(); g.ellipse(0, 4, 24, 6, 0, 0, 7); g.fill();
+    g.strokeStyle = '#3a2a22'; g.lineWidth = 5; g.lineCap = 'round'; g.beginPath(); g.moveTo(-13, -4); g.lineTo(-13 + lg, 4); g.moveTo(-5, -4); g.lineTo(-5 - lg, 4); g.moveTo(8, -4); g.lineTo(8 + lg, 4); g.moveTo(14, -4); g.lineTo(14 - lg, 4); g.stroke();
+    g.fillStyle = '#5b4032'; g.beginPath(); g.ellipse(0, -14, 22, 13, 0, 0, 7); g.fill();
+    g.fillStyle = '#3d2a21'; g.beginPath(); g.moveTo(-14, -25); for (let k = 0; k < 6; k++) g.lineTo(-10 + k * 4, -31 + (k % 2) * 5); g.lineTo(10, -25); g.fill();      // 鬃毛
+    g.fillStyle = '#6b4c3b'; g.beginPath(); g.ellipse(22, -12, 10, 8, 0.2, 0, 7); g.fill();
+    g.fillStyle = '#8a6450'; g.beginPath(); g.ellipse(31, -9, 4, 4, 0, 0, 7); g.fill();
+    g.fillStyle = '#f3ead8'; g.beginPath(); g.moveTo(27, -6); g.lineTo(32, -1); g.lineTo(28, -4); g.fill();      // 獠牙
+    g.fillStyle = '#4a3328'; g.beginPath(); g.moveTo(17, -19); g.lineTo(20, -26); g.lineTo(23, -18); g.fill();
+    g.fillStyle = run ? '#ff6b5a' : '#111'; g.beginPath(); g.arc(25, -14, 1.8, 0, 7); g.fill(); g.restore(); },
+  netRing(g, x, y, r, t, k) { const s = this.sc(y), ry = r * 0.45 * s / (s || 1) * s;
+    g.save(); g.globalAlpha = k; g.fillStyle = 'rgba(90,230,230,.15)'; g.beginPath(); g.ellipse(x, y, r, ry, 0, 0, 7); g.fill();
+    g.strokeStyle = 'rgba(120,240,240,' + (0.7 + 0.3 * Math.sin(t * 6)) + ')'; g.lineWidth = 3; g.shadowColor = '#6ff'; g.shadowBlur = 12; g.beginPath(); g.ellipse(x, y, r, ry, 0, 0, 7); g.stroke(); g.shadowBlur = 0;
+    g.beginPath(); g.ellipse(x, y, r, ry, 0, 0, 7); g.clip(); g.strokeStyle = 'rgba(150,250,250,.4)'; g.lineWidth = 1;
+    for (let q = -r; q <= r; q += 9) { g.beginPath(); g.moveTo(x + q - ry, y - ry); g.lineTo(x + q + ry, y + ry); g.moveTo(x + q + ry, y - ry); g.lineTo(x + q - ry, y + ry); g.stroke(); } g.restore();
+    g.fillStyle = '#d9f6ff'; g.beginPath(); g.arc(x, y - 3, 5 * s, 0, 7); g.fill(); },
+  hero(g, R) { const x = R.me.x, y = R.me.y; R.meDrawn = true;      // 背后视角的人:浅色裙装、浅金头发,扔的时候右手举起
+    g.fillStyle = 'rgba(0,0,0,.3)'; g.beginPath(); g.ellipse(x, y, 16, 5, 0, 0, 7); g.fill();
+    g.strokeStyle = '#e9dccb'; g.lineWidth = 5; g.lineCap = 'round'; g.beginPath(); g.moveTo(x - 5, y - 16); g.lineTo(x - 5, y); g.moveTo(x + 5, y - 16); g.lineTo(x + 5, y); g.stroke();
+    g.fillStyle = '#f1e6d6'; g.beginPath(); g.moveTo(x - 9, y - 44); g.lineTo(x + 9, y - 44); g.lineTo(x + 15, y - 14); g.lineTo(x - 15, y - 14); g.fill();
+    g.fillStyle = '#c9a77a'; g.fillRect(x - 10, y - 30, 20, 3);
+    const up = R.arm > 0, to = R.armTo || [x, y - 120], d = R.dist(x + 9, y - 40, to[0], to[1]) || 1;
+    g.strokeStyle = '#f6e2cc'; g.lineWidth = 4; g.beginPath(); g.moveTo(x - 9, y - 40); g.lineTo(x - 13, y - 24);
+    if (up) { g.moveTo(x + 9, y - 40); g.lineTo(x + 9 + (to[0] - x) / d * 22, y - 40 + (to[1] - y + 40) / d * 22); } else { g.moveTo(x + 9, y - 40); g.lineTo(x + 13, y - 24); } g.stroke();
+    if (!up && !this.S.fly.length) { g.fillStyle = '#7ff3f3'; g.shadowColor = '#6ff'; g.shadowBlur = 10; g.beginPath(); g.arc(x + 14, y - 22, 4, 0, 7); g.fill(); g.shadowBlur = 0; }      // 手里的捕兽装置
+    g.fillStyle = '#f3dc8a'; g.beginPath(); g.arc(x, y - 52, 10, 0, 7); g.fill(); g.beginPath(); g.moveTo(x - 10, y - 52); g.lineTo(x - 8, y - 32); g.lineTo(x + 8, y - 32); g.lineTo(x + 10, y - 52); g.fill();      // 后脑勺 + 长发
+    g.fillStyle = '#fff'; g.beginPath(); g.arc(x + 6, y - 60, 3, 0, 7); g.fill(); },
+  ui(g, R) {      // 左上小地图 + 任务条;右下道具键
+    g.fillStyle = 'rgba(20,40,50,.7)'; g.beginPath(); g.arc(34, 168, 26, 0, 7); g.fill(); g.strokeStyle = '#d9c9a0'; g.lineWidth = 2; g.stroke();
+    g.fillStyle = '#ffd24a'; g.beginPath(); g.moveTo(34, 160); g.lineTo(39, 172); g.lineTo(29, 172); g.fill();
+    if (this.S.ph === 'play') { g.fillStyle = '#ff8a5a'; g.beginPath(); g.arc(34 + (this.S.x - 210) / 14, 168 + (this.S.y - 610) / 24, 2.5, 0, 7); g.fill(); }
+    g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(0, 200, 120, 34); R.label('▶ 捕获野猪', 8, 210, 11, '#ffe9a8', true, 'left'); R.label('已捕获 ' + R.got + ' / 1', 8, 225, 10, '#cfe', true, 'left');
+    const bx = 378, by = 590, ready = this.S.ph === 'play' && !this.S.fly.length;
+    g.fillStyle = 'rgba(0,0,0,.4)'; g.beginPath(); g.arc(bx, by, 24, 0, 7); g.fill(); g.strokeStyle = ready ? '#7ff3f3' : '#667'; g.lineWidth = 2; g.stroke();
+    g.strokeStyle = ready ? '#bff' : '#889'; g.lineWidth = 1.5; g.beginPath(); g.arc(bx, by, 10, 0, 7); g.moveTo(bx - 10, by); g.lineTo(bx + 10, by); g.moveTo(bx, by - 10); g.lineTo(bx, by + 10); g.stroke(); },
   draw(g, R) { const S = this.S, C = this.C; if (!S) return;
-    g.fillStyle = '#3f6a3a'; for (let i = 0; i < 14; i++) { g.beginPath(); g.ellipse((i * 67) % 420, 160 + (i * 113) % 420, 26, 10, 0, 0, 7); g.fill(); }      // 草丛
-    if (S.net) { g.strokeStyle = '#f2d36b'; g.lineWidth = 2; g.beginPath(); g.arc(S.net.x, S.net.y, C.netR, 0, 7); g.stroke();
-      g.save(); g.beginPath(); g.arc(S.net.x, S.net.y, C.netR, 0, 7); g.clip(); g.strokeStyle = 'rgba(242,211,107,.5)'; g.lineWidth = 1;
-      for (let k = -C.netR; k <= C.netR; k += 10) { g.beginPath(); g.moveTo(S.net.x + k, S.net.y - C.netR); g.lineTo(S.net.x + k, S.net.y + C.netR); g.moveTo(S.net.x - C.netR, S.net.y + k); g.lineTo(S.net.x + C.netR, S.net.y + k); g.stroke(); } g.restore(); }
-    for (const f of S.fly) { const k = Math.min(1, f.t / C.fly), x = R.me.x + (f.x - R.me.x) * k, y = R.me.y - 30 + (f.y - R.me.y + 30) * k - Math.sin(k * Math.PI) * 80;
-      g.strokeStyle = 'rgba(255,224,102,.6)'; g.setLineDash([4, 5]); g.beginPath(); g.moveTo(R.me.x, R.me.y - 30); g.quadraticCurveTo((R.me.x + f.x) / 2, Math.min(R.me.y, f.y) - 100, f.x, f.y); g.stroke(); g.setLineDash([]);
-      g.strokeStyle = '#f2d36b'; g.lineWidth = 2; g.beginPath(); g.arc(x, y, 8 + k * (C.netR - 8), 0, 7); g.stroke(); }
-    if (S.ph === 'play') { R.blob(S.x, S.y, 22, this.color);
-      if (S.mode === 'alert') R.label('!', S.x, S.y - 40, 30, '#ffe066');
-      if (S.mode === 'charge') { g.strokeStyle = 'rgba(255,120,100,.5)'; g.lineWidth = 6; g.beginPath(); g.moveTo(S.x, S.y); g.lineTo(R.me.x, R.me.y - 20); g.stroke(); } }
-    R.person(R.me.x, R.me.y); },
+    this.bg(g, R);
+    if (S.net) this.netRing(g, S.net.x, S.net.y, C.netR, S.t, 1);
+    if (S.ph === 'play') { const s = this.sc(S.y);
+      if (S.mode === 'charge') { g.strokeStyle = 'rgba(255,120,100,.35)'; g.lineWidth = 10 * s; g.beginPath(); g.moveTo(S.x, S.y); g.lineTo(R.me.x, R.me.y - 20); g.stroke();
+        g.fillStyle = 'rgba(180,150,110,.5)'; for (let k = 0; k < 4; k++) { g.beginPath(); g.arc(S.x - Math.cos(S.a) * (14 + k * 9) + R.rnd(-4, 4), S.y - Math.sin(S.a) * (14 + k * 9), (5 - k) * s * 1.5, 0, 7); g.fill(); } }      // 冲刺扬尘
+      this.boar(g, S.x, S.y, s * 1.1, S.a, S.mode === 'charge', S.t);
+      if (S.mode === 'alert') R.label('?', S.x, S.y - 52 * s, 30, '#ffd23a');
+      if (S.mode === 'charge') R.label('!', S.x, S.y - 52 * s, 26, '#ff6b5a'); }
+    for (const f of S.fly) { const k = Math.min(1, f.t / C.fly), x0 = R.me.x + 14, y0 = R.me.y - 40, x = x0 + (f.x - x0) * k, y = y0 + (f.y - y0) * k - Math.sin(k * Math.PI) * 90;
+      g.strokeStyle = 'rgba(120,240,240,.35)'; g.setLineDash([4, 6]); g.lineWidth = 2; g.beginPath(); g.moveTo(x0, y0); g.quadraticCurveTo((x0 + f.x) / 2, Math.min(y0, f.y) - 120, f.x, f.y); g.stroke(); g.setLineDash([]);
+      this.netRing(g, f.x, f.y, C.netR, S.t, 0.25 * k);      // 落点预示
+      g.fillStyle = '#c8ffff'; g.shadowColor = '#6ff'; g.shadowBlur = 16; g.beginPath(); g.arc(x, y, 6 * this.sc(y), 0, 7); g.fill(); g.shadowBlur = 0; }
+    if (S.ph === 'gone' && S.cat != null) { const k = (S.t - S.cat), s = this.sc(S.y);      // 抓到:青色光柱 + 光点
+      if (k < 1.6) { const a = Math.max(0, 1 - k / 1.6); g.fillStyle = 'rgba(140,250,250,' + 0.5 * a + ')'; g.fillRect(S.x - 14 * s, S.y - 260, 28 * s, 260);
+        g.fillStyle = 'rgba(220,255,255,' + 0.8 * a + ')'; g.fillRect(S.x - 4 * s, S.y - 260, 8 * s, 260);
+        for (let i = 0; i < 14; i++) { const an = i * 0.449 + k * 2, rr = 20 + k * 60; g.beginPath(); g.arc(S.x + Math.cos(an) * rr, S.y - k * 80 - (i % 4) * 15 + Math.sin(an) * rr * 0.4, 3, 0, 7); g.fill(); } }
+      if (k < 0.5) { g.save(); g.globalAlpha = 1 - k * 2; this.boar(g, S.x, S.y, s * 1.1 * (1 - k * 1.6), 0, 0, S.t); g.restore(); } }
+    this.hero(g, R); this.ui(g, R); },
   tip(R) { const S = this.S; if (S.ph !== 'play') return ''; return { roam: S.net ? '网铺好了,等它冲过来' : '点地面扔罗网,罩它或铺在它和你之间', alert: '它要冲过来了!', charge: '冲过来了…' }[S.mode]; },
 };
 </script>

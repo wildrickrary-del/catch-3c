@@ -14,7 +14,7 @@ canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*7
 // 这里:一条竖着的街,它在前方来回晃;按住拖着跑过去,贴近时右下出"挥"键,挥中 = 扔罐子。
 //   贴得太久它会察觉(头上"?"变"!")往后一跳,所以要一口气冲到跟前就挥;挥空有 0.6 秒收招。
 window.GAME = {
-  sys: '土系', name: '绕后挥一下', beat: '一口气冲到它跟前,趁它没察觉挥一下', color: '#b9875a', bg: '#5b6170',
+  sys: '土系', name: '绕后挥一下', beat: '一口气冲到它跟前,趁它没察觉挥一下', color: '#b9875a', bg: '#2c323d',
   limit: 11,      // 时限(秒,自拟)= 正常一局(约 5~6 秒,实录 6 秒挥中)+ 约 5 秒;到点算逃走,见 jar.js
   flashColor: '#7fd6ff',
   how: ['街道前方有一只帕萌在晃', '按住往哪拖,你就往哪跑,冲到它跟前', '右下出"挥"键就点;在它跟前待久了它会往后跳开'],
@@ -22,7 +22,7 @@ window.GAME = {
   ST: [90, 330],      // 街两边墙的 x
   BTN: [290, 560, 120, 70],
   me: { x: 210, y: 610 },
-  init(R) { this.S = { ph: 'play', t: 0, x: 210, y: 270, vx: 1, aware: 0, hopT: 0, hy0: 0, hy1: 0, px: 210, py: 610, fx: null, mov: 0, sw: 0, rec: 0, slash: 0 }; },
+  init(R) { this.S = { hitT: null, ph: 'play', t: 0, x: 210, y: 270, vx: 1, aware: 0, hopT: 0, hy0: 0, hy1: 0, px: 210, py: 610, fx: null, mov: 0, sw: 0, rec: 0, slash: 0 }; },
   near() { const S = this.S; return R.dist(S.px, S.py - 20, S.x, S.y) <= this.C.reach; },
   down(x, y, R) { const S = this.S, b = this.BTN; if (S.ph !== 'play') return;
     if (this.near() && S.sw <= 0 && S.rec <= 0 && x > b[0] && x < b[0] + b[2] && y > b[1] && y < b[1] + b[3]) { S.sw = this.C.wind; R.arm = 0.3; R.armTo = [S.x, S.y]; R.sfx.whoosh(); return; }
@@ -40,18 +40,67 @@ window.GAME = {
       if (R.dist(S.px, S.py, S.x, S.y) < C.notice) { S.aware += dt; if (S.aware >= C.sense) { S.aware = 0; S.hopT = 0.2; S.hy0 = S.y; S.hy1 = Math.max(170, S.y - C.hop); if (S.hy1 > S.hy0 - 20) S.hy1 = Math.min(560, S.y + C.hop * 0.6); R.sfx.pop(); R.say('它察觉了,跳开了', '#ffd0c8'); } }
       else S.aware = Math.max(0, S.aware - dt); }
     if (S.sw > 0) { S.sw -= dt; if (S.sw <= 0) { S.slash = 0.25;
-      if (this.near()) { if (!R.throwJar(S.x, S.y)) return; S.ph = 'gone'; R.bump(S.x, S.y, 1.15); R.quake = 0.12; R.result([{ x: S.x, y: S.y, ok: true }]); }
+      if (this.near()) { if (!R.throwJar(S.x, S.y)) return; S.ph = 'gone'; S.hitT = S.t; R.sfx.hit(); R.sfx.zap(); R.bump(S.x, S.y, 1.15); R.quake = 0.12; R.result([{ x: S.x, y: S.y, ok: true }]); }
       else { S.rec = C.recover; R.say('挥空了', '#ffd0c8'); } } } },
-  draw(g, R) { const S = this.S; if (!S) return; const [L, Rt] = this.ST;
-    g.fillStyle = '#3c4250'; g.fillRect(0, 130, L, 520); g.fillRect(Rt, 130, 420 - Rt, 520);      // 两边墙
-    g.strokeStyle = 'rgba(255,255,255,.08)'; g.lineWidth = 1; for (let y = 150; y < 650; y += 26) { g.beginPath(); g.moveTo(L, y); g.lineTo(Rt, y); g.stroke(); }      // 石板路
-    if (S.ph === 'play') { R.blob(S.x, S.y, 20, '#a678d8');
+  // 12-15 像实录:背后视角的阴天石板街(高墙往远处收、远处灰白天光、路边箱子),人背对镜头拿金色长刀,
+  //   目标是头上冒"?"的紫色小怪,挥中炸开蓝色电光碎块,再黑色旋涡一闪写"对决";左上小地图、右下圆形"挥"键。只改画法。
+  draw(g, R) { const S = this.S; if (!S) return; const [L, Rt] = this.ST, VX = 210, VY = 150;
+    const sky = g.createLinearGradient(0, 64, 0, 200); sky.addColorStop(0, '#c9ced6'); sky.addColorStop(1, '#8e96a3'); g.fillStyle = sky; g.fillRect(0, 64, 420, 140);
+    g.fillStyle = '#6b7383'; g.fillRect(150, 110, 120, 50); g.fillStyle = '#5a6170'; g.fillRect(176, 92, 22, 68); g.fillRect(232, 100, 18, 60);      // 远处城楼
+    const road = g.createLinearGradient(0, VY, 0, 676); road.addColorStop(0, '#5d6576'); road.addColorStop(1, '#2c323d'); g.fillStyle = road;
+    g.beginPath(); g.moveTo(VX - 34, VY); g.lineTo(VX + 34, VY); g.lineTo(440, 676); g.lineTo(-20, 676); g.fill();
+    g.strokeStyle = 'rgba(15,20,28,.55)'; g.lineWidth = 1;      // 石板缝:越近越宽
+    for (let i = 0, y = VY + 4; y < 676; i++, y += 4 + (y - VY) * 0.09) { const k = (y - VY) / (676 - VY), hw = 34 + k * 230; g.beginPath(); g.moveTo(VX - hw, y); g.lineTo(VX + hw, y); g.stroke();
+      const n = 6, step = hw * 2 / n, ny = 4 + (y - VY) * 0.09; for (let j = 0; j <= n; j++) { const x = VX - hw + step * (j + (i % 2) * 0.5); g.beginPath(); g.moveTo(x, y); g.lineTo(x, y + ny); g.stroke(); } }
+    const wall = (sx) => { const wg = g.createLinearGradient(sx < 0 ? 0 : 420, 0, VX, 0); wg.addColorStop(0, '#2a303b'); wg.addColorStop(1, '#4a5160'); g.fillStyle = wg;
+      g.beginPath(); g.moveTo(VX + sx * 40, VY - 50); g.lineTo(VX + sx * 40, VY + 8); g.lineTo(VX + sx * (Rt - VX + 10), 676); g.lineTo(sx < 0 ? 0 : 420, 676); g.lineTo(sx < 0 ? 0 : 420, 64); g.fill();
+      g.strokeStyle = 'rgba(0,0,0,.35)'; g.lineWidth = 2; for (let k = 0.15; k < 1; k += 0.17) { const x = VX + sx * (40 + k * 200); g.beginPath(); g.moveTo(x, 64 + (1 - k) * 40); g.lineTo(x, VY + 8 + k * 400); g.stroke(); } };
+    wall(-1); wall(1);
+    const box = (x, y, s) => { g.fillStyle = '#4e4436'; g.fillRect(x - s, y - s * 1.4, s * 2, s * 1.4); g.strokeStyle = '#2a241c'; g.lineWidth = 2; g.strokeRect(x - s, y - s * 1.4, s * 2, s * 1.4); g.beginPath(); g.moveTo(x - s, y - s * 0.7); g.lineTo(x + s, y - s * 0.7); g.stroke(); };
+    box(Rt + 22, 300, 16); box(Rt + 44, 330, 20); box(L - 24, 250, 12); box(Rt + 8, 220, 10);
+    g.fillStyle = '#c78a2a'; g.fillRect(Rt + 4, 168, 4, 30); g.fillStyle = 'rgba(255,200,110,.35)'; g.beginPath(); g.arc(Rt + 6, 166, 9, 0, 7); g.fill();      // 路灯
+    const sc = y => 0.6 + 0.4 * (y - 170) / 460;      // 远小近大
+    if (S.ph === 'play') { const k = sc(S.y), r = 18 * k, bob = Math.sin(S.t * 5) * 2;
+      g.fillStyle = 'rgba(0,0,0,.35)'; g.beginPath(); g.ellipse(S.x, S.y + r, r * 1.1, r * 0.3, 0, 0, 7); g.fill();
+      const gl = g.createRadialGradient(S.x, S.y + bob, 1, S.x, S.y + bob, r * 1.9); gl.addColorStop(0, 'rgba(230,90,220,.55)'); gl.addColorStop(1, 'rgba(230,90,220,0)'); g.fillStyle = gl; g.beginPath(); g.arc(S.x, S.y + bob, r * 1.9, 0, 7); g.fill();
+      g.fillStyle = '#7d3fc4'; g.beginPath(); for (let i = 0; i < 8; i++) { const a = i / 8 * 6.283 + S.t, rr = i % 2 ? r : r * 1.3; g.lineTo(S.x + Math.cos(a) * rr, S.y + bob + Math.sin(a) * rr); } g.fill();      // 带刺的紫色小怪
+      g.fillStyle = '#d65ad0'; g.beginPath(); g.arc(S.x, S.y + bob, r * 0.7, 0, 7); g.fill();
+      g.fillStyle = '#fff'; g.beginPath(); g.arc(S.x - r * 0.25, S.y + bob - r * 0.1, r * 0.16, 0, 7); g.arc(S.x + r * 0.25, S.y + bob - r * 0.1, r * 0.16, 0, 7); g.fill();
       if (S.aware > 0) R.label(S.aware > this.C.sense * 0.6 ? '!' : '?', S.x, S.y - 40, 22, S.aware > this.C.sense * 0.6 ? '#ff8a80' : '#ffe066');
-      g.strokeStyle = this.near() ? 'rgba(127,214,255,.85)' : 'rgba(255,255,255,.3)'; g.setLineDash([5, 6]); g.lineWidth = 2; g.beginPath(); g.arc(S.x, S.y, this.C.reach, 0, 7); g.stroke(); g.setLineDash([]); }
-    R.person(S.px, S.py, { walk: S.mov > 0, aim: S.sw > 0 ? [S.x, S.y] : null });
-    if (S.slash > 0) { g.strokeStyle = 'rgba(127,214,255,' + S.slash * 4 + ')'; g.lineWidth = 6; g.beginPath(); g.arc(S.px, S.py - 26, this.C.reach * 0.9, -Math.PI * 0.9, -Math.PI * 0.1); g.stroke(); }
-    if (S.ph === 'play' && this.near() && S.rec <= 0) { const b = this.BTN, p = 1 + 0.06 * Math.sin(S.t * 20);
-      g.fillStyle = '#ffb703'; g.beginPath(); g.roundRect(b[0] - (p - 1) * 50, b[1] - (p - 1) * 30, b[2] * p, b[3] * p, 20); g.fill(); R.label('挥!', b[0] + b[2] / 2, b[1] + b[3] / 2, 30, '#222', false); } },
+      g.strokeStyle = this.near() ? 'rgba(127,214,255,.85)' : 'rgba(255,255,255,.25)'; g.setLineDash([5, 6]); g.lineWidth = 2; g.beginPath(); g.ellipse(S.x, S.y + r, this.C.reach, this.C.reach * 0.45, 0, 0, 7); g.stroke(); g.setLineDash([]); }
+    // 人:背对镜头,银白头发、深色外套,右手金色长刀;挥时刀从右上劈到左下
+    { const x = S.px, y = S.py, k = sc(y), st = S.mov > 0 ? Math.sin(S.t * 14) * 4 : 0; R.me = { x, y }; R.meDrawn = true;
+      g.save(); g.translate(x, y); g.scale(k * 1.25, k * 1.25);
+      g.fillStyle = 'rgba(0,0,0,.35)'; g.beginPath(); g.ellipse(0, 0, 14, 4, 0, 0, 7); g.fill();
+      g.strokeStyle = '#1b1b22'; g.lineWidth = 4; g.lineCap = 'round'; g.beginPath(); g.moveTo(-4, -14); g.lineTo(-5 + st, 0); g.moveTo(4, -14); g.lineTo(5 - st, 0); g.stroke();
+      g.fillStyle = '#2b2730'; g.beginPath(); g.moveTo(-11, -38); g.lineTo(11, -38); g.lineTo(14, -12); g.lineTo(-14, -12); g.fill();      // 外套
+      g.fillStyle = '#c9b48a'; g.fillRect(-2, -36, 4, 22);
+      const sw = S.sw > 0 ? 1 - S.sw / this.C.wind : S.slash > 0 ? 1 : 0, ang = -0.9 + sw * 2.4;      // 刀角度
+      g.save(); g.translate(10, -28); g.rotate(ang); g.strokeStyle = '#f2c14e'; g.lineWidth = 3; g.beginPath(); g.moveTo(0, 0); g.lineTo(0, -34); g.stroke(); g.strokeStyle = '#6b4a1c'; g.lineWidth = 4; g.beginPath(); g.moveTo(0, 2); g.lineTo(0, -4); g.stroke(); g.restore();
+      g.fillStyle = '#d9d6de'; g.beginPath(); g.arc(0, -45, 9, 0, 7); g.fill(); g.beginPath(); g.moveTo(-9, -46); g.lineTo(9, -46); g.lineTo(6, -30); g.lineTo(-6, -30); g.fill();      // 背后看到的头发
+      g.restore(); }
+    if (S.slash > 0) { g.strokeStyle = 'rgba(255,214,120,' + S.slash * 4 + ')'; g.lineWidth = 6; g.beginPath(); g.arc(S.px, S.py - 30, this.C.reach * 0.8, -Math.PI * 0.85, -Math.PI * 0.15); g.stroke(); }
+    // 挥中:蓝色电光炸开(放射线 + 方块碎片),随后黑色旋涡一闪写"对决"
+    if (S.hitT != null) { const t = S.t - S.hitT;
+      if (t < 0.45) { const a = 1 - t / 0.45; g.save(); g.globalAlpha = a; g.strokeStyle = '#7fd6ff'; g.lineWidth = 3;
+        for (let i = 0; i < 18; i++) { const an = i * 0.349 + i * i * 0.07, r1 = 14 + t * 60, r2 = r1 + 40 + (i % 3) * 30; g.beginPath(); g.moveTo(S.x + Math.cos(an) * r1, S.y + Math.sin(an) * r1); g.lineTo(S.x + Math.cos(an) * r2, S.y + Math.sin(an) * r2); g.stroke(); }
+        g.fillStyle = '#bfe9ff'; for (let i = 0; i < 22; i++) { const an = i * 2.4, d = 20 + t * (160 + (i % 5) * 40), s = 4 + (i % 3) * 3; g.fillRect(S.x + Math.cos(an) * d - s / 2, S.y + Math.sin(an) * d - s / 2, s, s); }
+        g.fillStyle = '#ffffff'; g.beginPath(); g.arc(S.x, S.y, 22 * a, 0, 7); g.fill(); g.restore(); }
+      if (t > 0.3 && t < 0.95) { const k = (t - 0.3) / 0.65, a = k < 0.3 ? k / 0.3 : 1 - (k - 0.3) / 0.7; g.save(); g.globalAlpha = a * 0.9;
+        const vg = g.createRadialGradient(S.x, S.y, 4, S.x, S.y, 420); vg.addColorStop(0, '#000'); vg.addColorStop(0.45, 'rgba(10,8,20,.95)'); vg.addColorStop(1, 'rgba(120,140,200,.15)'); g.fillStyle = vg; g.fillRect(-300, -300, 1020, 1340);
+        g.strokeStyle = '#8a7fc0'; g.lineWidth = 2; g.beginPath(); for (let i = 0; i < 6; i++) { const an = i * 1.047 + t * 2; g.lineTo(S.x + Math.cos(an) * 34, S.y + Math.sin(an) * 34); } g.closePath(); g.stroke();
+        R.label('对决', S.x, S.y, 20, '#fff'); g.restore(); } }
+    // 左上小地图:八角框,箭头 = 你,紫点 = 它
+    { const mx = 46, my = 220, mr = 32; g.save(); g.fillStyle = 'rgba(20,26,34,.75)'; g.strokeStyle = 'rgba(200,220,235,.7)'; g.lineWidth = 2; g.beginPath();
+      for (let i = 0; i < 8; i++) { const an = i * 0.785 + 0.39; g.lineTo(mx + Math.cos(an) * mr, my + Math.sin(an) * mr); } g.closePath(); g.fill(); g.stroke();
+      const mp = (x, y) => [mx + (x - 210) / 240 * mr * 1.4, my + (y - 400) / 460 * mr * 1.6];
+      if (S.ph === 'play') { const [tx, ty] = mp(S.x, S.y); g.fillStyle = '#d65ad0'; g.beginPath(); g.arc(tx, ty, 3, 0, 7); g.fill(); }
+      const [ax, ay] = mp(S.px, S.py); g.fillStyle = '#4fe0ff'; g.beginPath(); g.moveTo(ax, ay - 6); g.lineTo(ax + 4, ay + 4); g.lineTo(ax, ay + 2); g.lineTo(ax - 4, ay + 4); g.fill();
+      R.label('北', mx, my - mr - 7, 10, '#fff'); R.label('南', mx, my + mr + 7, 10, '#fff'); g.restore(); }
+    // 右下圆形"挥"键(按得到的范围还是原来那块)
+    if (S.ph === 'play' && this.near() && S.rec <= 0) { const b = this.BTN, cx = b[0] + b[2] / 2, cy = b[1] + b[3] / 2, p = 1 + 0.06 * Math.sin(S.t * 20);
+      g.fillStyle = 'rgba(20,24,32,.7)'; g.strokeStyle = '#f2c14e'; g.lineWidth = 3; g.beginPath(); g.arc(cx, cy, 34 * p, 0, 7); g.fill(); g.stroke();
+      g.strokeStyle = '#f2c14e'; g.lineWidth = 3; g.beginPath(); g.moveTo(cx - 12, cy + 12); g.lineTo(cx + 12, cy - 14); g.stroke(); R.label('挥', cx, cy + 16, 14, '#fff'); } },
   tip(R) { const S = this.S; if (S.ph !== 'play') return ''; if (S.rec > 0) return '收招中…'; if (this.near()) return '点右下角"挥"'; return S.aware > 0 ? '它快察觉了,冲!' : '按住拖着跑,冲到它跟前'; },
 };
 </script>

@@ -3,7 +3,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
 <title>射晕再喂</title>
 <style>
-html,body{margin:0;height:100%;background:#1d2a24;font-family:"Microsoft YaHei","PingFang SC",sans-serif}
+html,body{margin:0;height:100%;background:#2b3a22;font-family:"Microsoft YaHei","PingFang SC",sans-serif}
 body{display:flex;align-items:center;justify-content:center}
 canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*740/420));aspect-ratio:420/740}
 </style></head><body>
@@ -11,6 +11,7 @@ canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*7
 <script>
 // 火系 · 方舟:生存进化式·射晕再喂。12-15 用户逐项看实录后选定,照 clips/ARK.mp4 做。数都是自拟。
 // 实录:第一人称拿木弓,瞄着跑动的迅猛龙一箭箭射,头顶昏迷值涨(535/1160),射晕倒地后打开背包喂它爱吃的食物。
+// 12-15 画面照实录:林间草地+细高树干、第一人称斜握木弓、两足小猛禽龙、顶部名牌+紫色昏迷条、右下物品栏、晕倒时黄色描边。
 // 这里:点哪箭射到哪,射中 3 箭它晕倒;晕倒后昏迷条慢慢退,点"喂食"(有冷却)喂 3 次,第 3 次喂完扔罐子收它;条退完它醒来跑掉。
 window.GAME = {
   sys: '火系', name: '方舟:生存进化式·射晕再喂', beat: '一箭箭射它到晕倒,赶在它醒前喂完 3 口', color: '#e07a3f', bg: '#5d7d3a', noMe: true,
@@ -19,23 +20,23 @@ window.GAME = {
   how: ['你拿着弓(第一人称),它在前面来回跑', '点它射箭,射中 3 箭它晕倒', '晕倒后点"喂食"喂 3 口,别等它醒'],
   C: { speed: 120, hitR: 34, hit: 0.36, wake: 0.04, down: 0.11, feedCd: 0.7, feeds: 3, arrowT: 0.22 },
   BTN: [140, 560, 140, 64],
-  init(R) { this.S = { ph: 'play', t: 0, x: 210, y: 330, dir: 1, pause: 0, tor: 0, mode: 'run', cd: 0, fed: 0, arrows: [], miss: [] }; },
+  init(R) { this.S = { ph: 'play', t: 0, x: 210, y: 330, dir: 1, pause: 0, tor: 0, mode: 'run', cd: 0, fed: 0, arrows: [], miss: [], stuck: [], shot: 0, aimX: 210, aimY: 330, hitT: 0, eat: 0 }; },
   down(x, y, R) { const S = this.S, C = this.C, b = this.BTN; if (S.ph !== 'play') return;
     if (S.mode === 'ko') {
       if (x > b[0] && x < b[0] + b[2] && y > b[1] && y < b[1] + b[3]) {
         if (S.cd > 0) { R.say('还在嚼,等一下', '#ffd0c8'); return; }
-        S.fed++; S.cd = C.feedCd; S.tor = Math.min(1, S.tor + 0.1); R.sfx.pop();
+        S.fed++; S.cd = C.feedCd; S.tor = Math.min(1, S.tor + 0.1); S.eat = 0.5; (R.sfx.pop || R.sfx.pu)(); for (let i = 0; i < 8; i++) R.bits.push({ x: S.x + S.dir * 34, y: S.y + 4, vx: R.rnd(-90, 90), vy: R.rnd(-220, -60), c: i % 2 ? '#c0392b' : '#8bc34a', l: 0.6, s: 5 });
         if (S.fed >= C.feeds) { if (!R.throwJar(S.x, S.y)) { S.fed--; return; } S.ph = 'gone'; R.bump(S.x, S.y, 1.12); R.result([{ x: S.x, y: S.y, ok: true }]); }
         else R.say('喂了 ' + S.fed + ' / ' + C.feeds, '#c8f7c8');
       }
       return; }
-    S.arrows.push({ x, y, t: 0 }); R.sfx.twang(); },
+    S.arrows.push({ x, y, t: 0 }); S.shot = 0.25; S.aimX = x; S.aimY = y; (R.sfx.twang || R.sfx.whoosh)(); },
   move() {}, up() {},
-  update(dt, R) { const S = this.S, C = this.C; S.t += dt;
+  update(dt, R) { const S = this.S, C = this.C; S.t += dt; S.shot = Math.max(0, S.shot - dt); S.hitT = Math.max(0, S.hitT - dt); S.eat = Math.max(0, S.eat - dt);
     for (const m of S.miss) m.l -= dt; S.miss = S.miss.filter(m => m.l > 0);
     if (S.ph !== 'play') return;
     for (const a of S.arrows) { a.t += dt; if (a.t >= C.arrowT && !a.done) { a.done = true;
-        if (S.mode === 'run' && R.dist(a.x, a.y, S.x, S.y) <= C.hitR) { S.tor += C.hit; R.sfx.hit(); R.quake = 0.05;
+        if (S.mode === 'run' && R.dist(a.x, a.y, S.x, S.y) <= C.hitR) { S.tor += C.hit; R.sfx.hit(); R.quake = 0.08; S.hitT = 0.35; S.stuck.push({ dx: a.x - S.x, dy: a.y - S.y, r: R.rnd(-0.4, 0.4) }); for (let i = 0; i < 10; i++) R.bits.push({ x: a.x, y: a.y, vx: R.rnd(-200, 200), vy: R.rnd(-260, -40), c: i % 3 ? '#b5651d' : '#f4e2b8', l: 0.5, s: 4 });
           if (S.tor >= 1) { S.tor = 1; S.mode = 'ko'; R.quake = 0.18; R.sfx.thump(); R.say('晕倒了!快喂', '#ffe9a8'); } }
         else S.miss.push({ x: a.x, y: a.y, l: 0.4 }); } }
     S.arrows = S.arrows.filter(a => !a.done);
@@ -46,22 +47,76 @@ window.GAME = {
     else { S.cd = Math.max(0, S.cd - dt); S.tor -= C.down * dt;
       if (S.tor <= 0) { S.ph = 'gone'; R.flee(S.x, S.y, '它醒了,跑掉了'); } } },
   draw(g, R) { const S = this.S, C = this.C, b = this.BTN; if (!S) return;
-    g.fillStyle = '#8fb6d8'; g.fillRect(0, 0, 420, 200);
-    g.fillStyle = '#3f5a2a'; for (let i = 0; i < 9; i++) { g.fillRect(20 + i * 48, 120 + (i % 3) * 12, 8, 90); g.beginPath(); g.arc(24 + i * 48, 120 + (i % 3) * 12, 22, 0, 7); g.fill(); }
-    if (S.ph === 'play') {
-      if (S.mode === 'ko') { g.save(); g.translate(S.x, S.y + 10); g.rotate(1.4); R.blob(0, 0, 26, this.color); g.restore(); R.label('z z', S.x + 30, S.y - 30, 16, '#fff'); }
-      else { R.blob(S.x, S.y + Math.abs(Math.sin(S.t * 14)) * -6, 26, this.color); g.fillStyle = this.color; g.beginPath(); g.moveTo(S.x - S.dir * 20, S.y + 4); g.lineTo(S.x - S.dir * 52, S.y - 4); g.lineTo(S.x - S.dir * 20, S.y + 14); g.fill(); }
-      g.fillStyle = 'rgba(0,0,0,.5)'; g.fillRect(S.x - 40, S.y - 62, 80, 9); g.fillStyle = S.mode === 'ko' ? '#c77dff' : '#9d4edd'; g.fillRect(S.x - 40, S.y - 62, 80 * S.tor, 9);
-      R.label(S.mode === 'ko' ? '昏迷(在退)' : '昏迷值', S.x, S.y - 74, 12, '#e9d5ff'); }
-    for (const a of S.arrows) { const k = a.t / C.arrowT, ax = 330 + (a.x - 330) * k, ay = 610 + (a.y - 610) * k;
-      g.strokeStyle = '#6b4a26'; g.lineWidth = 3; g.beginPath(); g.moveTo(ax, ay); g.lineTo(ax + (330 - a.x) * 0.12, ay + (610 - a.y) * 0.12); g.stroke(); }
-    for (const m of S.miss) { g.strokeStyle = 'rgba(255,255,255,' + m.l * 2 + ')'; g.lineWidth = 3; g.beginPath(); g.arc(m.x, m.y, 14 + (0.4 - m.l) * 30, 0, 7); g.stroke(); }
-    // 第一人称的弓(右下)
-    g.strokeStyle = '#8a5a2b'; g.lineWidth = 9; g.beginPath(); g.arc(420, 640, 150, Math.PI * 0.95, Math.PI * 1.45); g.stroke();
-    g.strokeStyle = '#ddd'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(420 - 150 * 0.988, 640 + 150 * 0.156); g.lineTo(420 + 150 * Math.cos(Math.PI * 1.45), 640 + 150 * Math.sin(Math.PI * 1.45)); g.stroke();
-    g.fillStyle = '#ffd9b0'; g.beginPath(); g.arc(320, 630, 18, 0, 7); g.fill();
-    if (S.ph === 'play' && S.mode === 'ko') { const ok = S.cd <= 0; g.fillStyle = ok ? '#ffb703' : '#777'; g.beginPath(); g.roundRect(...b, 18); g.fill();
-      R.label('喂食 ' + S.fed + '/' + C.feeds, b[0] + b[2] / 2, b[1] + b[3] / 2, 22, '#222', false);
+    // 背景:实录是林间草地,淡蓝灰天空、远处一排雾蒙蒙的树、近处细高树干、黄绿草地和蕨
+    let gr = g.createLinearGradient(0, 0, 0, 250); gr.addColorStop(0, '#b9cfd8'); gr.addColorStop(1, '#dfe6d2'); g.fillStyle = gr; g.fillRect(0, 0, 420, 250);
+    g.fillStyle = '#9fb08a'; for (let i = 0; i < 14; i++) { g.beginPath(); g.ellipse(i * 32 + 10, 215 - (i * 37 % 23), 26, 34, 0, 0, 7); g.fill(); }
+    gr = g.createLinearGradient(0, 215, 0, 740); gr.addColorStop(0, '#8a9a4a'); gr.addColorStop(0.35, '#6f8a35'); gr.addColorStop(1, '#4e6a26'); g.fillStyle = gr; g.fillRect(0, 215, 420, 525);
+    const trees = [[18, 14, 470], [70, 6, 300], [112, 5, 270], [176, 4, 250], [250, 5, 260], [296, 7, 290], [352, 11, 380], [404, 16, 520]];
+    for (const [x, w, h] of trees) { g.fillStyle = '#8c8574'; g.fillRect(x - w / 2, 0, w, h); g.fillStyle = 'rgba(255,255,255,.18)'; g.fillRect(x - w / 2, 0, w / 3, h);
+      g.fillStyle = '#5b7a33'; g.beginPath(); g.ellipse(x, 30, w * 4 + 18, 40, 0, 0, 7); g.fill(); }
+    g.strokeStyle = 'rgba(40,60,20,.45)'; g.lineWidth = 1.5; for (let i = 0; i < 70; i++) { const gx = (i * 61) % 420, gy = 250 + (i * 97) % 470, hh = 6 + gy / 60;
+      g.beginPath(); g.moveTo(gx, gy); g.lineTo(gx + 2, gy - hh); g.moveTo(gx + 3, gy); g.lineTo(gx + 6, gy - hh * 0.8); g.stroke(); }
+    const fern = (fx, fy, sz) => { g.strokeStyle = '#3d6b1f'; g.lineWidth = 3; for (let k = -3; k <= 3; k++) { const a = -Math.PI / 2 + k * 0.32; g.beginPath(); g.moveTo(fx, fy); g.quadraticCurveTo(fx + Math.cos(a) * sz * 0.6, fy + Math.sin(a) * sz * 0.6 - 10, fx + Math.cos(a) * sz, fy + Math.sin(a) * sz * 0.7 + 8); g.stroke(); } };
+    fern(40, 300, 60); fern(385, 280, 50); fern(150, 255, 30); fern(300, 470, 40);
+    g.fillStyle = '#7d7f78'; g.beginPath(); g.ellipse(330, 262, 26, 12, 0, Math.PI, 0); g.fill(); g.beginPath(); g.ellipse(60, 420, 18, 9, 0, Math.PI, 0); g.fill();
+    if (S.ph === 'play') { const ko = S.mode === 'ko', d = S.dir, bob = ko ? 0 : Math.abs(Math.sin(S.t * 14)) * -6, x = S.x, y = S.y + bob;
+      g.fillStyle = 'rgba(0,0,0,.25)'; g.beginPath(); g.ellipse(S.x, S.y + 38, 44, 9, 0, 0, 7); g.fill();
+      g.save(); g.translate(x, y); if (ko) { g.translate(0, 18); g.rotate(-d * 1.45); g.shadowColor = '#ffe34a'; g.shadowBlur = 18; }
+      g.scale(d, 1); const body = S.hitT > 0 ? '#ffd2a8' : '#c0703a', dark = '#7a3f1d', ph = S.t * 14;
+      // 两条后腿(跑动交替)
+      g.strokeStyle = dark; g.lineWidth = 6; g.lineCap = 'round'; for (const o of [0, Math.PI]) { const sw = ko ? 0.3 : Math.sin(ph + o) * 0.6;
+        g.beginPath(); g.moveTo(-4, 8); g.lineTo(-4 + Math.sin(sw) * 16, 24); g.lineTo(-2 + Math.sin(sw) * 22, 36); g.lineTo(6 + Math.sin(sw) * 22, 37); g.stroke(); }
+      // 尾巴
+      g.fillStyle = body; g.beginPath(); g.moveTo(-14, -6); g.quadraticCurveTo(-44, -14 + Math.sin(ph / 2) * 4, -66, -20); g.quadraticCurveTo(-40, 4, -10, 10); g.fill();
+      // 身体
+      g.beginPath(); g.ellipse(0, 0, 24, 14, -0.25, 0, 7); g.fill();
+      g.fillStyle = dark; for (let k = 0; k < 4; k++) { g.beginPath(); g.ellipse(-10 + k * 7, -9, 3, 6, 0.3, 0, 7); g.fill(); }
+      g.fillStyle = '#f0d6a8'; g.beginPath(); g.ellipse(6, 6, 14, 6, -0.3, 0, 7); g.fill();
+      // 脖子+头
+      g.fillStyle = body; g.beginPath(); g.moveTo(14, -10); g.quadraticCurveTo(26, -26, 24, -34); g.lineTo(34, -36); g.quadraticCurveTo(28, -14, 20, 2); g.fill();
+      g.beginPath(); g.ellipse(30, -36, 11, 7, 0.15, 0, 7); g.fill(); g.beginPath(); g.moveTo(34, -40); g.lineTo(50, -34); g.lineTo(38, -30); g.fill();
+      g.fillStyle = '#e8a33a'; for (let k = 0; k < 4; k++) { g.beginPath(); g.moveTo(22 - k * 4, -40 + k * 3); g.lineTo(14 - k * 5, -50 + k * 3); g.lineTo(18 - k * 4, -36 + k * 3); g.fill(); }
+      g.fillStyle = ko ? '#000' : '#ffe066'; g.beginPath(); g.arc(33, -38, 2, 0, 7); g.fill();
+      g.strokeStyle = dark; g.lineWidth = 3; g.beginPath(); g.moveTo(14, 0); g.lineTo(22, 8); g.lineTo(26, 6); g.stroke();
+      g.shadowBlur = 0;
+      // 身上插着的箭
+      for (const a of S.stuck) { g.save(); g.translate(a.dx * d, a.dy); g.rotate(-2.4 + a.r); g.strokeStyle = '#6b4a26'; g.lineWidth = 2.5; g.beginPath(); g.moveTo(0, 0); g.lineTo(22, 0); g.stroke(); g.fillStyle = '#eee'; g.fillRect(18, -3, 6, 6); g.restore(); }
+      g.restore();
+      if (ko) R.label('z z', S.x + 34, S.y - 30, 16, '#fff');
+      if (S.eat > 0) R.label('嚼嚼', S.x, S.y - 44 - (0.5 - S.eat) * 30, 14, '#c8f7c8'); }
+    for (const a of S.arrows) { const k = a.t / C.arrowT, ox = 230, oy = 560, ax = ox + (a.x - ox) * k, ay = oy + (a.y - oy) * k, ang = Math.atan2(a.y - oy, a.x - ox);
+      g.save(); g.translate(ax, ay); g.rotate(ang); g.strokeStyle = '#6b4a26'; g.lineWidth = 3; g.beginPath(); g.moveTo(-34, 0); g.lineTo(0, 0); g.stroke();
+      g.fillStyle = '#ccc'; g.beginPath(); g.moveTo(4, 0); g.lineTo(-4, -4); g.lineTo(-4, 4); g.fill(); g.fillStyle = '#e9e1cf'; g.fillRect(-36, -4, 8, 8); g.restore(); }
+    for (const m of S.miss) { g.fillStyle = 'rgba(120,100,60,' + m.l * 1.8 + ')'; for (let k = 0; k < 5; k++) { g.beginPath(); g.arc(m.x + Math.cos(k * 1.3) * (0.4 - m.l) * 50, m.y - (0.4 - m.l) * 40 * Math.abs(Math.sin(k)), 3, 0, 7); g.fill(); } }
+    // 准星(实录屏幕中间一个小 +),跟着你最后点的位置;命中时变成 X 型命中标记
+    { const cx = S.aimX, cy = S.aimY, hc = S.hitT > 0; g.strokeStyle = hc ? '#ff5050' : 'rgba(170,255,255,.9)'; g.lineWidth = 2; g.beginPath();
+      if (hc) { g.moveTo(cx - 10, cy - 10); g.lineTo(cx - 4, cy - 4); g.moveTo(cx + 10, cy - 10); g.lineTo(cx + 4, cy - 4); g.moveTo(cx - 10, cy + 10); g.lineTo(cx - 4, cy + 4); g.moveTo(cx + 10, cy + 10); g.lineTo(cx + 4, cy + 4); }
+      else { g.moveTo(cx - 8, cy); g.lineTo(cx + 8, cy); g.moveTo(cx, cy - 8); g.lineTo(cx, cy + 8); } g.stroke(); }
+    // 第一人称木弓:实录里从左下斜到右上,左手握在下方;朝点的方向略转,射出时弓弦回弹
+    { const tilt = R.clamp((S.aimX - 210) / 900, -0.15, 0.15), pull = S.shot > 0 ? 0 : 1;
+      g.save(); g.translate(190, 640); g.rotate(-0.62 + tilt);
+      const L = 330; g.strokeStyle = '#7a3d1a'; g.lineWidth = 11; g.lineCap = 'round'; g.beginPath(); g.moveTo(-L / 2, 0); g.quadraticCurveTo(0, -46, L / 2, 0); g.stroke();
+      g.strokeStyle = '#a65a2a'; g.lineWidth = 4; g.beginPath(); g.moveTo(-L / 2 + 6, -3); g.quadraticCurveTo(0, -50, L / 2 - 6, -3); g.stroke();
+      g.strokeStyle = 'rgba(240,240,230,.85)'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(-L / 2, 0); g.lineTo(0, 10 + pull * 18); g.lineTo(L / 2, 0); g.stroke();
+      if (S.mode !== 'ko' && pull) { g.strokeStyle = '#6b4a26'; g.lineWidth = 3; g.beginPath(); g.moveTo(-6, 28); g.lineTo(-6, -70); g.stroke(); g.fillStyle = '#ccc'; g.beginPath(); g.moveTo(-6, -78); g.lineTo(-11, -68); g.lineTo(-1, -68); g.fill(); }
+      g.fillStyle = '#5a3a1e'; g.fillRect(-14, -30, 28, 22);
+      g.restore();
+      g.fillStyle = '#d9a982'; g.beginPath(); g.ellipse(176, 650, 34, 24, -0.5, 0, 7); g.fill(); g.fillStyle = '#c48f6a'; g.beginPath(); g.ellipse(140, 700, 40, 46, -0.4, 0, 7); g.fill();
+      g.fillStyle = '#d9a982'; g.beginPath(); g.ellipse(262 - (pull ? 0 : -14), 676 + (pull ? 0 : 10), 22, 16, 0.3, 0, 7); g.fill(); }
+    // 顶部名牌 + 紫色昏迷条(实录在屏幕顶部正中)
+    if (S.ph === 'play') { const v = Math.round(S.tor * 1160);
+      g.fillStyle = 'rgba(10,20,30,.72)'; g.beginPath(); g.roundRect(105, 14, 210, 26, 6); g.fill(); g.strokeStyle = '#4ad'; g.lineWidth = 1; g.stroke();
+      R.label('小猛禽龙 · Lvl 120: ' + v + '/1160', 210, 27, 13, '#fff', false);
+      g.fillStyle = 'rgba(0,0,0,.5)'; g.fillRect(140, 44, 140, 7); g.fillStyle = S.mode === 'ko' ? '#ff3df0' : '#d21fd2'; g.fillRect(140, 44, 140 * S.tor, 7);
+      R.label(S.mode === 'ko' ? '昏迷中(在退)· 物品栏放入食物开始驯服' : '昏迷值', 210, 62, 11, '#ffe6ff'); }
+    // 左上两个小图标、右下物品栏(实录布局)
+    g.fillStyle = 'rgba(30,90,130,.75)'; g.fillRect(10, 12, 24, 24); g.fillRect(40, 12, 24, 24);
+    for (let r = 0; r < 2; r++) for (let c = 0; c < 4; c++) { const sx = 300 + c * 29, sy = 676 + r * 29, sel = r === 0 && c === 0;
+      g.fillStyle = 'rgba(20,40,60,.7)'; g.fillRect(sx, sy, 26, 26); g.strokeStyle = sel ? '#6ef' : 'rgba(120,200,230,.5)'; g.lineWidth = sel ? 2 : 1; g.strokeRect(sx, sy, 26, 26);
+      g.fillStyle = ['#a0522d', '#e8d08a', '#888', '#999', '#2e8b57', '#a0703a', '#4c8', '#bbb'][r * 4 + c]; g.fillRect(sx + 7, sy + 7, 12, 12); }
+    if (S.ph === 'play' && S.mode === 'ko') { const ok = S.cd <= 0; g.fillStyle = ok ? 'rgba(20,60,90,.85)' : 'rgba(60,60,60,.85)'; g.beginPath(); g.roundRect(...b, 12); g.fill();
+      g.strokeStyle = ok ? '#6ef' : '#888'; g.lineWidth = 2; g.stroke(); g.fillStyle = '#c0392b'; g.beginPath(); g.arc(b[0] + 28, b[1] + b[3] / 2, 11, 0, 7); g.fill();
+      R.label('喂食 ' + S.fed + '/' + C.feeds, b[0] + b[2] / 2 + 14, b[1] + b[3] / 2, 20, '#fff', false);
       if (!ok) { g.fillStyle = 'rgba(255,255,255,.5)'; g.fillRect(b[0], b[1] + b[3] - 6, b[2] * S.cd / C.feedCd, 6); } } },
   tip(R) { const S = this.S; if (S.ph !== 'play') return ''; return S.mode === 'ko' ? '点"喂食",赶在它醒之前' : '点它射箭,射中 3 箭会晕倒'; },
 };

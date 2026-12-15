@@ -13,7 +13,7 @@ canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*7
 // 心跳:电量攒满后扔罐,罐落下摇 3 下,第 3 下(落下后第 2.4 秒)才揭晓;画圈途中它冲撞线,线一断就掉电(随时可能发生)。
 // 12-15 照 数据/结果/小样差距_新抓法.md 补共有四条:画出"你"站在哪、罐子从你身上飞出、打中闪光(jar.js)、动作加声音。
 window.GAME = {
-  sys: '电系', name: '画圈充电', beat: '满电扔罐后第 2.4 秒揭晓;画圈时线被撞断就掉电', color: '#ffd23f', bg: '#2b2f55',
+  sys: '电系', name: '画圈充电', beat: '满电扔罐后第 2.4 秒揭晓;画圈时线被撞断就掉电', color: '#ffd23f', bg: '#d6cba0',      // 12-15 照实录:俯视、米黄石板地
   me: { x: 26, y: 640 },      // "你"站在左下,别压电量条
   limit: 13,      // 12-15 统一时限(秒,自拟),并进 jar.js 的倒计时;到点算逃走
   how: ['手指在它周围绕圈,一圈充一格电,3 圈满电', '它会冲向你画的线,线被撞断就掉电', '电满后点它扔罐;电量归零它就跑(18 秒到也跑)'],
@@ -29,7 +29,7 @@ window.GAME = {
     if (d < C.rMin || d > C.rMax) { S.acc = 0; S.lastA = Math.atan2(y - S.y, x - S.x); return; }
     const a = Math.atan2(y - S.y, x - S.x); let da = a - S.lastA; while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI;
     S.lastA = a; S.acc += da;
-    if (Math.abs(S.acc) >= 2 * Math.PI) { S.acc = 0; S.charge = Math.min(1, S.charge + C.circ); S.had = true; S.circles++; S.flash = 0.4; R.sfx.zap(); R.say(S.charge >= 0.999 ? '电满了!点它扔罐' : '+1 圈', '#ffe9a8'); } },
+    if (Math.abs(S.acc) >= 2 * Math.PI) { S.acc = 0; S.charge = Math.min(1, S.charge + C.circ); S.had = true; S.circles++; S.flash = 0.4; S.ring = 0.6; R.sfx.zap(); R.say(S.charge >= 0.999 ? '电满了!点它扔罐' : '+1 圈', '#ffe9a8'); } },
   up() { const S = this.S; S.down = false; S.acc = 0; },
   update(dt, R) { const S = this.S, C = this.C; S.t += dt; if (R.phase !== 'play' || S.ph !== 'play') return;
     S.flash = Math.max(0, S.flash - dt);
@@ -45,20 +45,54 @@ window.GAME = {
     if (S.had && S.charge <= 0) { S.ph = 'gone'; R.result([{ x: S.x, y: S.y, ok: false, why: '电量归零', jar: false }]); }
     else if (S.t >= C.maxT) { S.ph = 'gone'; R.result([{ x: S.x, y: S.y, ok: false, why: '时间到,它跑了', jar: false }]); } },
   draw(g, R) { const S = this.S; if (!S) return; const C = this.C;
+    // 背景(照实录):俯视的米黄石板地,错缝砖、浅缝、零星裂纹
+    g.fillStyle = '#d6cba0'; g.fillRect(-40, -40, 500, 820);
+    for (let r = 0; r < 26; r++) for (let c = -1; c < 9; c++) { const x = c * 56 + (r % 2) * 28, y = 40 + r * 28, h = ((r * 7 + c * 13) % 5);
+      g.fillStyle = ['#dcd2a8', '#d3c799', '#d9cea3', '#cfc394', '#ddd4ac'][h]; g.fillRect(x + 1, y + 1, 54, 26);
+      g.strokeStyle = 'rgba(140,125,85,.35)'; g.lineWidth = 1; g.strokeRect(x + 0.5, y + 0.5, 55, 27);
+      if (h === 3) { g.strokeStyle = 'rgba(120,105,70,.3)'; g.beginPath(); g.moveTo(x + 12, y + 6); g.lineTo(x + 20, y + 14); g.lineTo(x + 18, y + 22); g.stroke(); } }
     if (S.ph === 'gone') return;
     g.lineCap = 'round'; g.lineJoin = 'round';
-    for (let i = 1; i < S.trail.length; i++) { const a = S.trail[i - 1], b = S.trail[i], k = 1 - (S.t - b.t) / C.trailLife;
-      g.strokeStyle = 'rgba(255,240,120,' + Math.max(0.15, k) + ')'; g.lineWidth = 4; g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke(); }
-    if (S.down) { g.strokeStyle = 'rgba(255,255,255,.12)'; g.lineWidth = 1; g.beginPath(); g.arc(S.x, S.y, C.rMin, 0, 7); g.arc(S.x, S.y, C.rMax, 0, 7); g.stroke(); }
+    // 画线(照实录):浅青色发光线,起点一个黄点
+    for (let i = 1; i < S.trail.length; i++) { const a = S.trail[i - 1], b = S.trail[i], k = Math.max(0.2, 1 - (S.t - b.t) / C.trailLife);
+      g.strokeStyle = 'rgba(255,255,255,' + 0.8 * k + ')'; g.lineWidth = 7; g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke();
+      g.strokeStyle = 'rgba(90,200,235,' + k + ')'; g.lineWidth = 4; g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke(); }
+    if (S.trail.length) { const p0 = S.trail[0]; g.fillStyle = '#7a6a10'; g.beginPath(); g.arc(p0.x, p0.y, 7, 0, 7); g.fill(); g.fillStyle = '#ffe14a'; g.beginPath(); g.arc(p0.x, p0.y, 5, 0, 7); g.fill(); }
+    if (S.down) { g.strokeStyle = 'rgba(110,90,40,.18)'; g.lineWidth = 1; g.setLineDash([4, 6]); g.beginPath(); g.arc(S.x, S.y, C.rMin, 0, 7); g.stroke(); g.beginPath(); g.arc(S.x, S.y, C.rMax, 0, 7); g.stroke(); g.setLineDash([]); }
+    // 圈成那一下(照实录):一个大黄圈亮起来再收
+    if (S.ring > 0) { S.ring = Math.max(0, S.ring - 1 / 60); const k = S.ring / 0.6; g.strokeStyle = 'rgba(240,235,40,' + k + ')'; g.lineWidth = 10; g.beginPath(); g.arc(S.x, S.y, 70 + (1 - k) * 25, 0, 7); g.stroke(); }
+    // 已圈到的:白色虚线小圈套住它(照实录),电越多转得越快
     const ch = R.clamp(S.charge, 0, 1);
-    if (ch > 0) { g.strokeStyle = 'rgba(255,230,80,' + (0.3 + 0.5 * ch) + ')'; g.lineWidth = 3; g.beginPath(); g.arc(S.x, S.y, 30 + ch * 12 + Math.sin(S.t * 30) * 2, 0, 7); g.stroke(); }
-    R.blob(S.x, S.y, 22, S.flash < 0 ? '#ff7b54' : this.color);
-    // 电量条
-    g.fillStyle = 'rgba(0,0,0,.45)'; g.fillRect(50, 590, 320, 22); g.fillStyle = ch >= 0.999 ? '#ffe066' : '#7ec8ff'; g.fillRect(50, 590, 320 * ch, 22);
-    g.strokeStyle = '#fff'; g.lineWidth = 1; g.strokeRect(50, 590, 320, 22);
-    R.label('电量 ' + Math.round(ch * 100) + '%  圈数 ' + S.circles, 210, 580, 13, '#fff');
-    g.fillStyle = 'rgba(255,255,255,.7)'; g.fillRect(50, 616, 320 * Math.max(0, 1 - S.t / C.maxT), 4);
-    R.label(S.acc ? '本圈 ' + Math.round(Math.abs(S.acc) / 6.283 * 100) + '%' : '', 210, 636, 12, '#cfe3ff'); },
+    if (S.circles > 0) { g.save(); g.translate(S.x, S.y); g.rotate(S.t * (1 + 3 * ch)); g.strokeStyle = 'rgba(255,255,255,.95)'; g.lineWidth = 3; g.setLineDash([5, 6]); g.beginPath(); g.arc(0, 0, 30, 0, 7); g.stroke(); g.setLineDash([]); g.restore();
+      if (ch >= 0.999) { g.strokeStyle = 'rgba(255,230,60,' + (0.5 + 0.4 * Math.sin(S.t * 12)) + ')'; g.lineWidth = 3; g.beginPath(); g.arc(S.x, S.y, 36, 0, 7); g.stroke(); } }
+    // 目标(照实录):俯视的灰色四脚小兽,朝走的方向;被撞线时变红抖一下
+    const vx = S.tx - S.x, vy = S.ty - S.y; S.face = Math.hypot(vx, vy) > 4 ? Math.atan2(vy, vx) : (S.face || 0);
+    const wob = S.flash < 0 ? Math.sin(S.t * 60) * 3 : 0, step = Math.sin(S.t * (S.sp > 200 ? 30 : 14));
+    g.save(); g.translate(S.x + wob, S.y); g.rotate(S.face);
+    const body = S.flash < 0 ? '#c0553a' : '#5d5a63', dark = '#2f2d35';
+    g.fillStyle = 'rgba(0,0,0,.18)'; g.beginPath(); g.ellipse(2, 4, 20, 12, 0, 0, 7); g.fill();
+    g.fillStyle = dark; for (const [lx, ly, s] of [[9, -10, 1], [9, 10, -1], [-9, -10, -1], [-9, 10, 1]]) { g.beginPath(); g.ellipse(lx + step * 3 * s, ly * 1.05, 4, 3, 0, 0, 7); g.fill(); }
+    g.strokeStyle = dark; g.lineWidth = 4; g.beginPath(); g.moveTo(-14, 0); g.quadraticCurveTo(-24, step * 6, -28, -6); g.stroke();
+    g.fillStyle = body; g.beginPath(); g.ellipse(-2, 0, 15, 10, 0, 0, 7); g.fill();
+    g.fillStyle = '#e8e2d0'; g.beginPath(); g.ellipse(0, 0, 7, 4, 0, 0, 7); g.fill();
+    g.fillStyle = body; g.beginPath(); g.arc(14, 0, 8, 0, 7); g.fill();
+    g.fillStyle = dark; g.beginPath(); g.moveTo(12, -6); g.lineTo(8, -14); g.lineTo(16, -8); g.fill(); g.beginPath(); g.moveTo(12, 6); g.lineTo(8, 14); g.lineTo(16, 8); g.fill();
+    g.fillStyle = '#ffd23f'; g.beginPath(); g.arc(18, -3, 1.8, 0, 7); g.arc(18, 3, 1.8, 0, 7); g.fill();
+    g.restore();
+    if (S.flash > 0) { g.strokeStyle = 'rgba(255,240,90,' + S.flash * 2 + ')'; g.lineWidth = 2; for (let i = 0; i < 6; i++) { const a = i * 1.047 + S.t * 5; g.beginPath(); g.moveTo(S.x + Math.cos(a) * 18, S.y + Math.sin(a) * 18); g.lineTo(S.x + Math.cos(a + .2) * 27, S.y + Math.sin(a + .2) * 27); g.lineTo(S.x + Math.cos(a - .1) * 34, S.y + Math.sin(a - .1) * 34); g.stroke(); } }
+    // 圈数(照实录):它头顶一面蓝色小旗写圈数,旁边红箭头指着
+    if (S.circles > 0) { const fx = S.x, fy = S.y - 44; g.strokeStyle = '#555'; g.lineWidth = 2; g.beginPath(); g.moveTo(fx - 10, fy + 14); g.lineTo(fx - 10, fy - 12); g.stroke();
+      g.fillStyle = '#2f6fe0'; g.fillRect(fx - 9, fy - 12, 20, 16); g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.strokeRect(fx - 9, fy - 12, 20, 16); R.label(String(S.circles), fx + 1, fy - 4, 13, '#fff', false);
+      g.fillStyle = '#e8302a'; g.beginPath(); g.moveTo(fx + 15, fy - 4); g.lineTo(fx + 24, fy - 11); g.lineTo(fx + 24, fy - 7); g.lineTo(fx + 36, fy - 7); g.lineTo(fx + 36, fy - 1); g.lineTo(fx + 24, fy - 1); g.lineTo(fx + 24, fy + 3); g.closePath(); g.fill(); }
+    // 道具(照实录):手指处是一只陀螺形的捕捉器,拖着线走,画圈时转
+    if (S.down) { g.save(); g.translate(S.fx, S.fy); g.fillStyle = 'rgba(0,0,0,.2)'; g.beginPath(); g.ellipse(3, 4, 12, 6, 0, 0, 7); g.fill();
+      g.rotate(S.t * 18); g.fillStyle = '#c9d3dc'; g.beginPath(); g.arc(0, 0, 11, 0, 7); g.fill(); g.strokeStyle = '#7f8c99'; g.lineWidth = 2; g.stroke();
+      g.fillStyle = '#5b4fe0'; g.beginPath(); g.arc(0, 0, 6, 0, 7); g.fill(); g.fillStyle = '#e0445a'; g.fillRect(8, -2, 4, 4); g.fillRect(-12, -2, 4, 4); g.restore(); }
+    // 电量(照实录的对话框样式):底部白底蓝边框
+    g.fillStyle = '#f8f8f4'; g.beginPath(); g.roundRect(58, 566, 340, 64, 8); g.fill(); g.strokeStyle = '#2f4fbf'; g.lineWidth = 4; g.stroke(); g.strokeStyle = '#9fb3f0'; g.lineWidth = 1.5; g.beginPath(); g.roundRect(63, 571, 330, 54, 6); g.stroke();
+    R.label('电量 ' + Math.round(ch * 100) + '%   圈数 ' + S.circles + (S.acc ? '   本圈 ' + Math.round(Math.abs(S.acc) / 6.283 * 100) + '%' : ''), 228, 584, 13, '#333', false);
+    g.fillStyle = '#dde3ee'; g.fillRect(74, 596, 308, 14); g.fillStyle = ch >= 0.999 ? '#f2c400' : '#4aa8e0'; g.fillRect(74, 596, 308 * ch, 14); g.strokeStyle = '#2f4fbf'; g.lineWidth = 1; g.strokeRect(74, 596, 308, 14);
+    g.fillStyle = 'rgba(47,79,191,.6)'; g.fillRect(74, 614, 308 * Math.max(0, 1 - S.t / C.maxT), 4); },
   tip(R) { const S = this.S; return S.charge >= 0.999 ? '电满了,点它扔罐' : '手指绕它画圈(别让它撞到线)'; },
 };
 </script>

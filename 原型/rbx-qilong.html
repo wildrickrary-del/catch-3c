@@ -23,8 +23,8 @@ window.GAME = {
   init(R) { this.S = { ph: 'play', t: 0, mode: 'swim', mt: 0.7, x: 210, y: 300, k: 0, q: null, bal: 0, push: 0, pt: 0, hold: 0, pr: 0, miss: [] }; },
   newQ(R) { const S = this.S; S.q = { x: R.clamp(S.x + R.rnd(-70, 70), 60, 360), y: R.clamp(S.y + R.rnd(-60, 40), 170, 470), l: this.C.ring, key: this.KEYS[Math.floor(Math.random() * this.KEYS.length)] }; S.mode = 'qte'; R.sfx.di(); },
   down(x, y, R) { const S = this.S, C = this.C; if (S.ph !== 'play') return;
-    if (S.mode === 'qte' && S.q && R.dist(x, y, S.q.x, S.q.y) <= C.qr + 8) { R.sfx.hit(); R.bump(S.q.x, S.q.y, 1.06); S.k++; S.q = null;
-      if (S.k >= C.qte) { S.mode = 'ride'; S.bal = 0; S.pr = 0; S.push = R.rnd(-1, 1) * C.push; R.say('跳上去了!稳住', '#bfe9ff'); R.sfx.splash(); }
+    if (S.mode === 'qte' && S.q && R.dist(x, y, S.q.x, S.q.y) <= C.qr + 8) { R.sfx.hit(); R.bump(S.q.x, S.q.y, 1.06); for (let i = 0; i < 14; i++) R.bits.push({ x: S.q.x, y: S.q.y, vx: R.rnd(-220, 220), vy: R.rnd(-300, 40), c: i % 2 ? '#bfffd6' : '#ffffff', l: 0.5, s: 4 }); S.k++; S.q = null;
+      if (S.k >= C.qte) { S.mode = 'ride'; S.bal = 0; S.pr = 0; S.push = R.rnd(-1, 1) * C.push; R.say('跳上去了!稳住', '#bfe9ff'); R.sfx.splash(); R.quake = 0.15; }
       else { S.mode = 'swim'; S.mt = R.rnd(C.gap[0], C.gap[1]); } return; }
     if (S.mode === 'ride') { S.hold = x < 210 ? -1 : 1; return; }
     S.miss.push({ x, y, l: 0.4 }); },
@@ -40,32 +40,79 @@ window.GAME = {
       S.pt -= dt; if (S.pt <= 0) { S.pt = R.rnd(0.4, 0.8); S.push = R.rnd(-1, 1) * C.push; }      // 龙换方向甩
       S.bal += (S.push + S.bal * C.unstable + S.hold * C.lean) * dt;
       if (Math.abs(S.bal) < C.green) S.pr += dt;
-      if (Math.abs(S.bal) >= 1) { S.ph = 'gone'; R.quake = 0.3; R.sfx.splash(); R.flee(S.x, S.y, '被甩下水,它跑了'); return; }
+      if (Math.abs(S.bal) >= 1) { S.ph = 'gone'; R.quake = 0.3; R.sfx.splash(); for (let i = 0; i < 22; i++) R.bits.push({ x: S.x + S.bal * 60, y: S.y + 20, vx: R.rnd(-200, 200), vy: R.rnd(-460, -160), c: i % 3 ? '#8fc8ff' : '#e6f4ff', l: 0.9, s: 5 }); R.flee(S.x, S.y, '被甩下水,它跑了'); return; }
       if (S.pr >= C.ride) { S.ph = 'gone'; if (!R.throwJar(S.x, S.y - 10)) { S.ph = 'play'; S.pr = C.ride - 0.5; return; } R.bump(S.x, S.y, 1.12); R.result([{ x: S.x, y: S.y - 10, ok: true }]); } } },
-  drawDragon(g, R, x, y, tilt) { const S = this.S;
-    g.save(); g.translate(x, y); g.rotate(tilt);
-    g.strokeStyle = this.color; g.lineCap = 'round';
-    for (let i = 6; i >= 1; i--) { g.lineWidth = 30 - i * 3; g.beginPath(); g.moveTo(-i * 22, Math.sin(S.t * 5 - i) * 10); g.lineTo(-(i - 1) * 22, Math.sin(S.t * 5 - i + 1) * 10); g.stroke(); }
-    g.fillStyle = '#d8f0ff'; g.beginPath(); g.moveTo(-8, -18); g.lineTo(-26, -44); g.lineTo(4, -22); g.fill();      // 鬃
-    g.restore(); R.blob(x, y, 24, this.color); },
-  draw(g, R) { const S = this.S; if (!S) return;
-    g.fillStyle = 'rgba(255,255,255,.08)'; for (let i = 0; i < 8; i++) { const yy = 140 + i * 60 + Math.sin(S.t + i) * 6; g.fillRect(0, yy, 420, 3); }
-    const tilt = S.mode === 'ride' ? S.bal * 0.6 : 0;
-    if (S.ph === 'play' || S.mode === 'ride') this.drawDragon(g, R, S.x, S.y, tilt);
-    if (S.mode === 'ride' && S.ph === 'play') { R.person(S.x - 6 + S.bal * 20, S.y - 22, {});
-      R.label('稳住!', 210, 110, 30, '#ffe066');
-      const bx = 60, bw = 300, by = 560;
-      g.fillStyle = '#c0392b'; g.fillRect(bx, by, bw, 16); g.fillStyle = '#27ae60'; g.fillRect(bx + bw * (1 - this.C.green) / 2, by, bw * this.C.green, 16);
-      const mx = bx + bw * (S.bal + 1) / 2; g.fillStyle = '#222'; g.beginPath(); g.arc(mx, by + 8, 13, 0, 7); g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 2; g.stroke();
-      g.fillStyle = '#9fe0ff'; g.fillRect(bx, by + 24, bw * Math.min(1, S.pr / this.C.ride), 6);
-      g.fillStyle = S.hold < 0 ? 'rgba(255,255,255,.18)' : 'rgba(255,255,255,.06)'; g.fillRect(0, 600, 210, 60);
-      g.fillStyle = S.hold > 0 ? 'rgba(255,255,255,.18)' : 'rgba(255,255,255,.06)'; g.fillRect(210, 600, 210, 60);
-      R.label('◀ 压左', 105, 630, 18, '#fff'); R.label('压右 ▶', 315, 630, 18, '#fff'); }
-    else R.person(210, 600, {});
-    if (S.mode === 'qte' && S.q) { const q = S.q, k = q.l / this.C.ring;
-      g.fillStyle = '#2e8b57'; g.beginPath(); g.arc(q.x, q.y, this.C.qr * 0.7, 0, 7); g.fill();
-      g.strokeStyle = '#d7ffcf'; g.lineWidth = 3; g.beginPath(); g.arc(q.x, q.y, this.C.qr * 0.7 + 40 * k, 0, 7); g.stroke();
-      R.label(q.key, q.x, q.y, 26, '#fff'); }
+  // —— 12-15 画面照实录:夜里深蓝水面、头顶灰白岩拱、对岸一条暗绿岸、飘雪;背后视角,龙是白蓝长身带鳍的水龙 ——
+  snow(g, n, sp) { const t = this.S.t; g.fillStyle = 'rgba(235,245,255,.75)';
+    for (let i = 0; i < n; i++) { const x = (i * 97 + Math.sin(t * 0.7 + i) * 14 + t * 8) % 420, y = 64 + (i * 53 + t * sp * (0.6 + (i % 3) * 0.3)) % 600; g.beginPath(); g.arc(x, y, 1 + (i % 3) * 0.7, 0, 7); g.fill(); } },
+  drawWorld(g) { const S = this.S;
+    let gr = g.createLinearGradient(0, 64, 0, 230); gr.addColorStop(0, '#060c2a'); gr.addColorStop(1, '#14245a'); g.fillStyle = gr; g.fillRect(0, 64, 420, 170);
+    gr = g.createLinearGradient(0, 220, 0, 640); gr.addColorStop(0, '#2349a8'); gr.addColorStop(0.5, '#1c3d93'); gr.addColorStop(1, '#0f2566'); g.fillStyle = gr; g.fillRect(0, 220, 420, 520);   // 水
+    g.fillStyle = '#16301f'; g.beginPath(); g.moveTo(0, 236); for (let x = 0; x <= 420; x += 30) g.lineTo(x, 226 + Math.sin(x * 0.05) * 5); g.lineTo(420, 250); g.lineTo(0, 250); g.fill();          // 对岸
+    g.fillStyle = '#0d2216'; for (let i = 0; i < 9; i++) { const x = 20 + i * 48; g.beginPath(); g.moveTo(x, 232); g.lineTo(x + 10, 204 - (i % 3) * 8); g.lineTo(x + 20, 232); g.fill(); }
+    g.fillStyle = 'rgba(255,200,120,.8)'; g.fillRect(268, 228, 4, 4); g.fillRect(300, 230, 3, 3);                                     // 岸上小灯
+    gr = g.createLinearGradient(0, 70, 0, 215); gr.addColorStop(0, '#b9bcc4'); gr.addColorStop(1, '#6d717c'); g.fillStyle = gr;          // 灰白岩拱压在头顶
+    g.beginPath(); g.moveTo(-10, 64); g.lineTo(430, 64); g.lineTo(430, 150); g.quadraticCurveTo(300, 120, 230, 150); g.quadraticCurveTo(120, 200, 40, 215); g.lineTo(-10, 330); g.fill();
+    g.strokeStyle = 'rgba(255,255,255,.25)'; g.lineWidth = 2; g.beginPath(); g.moveTo(430, 150); g.quadraticCurveTo(300, 120, 230, 150); g.quadraticCurveTo(120, 200, 40, 215); g.stroke();
+    g.fillStyle = 'rgba(40,60,140,.55)'; g.beginPath(); g.moveTo(-10, 330); g.lineTo(40, 215); g.lineTo(70, 640); g.lineTo(-10, 640); g.fill();   // 左边岩壁倒影
+    g.strokeStyle = 'rgba(160,200,255,.18)'; g.lineWidth = 2;                                                                       // 水纹,近大远小
+    for (let i = 0; i < 12; i++) { const yy = 260 + i * i * 3.2 + i * 10, w = 30 + i * 8, ox = (i * 71 + S.t * (10 + i * 2)) % 460 - 20; g.beginPath(); g.moveTo(ox, yy); g.quadraticCurveTo(ox + w / 2, yy - 4, ox + w, yy); g.stroke(); }
+    for (let i = 0; i < 18; i++) { const x = (i * 137) % 420, y = 280 + (i * 89) % 340; g.fillStyle = 'rgba(190,230,255,' + (0.25 + 0.25 * Math.sin(S.t * 3 + i)) + ')'; g.beginPath(); g.arc(x, y, 1.6, 0, 7); g.fill(); } },   // 水面亮点
+  // 长身水龙:s 缩放,dir 朝向;身子一节节,背鳍、尾鳍、头上角
+  drawDragon(g, R, x, y, tilt, s, dir) { const S = this.S; s = s || 1; dir = dir || 1;
+    g.save(); g.translate(x, y); g.rotate(tilt); g.scale(s * dir, s);
+    const pts = []; for (let i = 0; i <= 9; i++) pts.push([-i * 16, Math.sin(S.t * 4 - i * 0.7) * (4 + i * 1.3)]);
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    for (let i = 9; i >= 1; i--) { const w = 22 - i * 1.6; g.strokeStyle = '#3f7fd6'; g.lineWidth = w + 3; g.beginPath(); g.moveTo(pts[i][0], pts[i][1]); g.lineTo(pts[i - 1][0], pts[i - 1][1]); g.stroke();
+      g.strokeStyle = '#cfe6ff'; g.lineWidth = w; g.beginPath(); g.moveTo(pts[i][0], pts[i][1]); g.lineTo(pts[i - 1][0], pts[i - 1][1]); g.stroke(); }
+    g.fillStyle = '#5a9be8'; for (let i = 1; i < 8; i++) { const [px, py] = pts[i], h = 12 - i * 0.8; g.beginPath(); g.moveTo(px + 6, py - 6); g.lineTo(px - 2, py - 6 - h); g.lineTo(px - 8, py - 5); g.fill(); }   // 背鳍
+    const [tx, ty] = pts[9], f = Math.sin(S.t * 4) * 6;                                                                                // 尾鳍,扇形
+    const gr = g.createLinearGradient(tx, ty, tx - 40, ty); gr.addColorStop(0, '#6fb2ff'); gr.addColorStop(1, 'rgba(90,150,240,.3)'); g.fillStyle = gr;
+    g.beginPath(); g.moveTo(tx + 4, ty); g.quadraticCurveTo(tx - 30, ty - 30 + f, tx - 46, ty - 18 + f); g.quadraticCurveTo(tx - 24, ty + f, tx - 46, ty + 20 + f); g.quadraticCurveTo(tx - 30, ty + 26 + f, tx + 4, ty); g.fill();
+    const hy = pts[0][1];
+    g.fillStyle = '#e8f4ff'; g.strokeStyle = '#3f7fd6'; g.lineWidth = 2; g.beginPath(); g.ellipse(10, hy - 2, 17, 11, -0.1, 0, 7); g.fill(); g.stroke();   // 头
+    g.beginPath(); g.ellipse(26, hy + 2, 10, 6, 0.1, 0, 7); g.fill(); g.stroke();                                                         // 吻
+    g.strokeStyle = '#9fd0ff'; g.lineWidth = 3; g.beginPath(); g.moveTo(4, hy - 10); g.quadraticCurveTo(-6, hy - 30, -18, hy - 32); g.stroke();   // 角
+    g.beginPath(); g.moveTo(12, hy - 11); g.quadraticCurveTo(6, hy - 30, -4, hy - 36); g.stroke();
+    g.fillStyle = '#ff6fae'; g.beginPath(); g.arc(16, hy - 4, 2.6, 0, 7); g.fill();                                                     // 眼
+    g.strokeStyle = 'rgba(220,240,255,.7)'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(32, hy + 4); g.quadraticCurveTo(44, hy + 14 + f, 52, hy + 8); g.stroke();   // 须
+    g.restore(); },
+  draw(g, R) { const S = this.S; if (!S) return; const C = this.C;
+    const ride = S.mode === 'ride' && S.ph === 'play';
+    if (!ride) {
+      this.drawWorld(g);
+      if (S.ph === 'play') { g.fillStyle = 'rgba(160,220,255,.22)'; g.beginPath(); g.ellipse(S.x, S.y + 14, 60 + Math.sin(S.t * 3) * 6, 12, 0, 0, 7); g.fill();   // 游过的水环
+        this.drawDragon(g, R, S.x, S.y, 0, 1, Math.cos(S.t * 0.9) >= 0 ? 1 : -1); }
+      R.person(210, 600, {});                                                                                                        // 背后视角:你站在近处浅水里
+      if (S.mode === 'qte' && S.q) { const q = S.q, k = q.l / C.ring;                                                               // 实录:深绿实心圆 + 白描边字母,外面一圈白环往里缩
+        g.fillStyle = 'rgba(24,110,70,.92)'; g.beginPath(); g.arc(q.x, q.y, C.qr * 0.75, 0, 7); g.fill();
+        g.strokeStyle = '#eaffef'; g.lineWidth = 2.5; g.beginPath(); g.arc(q.x, q.y, C.qr * 0.75, 0, 7); g.stroke();
+        g.strokeStyle = 'rgba(255,255,255,' + (0.5 + 0.5 * (1 - k)) + ')'; g.lineWidth = 3; g.beginPath(); g.arc(q.x, q.y, C.qr * 0.75 + 34 * k, 0, 7); g.stroke();
+        g.font = 'bold 26px Georgia,serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 4; g.strokeStyle = '#0b3d24'; g.strokeText(q.key, q.x, q.y + 1); g.fillStyle = '#fff'; g.fillText(q.key, q.x, q.y + 1); }
+      for (let i = 0; i < C.qte; i++) { g.fillStyle = i < S.k ? '#4fe08a' : 'rgba(255,255,255,.18)'; g.beginPath(); g.arc(210 - (C.qte - 1) * 14 + i * 28, 520, 8, 0, 7); g.fill(); }   // 已中几个圈
+      this.snow(g, 46, 26);
+    } else {                                                                                                                         // 实录切成骑龙特写:黑夜、云团、龙横在画面中间,底下红-绿-红一条
+      let gr = g.createLinearGradient(0, 64, 0, 640); gr.addColorStop(0, '#02050f'); gr.addColorStop(0.6, '#0b1734'); gr.addColorStop(1, '#1a3570'); g.fillStyle = gr; g.fillRect(0, 64, 420, 600);
+      for (let i = 0; i < 7; i++) { const cx = ((i * 83 - S.t * (40 + i * 10)) % 520 + 520) % 520 - 50, cy = 200 + (i * 61) % 300; g.fillStyle = 'rgba(200,215,240,' + (0.10 + (i % 3) * 0.05) + ')';
+        g.beginPath(); g.ellipse(cx, cy, 40 + (i % 3) * 18, 12 + (i % 2) * 6, -0.2, 0, 7); g.fill(); }
+      g.fillStyle = 'rgba(30,70,160,.5)'; g.beginPath(); g.ellipse(210, 640, 300, 70, 0, 0, 7); g.fill();                          // 底下的水光
+      const tilt = S.bal * 0.5 - 0.15;
+      this.drawDragon(g, R, 250, 360, tilt, 2.1, 1);
+      g.save(); g.translate(250, 360); g.rotate(tilt); R.person(-40 + S.bal * 24, -30, { tag: false }); g.restore();
+      g.font = '30px Georgia,"Times New Roman",serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#f2f2f2'; g.fillText('稳 住', 210, 110);   // 实录 HOLD ON:白色衬线字,顶上正中
+      const bx = 80, bw = 260, by = 566, bh = 12, gl = (1 - C.green) / 2;                                                            // 实录:细长红-绿-红条,两头深红,圆头黑指针
+      gr = g.createLinearGradient(bx, 0, bx + bw, 0);
+      gr.addColorStop(0, '#8e1b1b'); gr.addColorStop(gl - 0.02, '#c0392b'); gr.addColorStop(gl, '#2fa85a'); gr.addColorStop(1 - gl, '#2fa85a'); gr.addColorStop(1 - gl + 0.02, '#c0392b'); gr.addColorStop(1, '#8e1b1b');
+      g.fillStyle = 'rgba(0,0,0,.6)'; g.beginPath(); g.roundRect(bx - 4, by - 4, bw + 8, bh + 8, 10); g.fill();
+      g.fillStyle = gr; g.beginPath(); g.roundRect(bx, by, bw, bh, 6); g.fill();
+      const mx = bx + bw * R.clamp((S.bal + 1) / 2, 0, 1); g.fillStyle = '#111'; g.beginPath(); g.arc(mx, by + bh / 2, 11, 0, 7); g.fill(); g.strokeStyle = '#d9d9d9'; g.lineWidth = 2; g.stroke();
+      g.fillStyle = '#9fe0ff'; g.fillRect(bx, by + bh + 8, bw * Math.min(1, S.pr / C.ride), 4);
+      R.label('按住左 / 右半屏往反方向压,保持平衡', 210, by + 40, 13, '#cfd6e2');
+      g.fillStyle = S.hold < 0 ? 'rgba(255,255,255,.16)' : 'rgba(255,255,255,.04)'; g.fillRect(0, 610, 210, 56);
+      g.fillStyle = S.hold > 0 ? 'rgba(255,255,255,.16)' : 'rgba(255,255,255,.04)'; g.fillRect(210, 610, 210, 56);
+      R.label('◀ 压左', 105, 626, 16, '#fff'); R.label('压右 ▶', 315, 626, 16, '#fff');
+      this.snow(g, 30, 60);
+    }
     for (const m of S.miss) { g.strokeStyle = 'rgba(255,255,255,' + m.l * 2 + ')'; g.lineWidth = 3; g.beginPath(); g.arc(m.x, m.y, 18 + (0.4 - m.l) * 40, 0, 7); g.stroke(); } },
   tip(R) { const S = this.S; if (S.ph !== 'play') return ''; if (S.mode === 'ride') return '按住左/右半屏压,指针留在绿区';
     return S.mode === 'qte' ? '点那个字母圈!(' + (S.k + 1) + '/' + this.C.qte + ')' : '盯住它,等字母圈冒出来'; },

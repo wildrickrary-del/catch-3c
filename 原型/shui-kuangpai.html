@@ -20,13 +20,13 @@ window.GAME = {
   C: { win: [7, 9], start: 23 + 40 / 60, sp: 40, worldW: 900, frame: [90, 230, 240, 190], hold: 0.3 },
   DIAL: [210, 360, 120], BTN: [160, 560, 100, 64],
   init(R) { this.S = { ph: 'play', t: 0, mode: 'dial', h: this.C.start, drag: false, cx: 0, lx: 0, px: 720, py: 330, vx: 0, tx: 720, inT: 0, snap: 0 }; },
-  hour(x, y) { const [cx, cy] = this.DIAL; let a = Math.atan2(x - cx, -(y - cy)); if (a < 0) a += Math.PI * 2; return a / (Math.PI * 2) * 24; },
+  hour(x, y) { const [cx, cy] = this.DIAL; let a = Math.atan2(x - cx, -(y - cy)); if (a < 0) a += Math.PI * 2; return (a / (Math.PI * 2) * 24 + 12) % 24; },      // 照实录:日在上(12 点)、月在下(0 点)
   inFrame() { const S = this.S, f = this.C.frame, sx = S.px - S.cx; return sx > f[0] + 20 && sx < f[0] + f[2] - 20 && S.py > f[1] + 20 && S.py < f[1] + f[3] - 20; },
   down(x, y, R) { const S = this.S, C = this.C, b = this.BTN; if (S.ph !== 'play') return;
     if (S.mode === 'dial') { S.drag = true; S.h = this.hour(x, y); return; }
     if (x > b[0] && x < b[0] + b[2] && y > b[1] && y < b[1] + b[3]) { S.snap = 0.15; R.sfx.click();
       if (!this.inFrame()) { R.say('没框住它', '#ffd0c8'); return; }
-      const sx = S.px - S.cx; if (!R.throwJar(sx, S.py)) return; S.ph = 'gone'; R.bump(sx, S.py, 1.12); R.result([{ x: sx, y: S.py, ok: true }]); return; }
+      const sx = S.px - S.cx; if (!R.throwJar(sx, S.py)) return; S.ph = 'gone'; S.shot = { cx: S.cx, px: S.px, py: S.py, t: 0 }; R.bump(sx, S.py, 1.12); R.sfx.pop(); R.result([{ x: sx, y: S.py, ok: true }]); return; }
     S.drag = true; S.lx = x; },
   move(x, y, R, d) { const S = this.S, C = this.C; if (!d || !S.drag) return;
     if (S.mode === 'dial') { const h = this.hour(x, y); if (Math.floor(h * 4) !== Math.floor(S.h * 4)) R.sfx.reel(); S.h = h; return; }
@@ -34,36 +34,80 @@ window.GAME = {
   up(x, y, R) { const S = this.S, C = this.C; if (!S.drag) return; S.drag = false; if (S.ph !== 'play' || S.mode !== 'dial') return;
     if (S.h >= C.win[0] && S.h <= C.win[1]) { S.mode = 'shoot'; S.cx = 0; R.sfx.di(); R.say('天亮了,它浮出来了', '#ffe9a8'); }
     else R.say('这个点它不出来', '#ffd0c8'); },
-  update(dt, R) { const S = this.S, C = this.C; S.t += dt; S.snap = Math.max(0, S.snap - dt);
+  update(dt, R) { const S = this.S, C = this.C; S.t += dt; S.snap = Math.max(0, S.snap - dt); if (S.shot) S.shot.t += dt;
     if (S.ph !== 'play' || S.mode !== 'shoot') return;
     if (Math.abs(S.px - S.tx) < 6) S.tx = R.rnd(380, C.worldW - 60);
     S.px += Math.sign(S.tx - S.px) * C.sp * dt; S.py = 330 + Math.sin(S.t * 1.6) * 30;
     const was = S.inT; S.inT = this.inFrame() ? S.inT + dt : 0; if (was < C.hold && S.inT >= C.hold) R.sfx.di(); },
   fmt(h) { const m = Math.floor(h * 60) % 1440; return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); },
+  // 远景(照实录:雾气青绿湖面、层叠远山、右侧高崖、石拱和拱下绿树团、左下前景草坡)
+  world(g, R, cx, t, tgt) { const C = this.C;
+    let gr = g.createLinearGradient(0, 60, 0, 360); gr.addColorStop(0, '#bfe0dc'); gr.addColorStop(1, '#e4f2e8'); g.fillStyle = gr; g.fillRect(0, 60, 420, 300);
+    [['#a9cbc4', 0.25, 250, 70], ['#86b3a6', 0.45, 280, 55], ['#5f927e', 0.7, 300, 45]].forEach(([c, k, base, hgt], j) => { g.fillStyle = c; g.beginPath(); g.moveTo(-20, 340);
+      for (let x = -20; x <= 440; x += 20) { const wx = x + cx * k; g.lineTo(x, base - hgt * (0.5 + 0.5 * Math.sin(wx * 0.013 + j * 2) * Math.cos(wx * 0.007 + j))); } g.lineTo(440, 340); g.fill(); });
+    gr = g.createLinearGradient(0, 320, 0, 660); gr.addColorStop(0, '#9fd9cf'); gr.addColorStop(1, '#3f9f98'); g.fillStyle = gr; g.fillRect(0, 320, 420, 340);
+    g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 1.5; for (let i = 0; i < 14; i++) { const y = 340 + i * 22, x = ((i * 97 - cx * 0.9 + t * 8) % 520 + 520) % 520 - 60; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + 20, y - 3, x + 40 + i * 2, y); g.stroke(); }
+    const ax = 560 - cx; g.fillStyle = '#9a9682'; g.strokeStyle = '#7a7666'; g.lineWidth = 2;      // 石拱:一根弯起来的石梁,顶端是兽头形
+    g.beginPath(); g.moveTo(ax - 10, 340); g.quadraticCurveTo(ax - 30, 200, ax + 70, 160); g.quadraticCurveTo(ax + 140, 150, ax + 150, 210); g.lineTo(ax + 128, 214); g.quadraticCurveTo(ax + 120, 176, ax + 72, 182); g.quadraticCurveTo(ax + 8, 210, ax + 20, 340); g.closePath(); g.fill(); g.stroke();
+    g.beginPath(); g.moveTo(ax - 4, 205); g.lineTo(ax - 50, 186); g.lineTo(ax - 40, 214); g.lineTo(ax + 2, 226); g.fill(); g.stroke();
+    g.fillStyle = '#4c9a4e'; g.beginPath(); g.arc(ax + 110, 300, 34, 0, 7); g.arc(ax + 140, 310, 24, 0, 7); g.arc(ax + 86, 312, 22, 0, 7); g.fill(); g.fillStyle = '#6fbf5c'; g.beginPath(); g.arc(ax + 104, 290, 18, 0, 7); g.fill();
+    const kx = 860 - cx; g.fillStyle = '#4f6b66'; g.beginPath(); g.moveTo(kx - 40, 360); g.lineTo(kx - 20, 120); g.lineTo(kx + 20, 70); g.lineTo(kx + 120, 60); g.lineTo(kx + 120, 360); g.fill();      // 右侧高崖
+    g.fillStyle = '#3e7a52'; g.beginPath(); g.arc(kx - 18, 130, 16, 0, 7); g.arc(kx + 6, 96, 14, 0, 7); g.fill();
+    for (let i = 0; i < 3; i++) { g.fillStyle = 'rgba(240,250,248,' + (0.28 - i * 0.07) + ')'; g.fillRect(0, 318 + i * 16 + Math.sin(t * 0.6 + i) * 4, 420, 14); }      // 湖面雾带
+    if (tgt) this.wisp(g, tgt[0] - cx, tgt[1], t);
+  },
+  // 目标(照实录:一团发紫光的小灵体,飘着、拖尾)
+  wisp(g, x, y, t) { g.save(); const gl = g.createRadialGradient(x, y, 2, x, y, 34); gl.addColorStop(0, 'rgba(210,170,255,.9)'); gl.addColorStop(1, 'rgba(160,110,255,0)'); g.fillStyle = gl; g.beginPath(); g.arc(x, y, 34, 0, 7); g.fill();
+    g.fillStyle = '#8a5cf0'; g.beginPath(); g.moveTo(x - 12, y); g.quadraticCurveTo(x - 30, y + 6 + Math.sin(t * 6) * 6, x - 40, y + 2); g.quadraticCurveTo(x - 26, y + 14, x - 6, y + 10); g.fill();
+    g.fillStyle = '#b48cff'; g.beginPath(); g.ellipse(x, y, 14, 11, 0, 0, 7); g.fill();
+    g.fillStyle = '#e6d8ff'; g.beginPath(); g.moveTo(x - 4, y - 9); g.lineTo(x - 10, y - 22 - Math.sin(t * 8) * 3); g.lineTo(x + 2, y - 10); g.moveTo(x + 4, y - 9); g.lineTo(x + 12, y - 20 + Math.sin(t * 8) * 3); g.lineTo(x + 8, y - 6); g.fill();
+    g.fillStyle = '#2a1a4a'; g.beginPath(); g.arc(x + 4, y - 1, 2, 0, 7); g.arc(x + 10, y - 1, 2, 0, 7); g.fill();
+    for (let i = 0; i < 4; i++) { const a = t * 2 + i * 1.6; g.fillStyle = 'rgba(230,210,255,.8)'; g.beginPath(); g.arc(x + Math.cos(a) * 22, y + Math.sin(a) * 16, 1.6, 0, 7); g.fill(); }
+    g.restore(); },
   draw(g, R) { const S = this.S, C = this.C; if (!S) return;
     if (S.mode === 'dial' && S.ph === 'play') { const [cx, cy, r] = this.DIAL, day = S.h > 6 && S.h < 18;
-      g.fillStyle = day ? '#6f9fb8' : '#1c2740'; g.fillRect(0, 60, 420, 600);
-      g.fillStyle = 'rgba(0,0,0,.35)'; g.beginPath(); g.arc(cx, cy, r + 14, 0, 7); g.fill();
-      const A = h => h / 24 * Math.PI * 2 - Math.PI / 2;
-      g.strokeStyle = '#ffd54a'; g.lineWidth = 10; g.beginPath(); g.arc(cx, cy, r, A(C.win[0]), A(C.win[1])); g.stroke();
-      for (let i = 0; i < 24; i++) { const a = A(i); g.fillStyle = '#ddd'; g.beginPath(); g.arc(cx + Math.cos(a) * (r - 14), cy + Math.sin(a) * (r - 14), i % 6 ? 2 : 4, 0, 7); g.fill(); }
-      R.label('☀', cx + Math.cos(A(12)) * (r + 30), cy + Math.sin(A(12)) * (r + 30), 20, '#ffd54a'); R.label('☾', cx, cy - r - 30, 20, '#cfe3ff');
-      const a = A(S.h); g.strokeStyle = '#fff'; g.lineWidth = 5; g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + Math.cos(a) * (r - 10), cy + Math.sin(a) * (r - 10)); g.stroke();
-      g.fillStyle = '#fff'; g.beginPath(); g.arc(cx + Math.cos(a) * (r - 10), cy + Math.sin(a) * (r - 10), 12, 0, 7); g.fill();
-      const ok = S.h >= C.win[0] && S.h <= C.win[1];
-      R.label('现在 ' + this.fmt(S.h), cx, cy - 12, 22, ok ? '#ffe066' : '#fff'); R.label('它出没:07:00~09:00', cx, cy + 18, 13, '#ffe9a8'); return; }
-    // 取景:远景随 cx 平移
-    g.fillStyle = '#8fc3d9'; g.fillRect(0, 60, 420, 300); g.fillStyle = '#3a8fb8'; g.fillRect(0, 330, 420, 300);
-    g.fillStyle = '#5f7f5a'; for (let i = 0; i < 9; i++) { const x = i * 110 - S.cx; g.beginPath(); g.moveTo(x - 60, 330); g.lineTo(x + 10, 200 + (i % 3) * 30); g.lineTo(x + 80, 330); g.fill(); }
-    g.fillStyle = '#a7967a'; g.fillRect(500 - S.cx, 250, 26, 80); g.fillRect(600 - S.cx, 250, 26, 80); g.fillRect(500 - S.cx, 240, 126, 18);      // 石拱(照实录)
-    if (S.ph === 'play') R.blob(S.px - S.cx, S.py, 20, this.color);
+      this.world(g, R, 120, S.t, null); g.fillStyle = day ? 'rgba(20,40,60,.55)' : 'rgba(18,26,40,.82)'; g.fillRect(0, 60, 420, 600);      // 实录:拨时间时整屏压暗成深蓝灰
+      const A = h => (h - 12) / 24 * Math.PI * 2 - Math.PI / 2;
+      g.fillStyle = 'rgba(10,14,22,.85)'; g.beginPath(); g.arc(cx, cy, r + 6, 0, 7); g.fill();
+      g.strokeStyle = 'rgba(220,230,240,.35)'; g.lineWidth = 1; g.beginPath(); g.arc(cx, cy, r + 22, 0, 7); g.stroke();
+      for (let i = 0; i < 48; i++) { const a = i / 48 * Math.PI * 2; g.fillStyle = 'rgba(230,235,240,.6)'; g.beginPath(); g.arc(cx + Math.cos(a) * (r + 22), cy + Math.sin(a) * (r + 22), 1.3, 0, 7); g.fill(); }
+      g.strokeStyle = '#9fe0d0'; g.lineWidth = 6; g.beginPath(); g.arc(cx, cy, r - 2, A(C.win[0]), A(C.win[1])); g.stroke();      // 可拨到的那段(实录是青绿亮弧)
+      for (let i = 0; i < 24; i++) { const a = A(i); g.fillStyle = '#ccd'; g.beginPath(); g.arc(cx + Math.cos(a) * (r - 14), cy + Math.sin(a) * (r - 14), i % 6 ? 1.6 : 3.5, 0, 7); g.fill(); }
+      g.fillStyle = '#f4f4ee'; g.beginPath(); g.arc(cx, cy - r - 22, 9, 0, 7); g.fill(); for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; g.fillRect(cx + Math.cos(a) * 14 - 1.5, cy - r - 22 + Math.sin(a) * 14 - 1.5, 3, 3); }      // 上:日
+      g.fillStyle = '#f4f4ee'; g.beginPath(); g.arc(cx, cy + r + 22, 10, 0, 7); g.fill(); g.fillStyle = '#141c2a'; g.beginPath(); g.arc(cx + 5, cy + r + 19, 9, 0, 7); g.fill();      // 下:月
+      [[-1, '◒'], [1, '◓']].forEach(([k]) => { g.fillStyle = '#f4f4ee'; g.beginPath(); g.arc(cx + k * (r + 22), cy, 7, Math.PI, 0); g.fill(); g.fillRect(cx + k * (r + 22) - 10, cy + 1, 20, 2); });      // 左右:日出、日落
+      const a = A(S.h), ex = cx + Math.cos(a) * (r - 18), ey = cy + Math.sin(a) * (r - 18), nx = -Math.sin(a), ny = Math.cos(a);      // 指针:实录是羽毛/箭形
+      g.fillStyle = '#eef2f4'; g.strokeStyle = '#1a2130'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(ex + Math.cos(a) * 14, ey + Math.sin(a) * 14);
+      g.lineTo(ex + nx * 12, ey + ny * 12); g.lineTo(cx + nx * 5, cy + ny * 5); g.lineTo(cx - nx * 5, cy - ny * 5); g.lineTo(ex - nx * 12, ey - ny * 12); g.closePath(); g.fill(); g.stroke();
+      for (let i = 1; i < 4; i++) { const px = cx + Math.cos(a) * (r - 18) * i / 4, py = cy + Math.sin(a) * (r - 18) * i / 4; g.beginPath(); g.moveTo(px, py); g.lineTo(px + nx * 7 - Math.cos(a) * 8, py + ny * 7 - Math.sin(a) * 8); g.stroke(); }
+      g.fillStyle = '#eef2f4'; g.beginPath(); g.arc(cx, cy, 9, 0, 7); g.fill(); g.fillStyle = '#1a2130'; g.beginPath(); g.arc(cx, cy, 4, 0, 7); g.fill();
+      const ok = S.h >= C.win[0] && S.h <= C.win[1];      // 实录:左侧一栏"当前时间 / 调整到"
+      R.label('当前时间', 60, 160, 12, '#b9c3cc', false); R.label('23:40', 60, 184, 20, '#eef2f4', false); R.label('调整到', 60, 216, 12, '#b9c3cc', false);
+      R.label(this.fmt(S.h), 60, 242, 22, ok ? '#9fe0d0' : '#eef2f4', false); R.label('它出没 07~09', 60, 270, 11, '#9fe0d0', false); return; }
+    // 取景:第三人称,人站左下草坡上,镜头随 cx 平移
+    const tgt = S.ph === 'play' ? [S.px, S.py] : null; this.world(g, R, S.cx, S.t, tgt);
+    g.fillStyle = '#5fae3e'; g.beginPath(); g.moveTo(0, 660); g.lineTo(0, 560); g.quadraticCurveTo(110, 500, 230, 560); g.quadraticCurveTo(290, 600, 300, 660); g.fill();      // 前景草坡
+    g.fillStyle = '#7cc84e'; g.beginPath(); g.moveTo(20, 560); g.quadraticCurveTo(110, 512, 200, 548); g.quadraticCurveTo(110, 530, 20, 568); g.fill();
+    g.strokeStyle = '#4a8f30'; g.lineWidth = 2; for (let i = 0; i < 14; i++) { const x = 14 + i * 18, y = 572 + Math.abs(i - 6) * 4; g.beginPath(); g.moveTo(x, y); g.lineTo(x - 3, y - 9); g.moveTo(x + 4, y); g.lineTo(x + 6, y - 8); g.stroke(); }
+    R.person(130, 540, { tag: false, aim: S.ph === 'play' ? [S.px - S.cx, S.py] : null });
+    g.fillStyle = '#333'; g.strokeStyle = '#aaa'; g.lineWidth = 1; const ca = S.ph === 'play' ? Math.atan2(S.py - 512, S.px - S.cx - 130) : -0.6;      // 手里的相机,朝着它
+    g.save(); g.translate(130 + Math.cos(ca) * 20, 514 + Math.sin(ca) * 20); g.rotate(ca); g.fillRect(-7, -6, 14, 12); g.strokeRect(-7, -6, 14, 12); g.fillStyle = '#9fd3ff'; g.beginPath(); g.arc(7, 0, 3.5, 0, 7); g.fill(); g.restore();
     const f = C.frame, inn = S.ph === 'play' && this.inFrame(), on = inn && S.inT >= C.hold;
-    g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(0, 60, 420, f[1] - 60); g.fillRect(0, f[1] + f[3], 420, 560 - f[1] - f[3] + 60); g.fillRect(0, f[1], f[0], f[3]); g.fillRect(f[0] + f[2], f[1], 420 - f[0] - f[2], f[3]);
+    g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(0, 60, 420, f[1] - 60); g.fillRect(0, f[1] + f[3], 420, 560 - f[1] - f[3] + 60); g.fillRect(0, f[1], f[0], f[3]); g.fillRect(f[0] + f[2], f[1], 420 - f[0] - f[2], f[3]);
     g.strokeStyle = on ? '#5fd38a' : inn ? '#ffe066' : '#fff'; g.lineWidth = 3; const L = 24;
     [[f[0], f[1], 1, 1], [f[0] + f[2], f[1], -1, 1], [f[0], f[1] + f[3], 1, -1], [f[0] + f[2], f[1] + f[3], -1, -1]].forEach(([x, y, a, b]) => { g.beginPath(); g.moveTo(x + a * L, y); g.lineTo(x, y); g.lineTo(x, y + b * L); g.stroke(); });
-    R.label('取景中', 210, f[1] - 14, 13, '#fff');
-    if (S.ph === 'play') { const b = this.BTN; g.fillStyle = on ? '#ffb703' : '#bbb'; g.beginPath(); g.roundRect(b[0], b[1], b[2], b[3], 30); g.fill(); R.label('拍', b[0] + b[2] / 2, b[1] + b[3] / 2, 26, '#222'); }
-    if (S.snap > 0) { g.fillStyle = 'rgba(255,255,255,' + S.snap * 5 + ')'; g.fillRect(0, 60, 420, 600); } },
+    // 实录的留影界面:顶部正中橙色"任务留影中",左上 F1/F2/F3 三个小键,左下方向键
+    g.fillStyle = 'rgba(255,236,200,.92)'; g.beginPath(); g.roundRect(160, 176, 100, 22, 11); g.fill(); R.label('任务留影中', 210, 187, 12, '#d9822b', false);
+    ['F1', 'F2', 'F3'].forEach((k, i) => { g.strokeStyle = 'rgba(255,255,255,.8)'; g.lineWidth = 1.5; g.strokeRect(14 + i * 28, 168, 22, 22); R.label(k, 25 + i * 28, 199, 9, '#fff'); });
+    [[34, 0, 'W'], [14, 22, 'A'], [54, 22, 'D'], [34, 22, 'S']].forEach(([x, y, k]) => { g.fillStyle = 'rgba(255,255,255,.75)'; g.beginPath(); g.roundRect(x - 2 + 300, 588 + y, 18, 18, 3); g.fill(); R.label(k, x + 307, 597 + y, 10, '#333', false); });
+    if (S.ph === 'play') { const b = this.BTN; g.fillStyle = on ? '#ffb703' : '#bbb'; g.beginPath(); g.roundRect(b[0], b[1], b[2], b[3], 30); g.fill(); g.fillStyle = '#222'; g.beginPath(); g.arc(b[0] + b[2] / 2, b[1] + b[3] / 2, 14, 0, 7); g.fill(); g.fillStyle = on ? '#ffb703' : '#bbb'; g.beginPath(); g.arc(b[0] + b[2] / 2, b[1] + b[3] / 2, 8, 0, 7); g.fill(); g.fillStyle = '#222'; g.fillRect(b[0] + b[2] / 2 - 9, b[1] + b[3] / 2 - 19, 18, 6); }      // 快门键:相机图标
+    if (S.snap > 0) { g.fillStyle = 'rgba(255,255,255,' + S.snap * 5 + ')'; g.fillRect(0, 60, 420, 600); }
+    // 实录拍完:画面糊成一片,正中弹出白边照片 + "留影成功"
+    const sh = S.shot; if (sh && sh.t < 1.6) { const al = Math.min(1, sh.t * 5, (1.6 - sh.t) * 3); g.save(); g.globalAlpha = al;
+      g.fillStyle = 'rgba(200,225,220,.55)'; g.fillRect(0, 60, 420, 600);
+      const cw = 260, ch = 150, x0 = 80, y0 = 92; R.label('留影成功', 210, y0 - 16, 18, '#7d8f8a', false);
+      g.save(); g.beginPath(); g.rect(x0, y0, cw, ch); g.clip(); g.translate(x0, y0); g.scale(cw / f[2], ch / f[3]); g.translate(-f[0], -f[1]); this.world(g, R, sh.cx, S.t, [sh.px, sh.py]); g.restore();
+      g.strokeStyle = '#fff'; g.lineWidth = 3; g.strokeRect(x0, y0, cw, ch); g.restore(); } },
   tip(R) { const S = this.S; if (S.ph !== 'play') return ''; if (S.mode === 'dial') return '拖指针拨到黄色那段(清晨),松手'; return this.inFrame() ? (S.inT >= this.C.hold ? '框住了!点"拍"' : '稳住…') : '左右拖动画面,把它框进来'; },
   noMe: true,
 };
