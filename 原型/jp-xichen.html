@@ -9,97 +9,122 @@ canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*7
 </style></head><body>
 <canvas id="c" width="420" height="740"></canvas>
 <script>
-// 电系 · 路易吉洋馆式·吸住拉扯。12-15 用户逐项看实录后选定,照 clips/特殊_02.mp4 做(竞品,无补片 json)。
-// 实录(抽 8 帧看):先手电闪光打晕 → 吸尘器吸住它,它头上的数字一直往下掉(53→43→…→0)→ 它往一边窜、人往反方向拽 → 数到 0 收进去。
-// 手机上:点它 = 闪光打晕;晕着时按住它 = 吸住;它往哪窜,手指就往反方向拖,拖对了数字掉得快;松手它就挣开、数字慢慢回涨;
-//   数到 0 自动扔罐收进去。生命 100、掉速、晕 2.5 秒、换方向间隔都是自拟。
+// 电系 · 路易吉洋馆式·吸住拉扯。照 clips/特殊_02.mp4 做(竞品,无补片 json)。
+// 12-15 逐帧复刻(实录每 0.5 秒 1 帧):实录是三段剪辑(大厅 1 只 15→0、卧室、走廊 1 只 100→…),小样按"走廊那只"的镜头构图 + "大厅那只"的完整节奏做 1V1:
+//   闪光一下它就晕、头上冒数 → 吸住后它贴着人左右甩、甩到另一边时从人头顶划一道弧,长条身子拖向吸嘴,数一路往下掉(实录约 12~13/秒)
+//   → 数到 0,它缩成一团亮球被吸进吸嘴(实录约 1 秒)→ 这里接扔罐(jar.js 的规则)。
+// 手机上:点它 = 闪光打晕;晕着时按住 = 吸住;手指往它拽的反方向拖,数掉得快;松手它就挣开、数慢慢回涨。生命 100、掉速、晕 2.5 秒、甩边间隔是自拟。
 window.GAME = {
-  sys: '电系', name: '路易吉洋馆式·吸住拉扯', beat: '它往哪窜,你往反方向拽,头上的数掉到 0 就收', color: '#7ec8ff', bg: '#16242a',
-  limit: 12,      // 时限(秒,自拟)= 正常一局(约 6~7 秒)+ 约 5 秒
+  sys: '电系', name: '路易吉洋馆式·吸住拉扯', beat: '它往哪拽,你往反方向拖,头上的数掉到 0 就吸进去', color: '#7ec8ff', bg: '#16141f',
+  limit: 14,      // 时限(秒,自拟)= 正常一局(约 9 秒:闪光 1 秒 + 照实录掉速吸 7~8 秒 + 吸进 1 秒)+ 约 5 秒
   flashColor: '#bfe8ff',
-  how: ['点它一下,闪光把它打晕', '晕着时按住它,吸住;它会往一边窜', '手指往它窜的反方向拖,头上的数掉到 0 就收进罐子'],
-  C: { hp: 100, stun: 2.5, base: 6, good: 22, regen: 15, dirT: [0.8, 1.4], hitR: 50, speed: 120 },
-  init(R) { this.S = { ph: 'play', t: 0, x: 210, y: 260, vx: 100, vy: 60, hp: this.C.hp, mode: 'free', st: 0, dir: 0, dt: 1, hold: null, fin: null, good: false }; },
+  me: { x: 170, y: 535 },
+  how: ['点它一下,闪光把它打晕', '晕着时按住,吸住它;它会往一边拽、还会从你头顶甩到另一边', '手指往它拽的反方向拖,头上的数掉到 0 就吸进去'],
+  C: { hp: 100, stun: 2.5, base: 3, good: 10, regen: 15, dirT: [1.0, 1.6], hitR: 60, rad: 118, swing: 6, suckIn: 1.0 },
+  P: { x: 170, y: 535 },
+  init(R) { this.S = { ph: 'play', t: 0, x: 310, y: 455, vx: -70, hp: this.C.hp, mode: 'free', st: 0, th: 0, thT: 0, dir: 0, dt: 1, hold: null, fin: null, good: false, k: 0, fl: 0, bl: 0 }; },
+  noz() { const S = this.S, P = this.P, sd = Math.cos(S.th) >= 0 ? 1 : -1; return [P.x + sd * 16, P.y - 30]; },
   down(x, y, R) { const S = this.S, C = this.C; if (S.ph !== 'play') return;
-    if (R.dist(x, y, S.x, S.y) > C.hitR) { if (S.mode === 'free') R.say('没照到', '#ffd0c8'); return; }
-    if (S.mode === 'free') { S.mode = 'stun'; S.st = C.stun; S.fl = 0.35; R.flashes.push({ x: S.x, y: S.y, t: 0, c: '#eaf6ff', big: false, s: 1 }); R.sfx.zap(); R.quake = 0.08; R.say('打晕了!按住它', '#bfe8ff'); return; }
-    if (S.mode === 'stun') { S.mode = 'suck'; S.hold = [x, y]; S.fin = [x, y]; S.dir = Math.random() < 0.5 ? 0 : Math.PI; S.dt = R.rnd(C.dirT[0], C.dirT[1]); R.sfx.hum(); } },
+    if (S.mode === 'free') { if (R.dist(x, y, S.x, S.y) > C.hitR) { R.say('没照到', '#ffd0c8'); return; }
+      S.mode = 'stun'; S.st = C.stun; S.fl = 0.5; R.flashes.push({ x: S.x, y: S.y, t: 0, c: '#fff6c8', big: false, s: 1 }); R.sfx.zap(); R.quake = 0.08; R.say('打晕了!按住它', '#bfe8ff'); return; }
+    if (S.mode === 'stun') { S.mode = 'suck'; S.hold = [x, y]; S.fin = [x, y];
+      const P = this.P; S.th = Math.atan2(Math.min(S.y - P.y + 30, 0), S.x - P.x); S.thT = Math.cos(S.th) >= 0 ? 0 : -Math.PI; S.dt = R.rnd(C.dirT[0], C.dirT[1]); R.sfx.hum(); } },
   move(x, y, R, d) { const S = this.S; if (S.mode === 'suck' && d) S.fin = [x, y]; },
-  up(x, y, R) { const S = this.S; if (S.ph !== 'play') return; if (S.mode === 'suck') { S.mode = 'free'; S.hold = null; R.say('松手了,它挣开了', '#ffd0c8'); } },
-  update(dt, R) { const S = this.S, C = this.C; S.t += dt; S.fl = Math.max(0, (S.fl || 0) - dt); if (S.pt) { for (const q of S.pt) q.k += dt * 2.2; S.pt = S.pt.filter(q => q.k < 1 && S.mode === 'suck'); } if (S.ph !== 'play') return;
-    if (S.mode === 'free') { S.x += S.vx * dt; S.y += S.vy * dt + Math.sin(S.t * 3) * 0.6;
-      if (S.x < 50 || S.x > 370) S.vx = -S.vx; if (S.y < 150 || S.y > 460) S.vy = -S.vy;
-      S.x = R.clamp(S.x, 50, 370); S.y = R.clamp(S.y, 150, 460); S.hp = Math.min(C.hp, S.hp + C.regen * dt); }
+  up(x, y, R) { const S = this.S; if (S.ph !== 'play') return; if (S.mode === 'suck') { S.mode = 'free'; S.hold = null; S.vx = Math.cos(S.th) >= 0 ? 90 : -90; R.say('松手了,它挣开了', '#ffd0c8'); } },
+  update(dt, R) { const S = this.S, C = this.C, P = this.P; S.t += dt; S.fl = Math.max(0, S.fl - dt);
+    if (S.pt) { for (const q of S.pt) q.k += dt * 2.4; S.pt = S.pt.filter(q => q.k < 1 && (S.mode === 'suck' || S.mode === 'in')); }
+    if (S.ph !== 'play') return;
+    if (S.mode === 'free') { S.x += S.vx * dt; S.y = 455 + Math.sin(S.t * 2.2) * 14;
+      if (S.x < 50 || S.x > 380) S.vx = -S.vx; S.x = R.clamp(S.x, 50, 380); S.hp = Math.min(C.hp, S.hp + C.regen * dt); }
     else if (S.mode === 'stun') { S.st -= dt; if (S.st <= 0) { S.mode = 'free'; R.say('醒了', '#ffd0c8'); } }
     else if (S.mode === 'suck') {
-      S.dt -= dt; if (S.dt <= 0) { S.dir += Math.PI * R.rnd(0.6, 1.4) * (Math.random() < 0.5 ? -1 : 1); S.dt = R.rnd(C.dirT[0], C.dirT[1]); R.sfx.pop(); }
-      const ux = Math.cos(S.dir), uy = Math.sin(S.dir); S.x = R.clamp(S.x + ux * C.speed * 0.5 * dt, 50, 370); S.y = R.clamp(S.y + uy * C.speed * 0.5 * dt, 150, 460);
-      const fx = S.fin[0] - S.hold[0], fy = S.fin[1] - S.hold[1], fl = Math.hypot(fx, fy);
+      S.dt -= dt; if (S.dt <= 0) { S.thT = S.thT === 0 ? -Math.PI : 0; S.dt = R.rnd(C.dirT[0], C.dirT[1]); R.sfx.pop(); }      // 甩到另一边:从头顶划弧
+      const d = S.thT - S.th; S.th += Math.sign(d) * Math.min(Math.abs(d), C.swing * dt);
+      S.dir = S.th;      // 它往外拽的方向
+      const [nx, ny] = this.noz(), r = C.rad + 14 * Math.sin(S.t * 7);
+      const tx = nx + Math.cos(S.th) * r, ty = ny + Math.sin(S.th) * r * 1.35 + 34 * Math.abs(Math.cos(S.th));
+      S.x += (tx - S.x) * Math.min(1, dt * 10); S.y += (ty - S.y) * Math.min(1, dt * 10);
+      const ux = Math.cos(S.dir), uy = Math.sin(S.dir), fx = S.fin[0] - S.hold[0], fy = S.fin[1] - S.hold[1], fl = Math.hypot(fx, fy);
       S.good = fl > 40 && (fx * ux + fy * uy) / fl < -0.5;      // 往反方向拖
       S.hp -= (C.base + (S.good ? C.good : 0)) * dt;
       if (S.good) { S.cl = (S.cl || 0) - dt; if (S.cl <= 0) { S.cl = 0.12; R.sfx.reel(); } }
       S.pt = S.pt || []; if (Math.random() < dt * 40) S.pt.push({ k: 0, a: R.rnd(-1, 1), r: R.rnd(2, 5) });
-      if (S.hp <= 0) { S.hp = 0; if (!R.throwJar(S.x, S.y)) return; S.ph = 'gone'; R.bump(S.x, S.y, 1.12); R.result([{ x: S.x, y: S.y, ok: true }]); } } },
-  // 12-15 照实录画:洋馆走廊(暗青地板+几何嵌线、黄绿墙+壁灯、中间紫色发光栅栏门)、斜上方第三人称、背吸尘器的人、蓝色拖尾幽灵、蓝字白边血数、A 键提示
-  draw(g, R) { const S = this.S; if (!S) return; const px = 210, py = 640, t = S.t;
-    // 墙:黄绿,上暗下亮
-    let gr = g.createLinearGradient(0, 64, 0, 250); gr.addColorStop(0, '#2a2e1c'); gr.addColorStop(1, '#5d5c30'); g.fillStyle = gr; g.fillRect(0, 64, 420, 186);
-    g.fillStyle = '#3c3a22'; for (const cx of [40, 120, 300, 380]) g.fillRect(cx - 10, 64, 20, 186);      // 柱子
-    g.fillStyle = '#2a2716'; g.fillRect(0, 238, 420, 12);      // 踢脚线
-    for (const cx of [80, 340]) { const fl = 0.8 + 0.2 * Math.sin(t * 9 + cx); let rg = g.createRadialGradient(cx, 130, 2, cx, 130, 46); rg.addColorStop(0, 'rgba(255,170,70,' + 0.55 * fl + ')'); rg.addColorStop(1, 'rgba(255,170,70,0)'); g.fillStyle = rg; g.fillRect(cx - 46, 84, 92, 92);
-      g.fillStyle = '#ffb347'; g.beginPath(); g.moveTo(cx - 7, 122); g.lineTo(cx + 7, 122); g.lineTo(cx + 4, 138); g.lineTo(cx - 4, 138); g.fill(); }      // 壁灯
-    g.fillStyle = '#6e5a3a'; g.fillRect(140, 150, 26, 36); g.fillStyle = '#c9b48a'; g.fillRect(143, 153, 20, 30);      // 墙上相框
-    // 紫色发光栅栏门
-    const pg = 0.7 + 0.3 * Math.sin(t * 4); g.save(); g.shadowColor = '#b46bff'; g.shadowBlur = 22 * pg; g.strokeStyle = 'rgba(190,130,255,' + (0.6 + 0.3 * pg) + ')'; g.lineWidth = 6;
-    for (const x of [188, 210, 232]) { g.beginPath(); g.moveTo(x, 84); g.lineTo(x, 238); g.stroke(); }
-    for (const y of [110, 150, 190]) { g.beginPath(); g.moveTo(178, y); g.lineTo(242, y); g.stroke(); } g.restore();
-    // 地板:暗青,往下变亮,几何嵌线(透视)
-    gr = g.createLinearGradient(0, 250, 0, 740); gr.addColorStop(0, '#142a2c'); gr.addColorStop(1, '#2c4a46'); g.fillStyle = gr; g.fillRect(0, 250, 420, 490);
-    g.strokeStyle = 'rgba(140,190,170,.18)'; g.lineWidth = 2;
-    for (let i = -4; i <= 4; i++) { g.beginPath(); g.moveTo(210 + i * 40, 250); g.lineTo(210 + i * 150, 740); g.stroke(); }
-    for (const y of [290, 350, 440, 570]) { g.beginPath(); g.moveTo(0, y); g.lineTo(420, y); g.stroke(); }
-    g.strokeStyle = 'rgba(160,210,190,.22)'; g.beginPath(); g.moveTo(210, 330); g.lineTo(330, 440); g.lineTo(210, 560); g.lineTo(90, 440); g.closePath(); g.stroke();      // 菱形嵌花
+      if (S.hp <= 0) { S.hp = 0; S.mode = 'in'; S.k = 0; S.x0 = S.x; S.y0 = S.y; } }
+    else if (S.mode === 'in') {      // 实录:数到 0 后缩成一团亮球,被吸进吸嘴
+      S.k += dt / C.suckIn; const [nx, ny] = this.noz(), e = 0.75 * Math.min(1, S.k) ** 0.7;
+      S.x = S.x0 + (nx - S.x0) * e; S.y = S.y0 + (ny - S.y0) * e;
+      if (S.k >= 1) { const sd = Math.cos(S.th) >= 0 ? 1 : -1; if (!R.throwJar(nx + sd * 34, ny + 6)) { S.k = 1; return; } S.ph = 'gone'; R.bump(nx, ny, 1.12); R.result([{ x: nx + sd * 34, y: ny + 6, ok: true }]); } } },
+  // 镜头照实录走廊那段:侧面略俯视,墙占上半(黄绿墙 + 深色壁柱 + 橙壁灯 + 中间紫色发光栅栏门 + 左侧告示),下面一条深色走廊地毯、上下两道黄边
+  draw(g, R) { const S = this.S; if (!S) return; const P = this.P, px = P.x, py = P.y, t = S.t;
+    let gr = g.createLinearGradient(0, 64, 0, 420); gr.addColorStop(0, '#2c2a18'); gr.addColorStop(0.55, '#6f6a2c'); gr.addColorStop(1, '#4a4520'); g.fillStyle = gr; g.fillRect(0, 64, 420, 356);
+    g.fillStyle = '#1e2330'; for (const cx of [14, 112, 308, 406]) { g.fillRect(cx - 14, 64, 28, 356); g.fillStyle = '#2b3242'; g.fillRect(cx - 9, 90, 18, 300); g.fillStyle = '#1e2330'; }      // 深色壁柱
+    g.fillStyle = '#23201a'; g.fillRect(0, 64, 420, 22);      // 顶部暗边
+    for (const cx of [70, 350]) { const fl = 0.85 + 0.15 * Math.sin(t * 9 + cx); let rg = g.createRadialGradient(cx, 178, 2, cx, 178, 40); rg.addColorStop(0, 'rgba(255,170,70,' + 0.6 * fl + ')'); rg.addColorStop(1, 'rgba(255,170,70,0)'); g.fillStyle = rg; g.fillRect(cx - 40, 138, 80, 80);
+      g.fillStyle = '#3a2c1a'; g.fillRect(cx - 8, 164, 16, 26); g.fillStyle = '#ffb347'; g.fillRect(cx - 5, 168, 10, 12); }      // 壁灯
+    g.fillStyle = '#5a4a32'; g.fillRect(40, 236, 44, 60); g.fillStyle = '#d8c79a'; g.fillRect(44, 240, 36, 52); g.fillStyle = '#8a7a58'; g.beginPath(); g.arc(62, 258, 8, 0, 7); g.fill(); g.fillRect(50, 274, 24, 4); g.fillRect(50, 282, 24, 4);      // 告示
+    // 紫色发光栅栏门(门框 + 3 竖 4 横 + 底部朝下的尖)
+    const pg = 0.75 + 0.25 * Math.sin(t * 4); g.fillStyle = 'rgba(40,20,70,.55)'; g.fillRect(140, 120, 140, 290);
+    g.save(); g.shadowColor = '#a46bff'; g.shadowBlur = 24 * pg; g.strokeStyle = 'rgba(176,130,255,' + (0.65 + 0.3 * pg) + ')'; g.lineWidth = 8;
+    g.beginPath(); g.moveTo(146, 128); g.lineTo(150, 400); g.moveTo(274, 128); g.lineTo(270, 400); g.moveTo(210, 112); g.lineTo(210, 400); g.stroke(); g.lineWidth = 7;
+    for (const y of [160, 220, 280, 340]) { g.beginPath(); g.moveTo(146, y); g.lineTo(274, y); g.stroke(); }
+    g.fillStyle = 'rgba(220,150,255,' + (0.7 + 0.3 * pg) + ')'; for (const x of [158, 184, 210, 236, 262]) { g.beginPath(); g.moveTo(x - 9, 392); g.lineTo(x + 9, 392); g.lineTo(x, 408); g.fill(); } g.restore();
+    // 走廊地毯:上黄边、深色地毯、下黄边、更暗的近景
+    g.fillStyle = '#3a2e22'; g.fillRect(0, 410, 420, 16); g.fillStyle = '#c9a640'; g.fillRect(0, 424, 420, 4);
+    gr = g.createLinearGradient(0, 428, 0, 600); gr.addColorStop(0, '#2c2230'); gr.addColorStop(1, '#3a2c34'); g.fillStyle = gr; g.fillRect(0, 428, 420, 172);
+    g.fillStyle = '#c9a640'; g.fillRect(0, 596, 420, 4); g.fillStyle = '#141018'; g.fillRect(0, 600, 420, 76);
+    g.fillStyle = '#b9bcc2'; g.beginPath(); g.roundRect(70, 438, 22, 30, 4); g.fill(); g.fillStyle = '#8d9096'; g.beginPath(); g.ellipse(81, 440, 11, 4, 0, 0, 7); g.fill();      // 地上的罐筒
     if (S.ph === 'play') {
-      const nx = px + (S.x - px) * 0.12, ny = py - 34 + (S.y - py + 34) * 0.12;      // 吸嘴位置
-      // 打晕:手电白色光锥
-      if (S.fl > 0) { const k = S.fl / 0.35, an = Math.atan2(S.y - py + 30, S.x - px), L = R.dist(px, py - 30, S.x, S.y) + 40;
-        g.save(); g.globalAlpha = 0.75 * k; const lg = g.createRadialGradient(px, py - 30, 10, px, py - 30, L); lg.addColorStop(0, '#ffffff'); lg.addColorStop(1, 'rgba(200,235,255,0)'); g.fillStyle = lg;
-        g.beginPath(); g.moveTo(px, py - 30); g.arc(px, py - 30, L, an - 0.28, an + 0.28); g.closePath(); g.fill(); g.restore(); }
-      // 吸住:蓝色光锥 + 往吸嘴飞的粒子
-      if (S.mode === 'suck') { const an = Math.atan2(S.y - ny, S.x - nx), L = R.dist(nx, ny, S.x, S.y), w = 0.22 + Math.sin(t * 30) * 0.03;
-        g.save(); const bg2 = g.createLinearGradient(nx, ny, S.x, S.y); bg2.addColorStop(0, 'rgba(120,210,255,.85)'); bg2.addColorStop(1, 'rgba(80,160,255,.15)'); g.fillStyle = bg2;
+      const [nx, ny] = this.noz(), sk = S.mode === 'suck', inn = S.mode === 'in', st = S.mode === 'stun';
+      // 打晕:手电黄白光锥 + 整片亮
+      if (S.fl > 0) { const k = S.fl / 0.5, an = Math.atan2(S.y - ny, S.x - nx), L = R.dist(nx, ny, S.x, S.y) + 60;
+        g.save(); g.globalAlpha = 0.85 * k; const lg = g.createRadialGradient(nx, ny, 8, nx, ny, L); lg.addColorStop(0, '#fffbe0'); lg.addColorStop(1, 'rgba(255,230,160,0)'); g.fillStyle = lg;
+        g.beginPath(); g.moveTo(nx, ny); g.arc(nx, ny, L, an - 0.4, an + 0.4); g.closePath(); g.fill();
+        g.globalAlpha = Math.min(1, 1.2 * k); const wg = g.createRadialGradient(S.x, S.y, 10, S.x, S.y, 240); wg.addColorStop(0, 'rgba(255,244,190,1)'); wg.addColorStop(0.35, 'rgba(255,214,110,.7)'); wg.addColorStop(1, 'rgba(255,210,120,0)'); g.fillStyle = wg; g.fillRect(S.x - 240, S.y - 240, 480, 480); g.restore(); }
+      // 吸住:吸嘴到它之间的蓝色气流 + 往吸嘴飞的粒子 + 吸嘴口亮球
+      if (sk || inn) { const an = Math.atan2(S.y - ny, S.x - nx), L = R.dist(nx, ny, S.x, S.y), w = 0.18 + Math.sin(t * 30) * 0.03;
+        g.save(); const bg2 = g.createLinearGradient(nx, ny, S.x, S.y); bg2.addColorStop(0, 'rgba(150,225,255,.9)'); bg2.addColorStop(1, 'rgba(80,160,255,.12)'); g.fillStyle = bg2;
         g.beginPath(); g.moveTo(nx, ny); g.lineTo(S.x + Math.cos(an - Math.PI / 2) * L * w, S.y + Math.sin(an - Math.PI / 2) * L * w); g.lineTo(S.x + Math.cos(an + Math.PI / 2) * L * w, S.y + Math.sin(an + Math.PI / 2) * L * w); g.closePath(); g.fill();
-        g.fillStyle = '#e8f8ff'; for (const q of S.pt || []) { const d = L * (1 - q.k), sp = q.a * L * w * (1 - q.k); g.globalAlpha = 0.9; g.beginPath(); g.arc(nx + Math.cos(an) * d + Math.cos(an + Math.PI / 2) * sp, ny + Math.sin(an) * d + Math.sin(an + Math.PI / 2) * sp, q.r, 0, 7); g.fill(); } g.restore();
-        const ux = Math.cos(S.dir), uy = Math.sin(S.dir); g.strokeStyle = '#ff8a80'; g.lineWidth = 4; g.beginPath(); g.moveTo(S.x + ux * 44, S.y + uy * 44); g.lineTo(S.x + ux * 80, S.y + uy * 80); g.stroke();
-        R.label('它往这窜', S.x + ux * 96, S.y + uy * 96, 12, '#ff8a80');
-        if (S.hold) { g.strokeStyle = S.good ? '#5fd38a' : 'rgba(255,255,255,.4)'; g.lineWidth = 3; g.beginPath(); g.moveTo(S.hold[0], S.hold[1]); g.lineTo(S.fin[0], S.fin[1]); g.stroke(); } }
-      // 幽灵:蓝色发光、身后拖一条飘带尾巴、黄眼
-      const st = S.mode === 'stun', sk = S.mode === 'suck', tailA = sk ? S.dir + Math.PI : Math.atan2(-S.vy, -S.vx), body = st ? '#d8f0ff' : '#6ec3ff', a = S.mode === 'free' ? 0.8 : 1;
-      g.save(); g.globalAlpha = a; g.shadowColor = '#5ab4ff'; g.shadowBlur = 24; g.fillStyle = body;
-      g.beginPath(); for (let i = 0; i <= 12; i++) { const k = i / 12, d = 18 + k * 46, wv = Math.sin(t * 10 - k * 5) * 8 * k, r = 16 * (1 - k) + 1.5;
+        g.strokeStyle = 'rgba(200,240,255,.7)'; g.lineWidth = 1.5; for (let i = 0; i < 3; i++) { g.beginPath(); for (let k = 0; k <= 10; k++) { const d = L * k / 10, sp = Math.sin(t * 20 + k * 1.3 + i * 2) * L * w * 0.7 * (k / 10);
+          const X = nx + Math.cos(an) * d + Math.cos(an + Math.PI / 2) * sp, Y = ny + Math.sin(an) * d + Math.sin(an + Math.PI / 2) * sp; k ? g.lineTo(X, Y) : g.moveTo(X, Y); } g.stroke(); }
+        g.fillStyle = '#e8f8ff'; for (const q of S.pt || []) { const d = L * (1 - q.k), sp = q.a * L * w * (1 - q.k); g.globalAlpha = 0.9; g.beginPath(); g.arc(nx + Math.cos(an) * d + Math.cos(an + Math.PI / 2) * sp, ny + Math.sin(an) * d + Math.sin(an + Math.PI / 2) * sp, q.r, 0, 7); g.fill(); }
+        const br = inn ? 18 + 14 * Math.min(1, S.k) : 10 + 3 * Math.sin(t * 25); g.globalAlpha = 1; g.shadowColor = '#7fd4ff'; g.shadowBlur = 30; const rb = g.createRadialGradient(nx, ny, 1, nx, ny, br); rb.addColorStop(0, '#ffffff'); rb.addColorStop(0.5, '#9fe0ff'); rb.addColorStop(1, 'rgba(80,170,255,0)'); g.fillStyle = rb; g.beginPath(); g.arc(nx, ny, br, 0, 7); g.fill(); g.restore(); }
+      // 它:蓝色半透明长条幽灵。自由时尾巴拖在身后;吸住时头朝外、长身子拖向吸嘴;最后缩成一团
+      const sh = inn ? 1 - 0.55 * Math.min(1, S.k) : 1, tailA = (sk || inn) ? Math.atan2(ny - S.y, nx - S.x) : Math.atan2(0, -S.vx), body = st ? '#e4f6ff' : '#78c8ff';
+      const tl = (sk || inn) ? Math.max(30, R.dist(nx, ny, S.x, S.y) * 0.8) * sh : 70;
+      g.save(); g.globalAlpha = S.mode === 'free' ? 0.8 : 0.95; g.shadowColor = '#5ab4ff'; g.shadowBlur = st ? 36 : 24; g.fillStyle = body;
+      g.beginPath(); for (let i = 0; i <= 14; i++) { const k = i / 14, d = 14 * sh + k * tl, wv = Math.sin(t * (sk ? 16 : 9) - k * 5) * (sk ? 10 : 7) * k * sh + (sk ? R.clamp(S.thT - S.th, -1, 1) * 45 * Math.sin(k * Math.PI) : 0), r = (15 * (1 - k) + 2) * sh;
         const cx = S.x + Math.cos(tailA) * d + Math.cos(tailA + Math.PI / 2) * wv, cy = S.y + Math.sin(tailA) * d + Math.sin(tailA + Math.PI / 2) * wv; g.moveTo(cx + r, cy); g.arc(cx, cy, r, 0, 7); } g.fill();
-      const sq = sk ? 1 + 0.12 * Math.sin(t * 25) : 1; g.beginPath(); g.ellipse(S.x, S.y, 22 * sq, 22 / sq, 0, 0, 7); g.fill();
-      g.beginPath(); g.ellipse(S.x - 22, S.y + 4, 8, 4, -0.6, 0, 7); g.ellipse(S.x + 22, S.y + 4, 8, 4, 0.6, 0, 7); g.fill(); g.shadowBlur = 0;      // 小手
-      g.fillStyle = st ? '#333' : '#ffe94d'; if (st) { g.font = 'bold 12px sans-serif'; g.textAlign = 'center'; g.fillText('x  x', S.x, S.y - 2); }
-      else { g.beginPath(); g.ellipse(S.x - 8, S.y - 4, 4, 6, 0, 0, 7); g.ellipse(S.x + 8, S.y - 4, 4, 6, 0, 0, 7); g.fill(); }
-      g.fillStyle = '#1b2a40'; g.beginPath(); g.ellipse(S.x, S.y + 9, 7, sk ? 6 : 3, 0, 0, 7); g.fill(); g.restore();
-      if (st) for (let k = 0; k < 3; k++) { const an = t * 5 + k * 2.1; R.label('★', S.x + Math.cos(an) * 24, S.y - 34 + Math.sin(an) * 6, 12, '#ffe066'); }
-      // 血数:实录是蓝字白边,在它左上
-      const hs = sk ? 30 : 22; g.font = 'bold italic ' + hs + 'px Arial,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 5; g.lineJoin = 'round'; g.strokeStyle = '#fff';
-      const hx = S.x - 34, hy = S.y - 40, hstr = String(Math.ceil(S.hp)); g.strokeText(hstr, hx, hy); g.fillStyle = S.good ? '#2fa865' : '#2f8fe0'; g.fillText(hstr, hx, hy);
-      // 晕着时:A 键圈提示在它身上
-      if (st) { const pr = 1 + 0.12 * Math.sin(t * 12); g.fillStyle = 'rgba(20,20,20,.85)'; g.beginPath(); g.arc(S.x + 30, S.y - 22, 12 * pr, 0, 7); g.fill(); g.strokeStyle = '#7ee081'; g.lineWidth = 2.5; g.stroke(); R.label('按', S.x + 30, S.y - 22, 11, '#7ee081', false); }
-      // 人:背着吸尘器罐,手里吸嘴对着它
-      const an = Math.atan2(S.y - py + 34, S.x - px);
+      const jit = st ? Math.sin(t * 40) * 2 : 0, hr = 19 * sh, sq = sk ? 1 + 0.12 * Math.sin(t * 25) : 1;
+      g.beginPath(); g.ellipse(S.x + jit, S.y, hr * sq, hr / sq, 0, 0, 7); g.fill();
+      if (sh > 0.4) { const fa = tailA + Math.PI, wav = Math.sin(t * (st ? 20 : 8)) * 0.6;      // 两只小爪,朝外挥
+        for (const s of [-1, 1]) { const a2 = fa + s * (0.9 + wav * s); g.beginPath(); g.ellipse(S.x + Math.cos(a2) * hr * 1.15, S.y + Math.sin(a2) * hr * 1.15, 9 * sh, 4 * sh, a2, 0, 7); g.fill(); } }
+      g.shadowBlur = 0;
+      if (sh > 0.5) { const fx = Math.cos(tailA + Math.PI) * 5, fy = Math.sin(tailA + Math.PI) * 3;
+        g.fillStyle = st ? '#2a4a6a' : '#ffe94d'; if (st) { g.lineWidth = 2; g.strokeStyle = '#2a4a6a'; for (const s of [-1, 1]) { g.beginPath(); g.moveTo(S.x + fx + s * 8 - 3, S.y + fy - 7); g.lineTo(S.x + fx + s * 8 + 3, S.y + fy - 1); g.moveTo(S.x + fx + s * 8 + 3, S.y + fy - 7); g.lineTo(S.x + fx + s * 8 - 3, S.y + fy - 1); g.stroke(); } }
+        else { g.beginPath(); g.ellipse(S.x + fx - 7, S.y + fy - 4, 3.5, 5.5, 0, 0, 7); g.ellipse(S.x + fx + 7, S.y + fy - 4, 3.5, 5.5, 0, 0, 7); g.fill(); }
+        g.fillStyle = '#1b2a40'; g.beginPath(); g.ellipse(S.x + fx, S.y + fy + 8, 6, sk ? 6 : 3, 0, 0, 7); g.fill(); }
+      g.restore();
+      if (inn) { const br = 26 + 16 * Math.min(1, S.k) + 3 * Math.sin(t * 30); g.save(); g.shadowColor = '#7fd4ff'; g.shadowBlur = 36; const rb = g.createRadialGradient(nx, ny, 1, nx, ny, br); rb.addColorStop(0, '#ffffff'); rb.addColorStop(0.45, '#a8e6ff'); rb.addColorStop(1, 'rgba(80,170,255,0)'); g.fillStyle = rb; g.beginPath(); g.arc(nx, ny, br, 0, 7); g.fill(); g.restore(); }      // 实录:吸嘴口一团亮球
+      // 头上的数:实录是浅蓝斜体粗字 + 深色描边,在它头的右上;晕着时较小,吸住时变大
+      if (st || sk || (inn && S.k < 0.45)) { const hs = st ? 24 : 34, hx = S.x + 18, hy = S.y - 44, hstr = String(Math.ceil(S.hp));
+        g.font = 'bold italic ' + hs + 'px Arial,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 6; g.lineJoin = 'round'; g.strokeStyle = '#0d2a52'; g.strokeText(hstr, hx, hy);
+        const ng = g.createLinearGradient(0, hy - hs / 2, 0, hy + hs / 2); ng.addColorStop(0, '#d8f2ff'); ng.addColorStop(1, S.good ? '#5fe0a0' : '#4aa8ff'); g.fillStyle = ng; g.fillText(hstr, hx, hy);
+        // 实录吸住时数旁边有一个青色空心圈(拉摇杆提示);这里圈里画箭头,指手指该拖的方向
+        if (sk) { const rx = hx + 40, ry = hy; g.strokeStyle = S.good ? '#5fe0a0' : '#7fe6ff'; g.lineWidth = 3; g.beginPath(); g.arc(rx, ry, 11, 0, 7); g.stroke(); g.fillStyle = 'rgba(10,20,30,.7)'; g.beginPath(); g.arc(rx, ry, 9, 0, 7); g.fill();
+          const ax = -Math.cos(S.dir), ay = -Math.sin(S.dir); g.strokeStyle = '#fff'; g.lineWidth = 2.5; g.beginPath(); g.moveTo(rx - ax * 6, ry - ay * 6); g.lineTo(rx + ax * 6, ry + ay * 6); g.stroke();
+          g.beginPath(); g.moveTo(rx + ax * 6, ry + ay * 6); g.lineTo(rx + ax * 1 - ay * 4, ry + ay * 1 + ax * 4); g.moveTo(rx + ax * 6, ry + ay * 6); g.lineTo(rx + ax * 1 + ay * 4, ry + ay * 1 - ax * 4); g.stroke(); }
+ }
+      // 人:背吸尘器罐,吸住时身子往后仰
+      const sd = Math.cos(S.th) >= 0 ? 1 : -1, face = (sk || inn) ? sd : (S.x >= px ? 1 : -1), lean = sk ? -face * 0.16 : 0;
+      g.save(); g.translate(px, py); g.rotate(lean); g.translate(-px, -py);
+      g.fillStyle = '#8f9aa3'; g.beginPath(); g.roundRect(px - face * 14 - 7, py - 38, 14, 26, 5); g.fill(); g.fillStyle = '#57626b'; g.fillRect(px - face * 14 - 7, py - 31, 14, 3);      // 背罐
       R.person(px, py, { aim: [S.x, S.y], tag: false });
-      g.fillStyle = '#9aa5ad'; g.beginPath(); g.roundRect(px - 14, py - 36, 12, 24, 5); g.fill(); g.fillStyle = '#5f6a72'; g.fillRect(px - 14, py - 30, 12, 3);      // 背罐
-      g.strokeStyle = '#3a3f44'; g.lineWidth = 4; g.beginPath(); g.moveTo(px - 8, py - 14); g.quadraticCurveTo(px - 4, py - 6, px + Math.cos(an) * 18, py - 34 + Math.sin(an) * 18); g.stroke();      // 管子
-      g.save(); g.translate(px + Math.cos(an) * 20, py - 34 + Math.sin(an) * 20); g.rotate(an); g.fillStyle = sk ? '#7fd4ff' : '#c9d3da'; g.beginPath(); g.moveTo(0, -4); g.lineTo(14, -9); g.lineTo(14, 9); g.lineTo(0, 4); g.fill(); g.restore();      // 吸嘴
-      R.label('你', px, py - 58, 11, '#cfe3ff');
+      g.strokeStyle = '#3a3f44'; g.lineWidth = 4; g.beginPath(); g.moveTo(px - face * 10, py - 16); g.quadraticCurveTo(px, py - 8, nx, ny); g.stroke();      // 管子
+      g.save(); g.translate(nx, ny); g.rotate(Math.atan2(S.y - ny, S.x - nx)); g.fillStyle = sk || inn ? '#7fd4ff' : '#c9d3da'; g.beginPath(); g.moveTo(-4, -4); g.lineTo(10, -9); g.lineTo(10, 9); g.lineTo(-4, 4); g.fill(); g.restore(); g.restore();
+      R.me = { x: px, y: py };
     } else R.person(px, py, { tag: false });
-    // 四角压暗
-    const vg = g.createRadialGradient(210, 400, 180, 210, 400, 460); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.55)'); g.fillStyle = vg; g.fillRect(0, 64, 420, 676); },
-  tip(R) { const S = this.S; if (S.ph !== 'play') return ''; return S.mode === 'free' ? '点它,闪光打晕' : S.mode === 'stun' ? '晕了!按住它吸住' : S.good ? '对,继续拽!' : '往红箭头反方向拖'; },
+    const vg = g.createRadialGradient(210, 380, 170, 210, 380, 430); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.5)'); g.fillStyle = vg; g.fillRect(0, 64, 420, 612); },
+  tip(R) { const S = this.S; if (S.ph !== 'play') return ''; return S.mode === 'free' ? '点它,闪光打晕' : S.mode === 'stun' ? '晕了!按住它吸住' : S.mode === 'in' ? '吸进去了' : S.good ? '对,继续拖!' : '往它拽的反方向拖(看青圈里的箭头)'; },
 };
 </script>
 <script src="jar.js"></script>

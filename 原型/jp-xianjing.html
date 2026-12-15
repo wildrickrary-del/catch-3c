@@ -10,95 +10,179 @@ canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*7
 <canvas id="c" width="420" height="740"></canvas>
 <script>
 // 土系 · 怪物猎人:世界式·布陷阱再扔。12-15 用户逐项看实录后选定,照 clips/特殊_01.mp4 做。数都是自拟。
-// 实录:它虚弱了往回走,玩家在它脚下放电击陷阱(Shock Trap),它被电住动不了,扔麻醉球,弹出 Great Jagras Captured。
-// 这里:点地面放陷阱(只有 1 个);它踩上去被电住约 3 秒;电住时点它扔罐子。没电住时扔会被甩开(不扣罐);走到巢穴就跑了。
+// 12-15 1V1 复刻实录(逐 0.5 秒对过):
+//   镜头 = 人背后低机位,大蜥蜴正对镜头趴在画面正中、背上一圈长刺像扇子撑开,人小小的在下方正中、它下巴底下;深蓝洞穴。
+//   0.5 秒 人蹲下在它脚下放电击陷阱 → 1.0 秒 陷阱亮、黄白电弧炸开、它全身被照黄 → 1.5 秒 扔罐子;
+//   之后它一直趴在陷阱上抽搐、电火花一阵一阵(到 9 秒还在电),身子扭过来、尾巴甩到左下。
+//   UI:左上血条耐力条、右上操作提示、右侧任务条"捕获 0/1"、左侧采集记录、左下圆形小地图(后段变红圈)、右下道具栏"电击陷阱";
+//   抓到后:正中横幅"主要目标达成!"(约 3 秒)、上方"20 选择返回地点"、右侧任务条变"已捕获"。
+// 操作:点它(或它脚下)放陷阱(只有 1 个,放在它身上就放到它脚下);0.5 秒后陷阱张开、它踩着就被电住;电住时点它扔罐子。
+// 没电住时扔会被甩开(不扣罐);不放陷阱它会掉头往右边巢穴走掉。
 window.GAME = {
-  sys: '土系', name: '怪物猎人:世界式·布陷阱再扔', beat: '把陷阱放在它要走的路上,电住那几秒点它', color: '#a8743e', bg: '#121a28',
+  sys: '土系', name: '怪物猎人:世界式·布陷阱再扔', beat: '在它脚下放陷阱,电住那几秒点它', color: '#a8743e', bg: '#0c1220',
   limit: 17,      // 时限(秒,自拟)= 正常一局(约 10~12 秒)+ 约 5 秒
   flashColor: '#fff2a8',      // 实录:电击陷阱是黄白电火花
-  how: ['它受伤了,正一瘸一拐往巢穴走', '点它前面的路放陷阱(只有 1 个)', '它踩上去被电住,趁这几秒点它扔罐子'],
-  C: { speed: 48, trapR: 34, stun: 3, hitR: 50, path: [[60, 170], [200, 230], [340, 300], [300, 410], [140, 450], [90, 540], [230, 600], [380, 590]] },
-  init(R) { const p = this.C.path; this.S = { ph: 'play', t: 0, x: p[0][0], y: p[0][1], seg: 0, trap: null, used: false, mode: 'walk', mt: 0, miss: [] }; },
+  me: { x: 200, y: 612 },
+  how: ['它受伤了,正一瘸一拐要回巢', '点它脚下放陷阱(只有 1 个)', '它被电住,趁这几秒点它扔罐子'],
+  // arm:陷阱放下到张开的时间;stun:电住多久(实录 1.0 秒电上,到 9 秒还在电);path:它脚(下巴着地点)走的路
+  C: { arm: 0.5, trapR: 46, stun: 8, path: [[214, 566, 14], [234, 580, 14], [300, 572, 52], [540, 530, 60]] },
+  init(R) { const p = this.C.path; this.S = { ph: 'play', t: 0, x: p[0][0], y: p[0][1], seg: 0, trap: null, used: false, mode: 'walk', mt: 0, st: 0, miss: [], crouch: 0, lit: 0, pulse: 0, twist: 0, yaw: 0, gotT: null, sp: [] }; },
+  sc(S) { return 0.95 + (S.y - 566) / 380; },
+  onBody(x, y) { const S = this.S, k = this.sc(S); return Math.abs(x - S.x) < 125 * k && y > S.y - 240 * k && y < S.y + 30; },
   down(x, y, R) { const S = this.S, C = this.C; if (S.ph !== 'play') return;
-    if (R.dist(x, y, S.x, S.y) <= C.hitR) {
+    const body = this.onBody(x, y);
+    if (!S.trap && !S.used) {      // 实录:人蹲下,把陷阱放在它脚下
+      if (body) { x = S.x; y = S.y + 8; } else if (y < 300) { S.miss.push({ x, y, l: 0.4 }); return; }
+      S.trap = { x, y, t: 0 }; S.crouch = 0.45; R.sfx.click(); R.say('陷阱放好了', '#c8f7ff'); return; }
+    if (body) {
       if (S.mode !== 'stun') { R.say('没电住,扔了会被甩开', '#ffd0c8'); return; }
-      if (!R.throwJar(S.x, S.y)) return; S.ph = 'gone'; R.bump(S.x, S.y, 1.12); R.result([{ x: S.x, y: S.y, ok: true }]); return; }
-    if (!S.trap && !S.used) { S.trap = { x, y, t: 0 }; R.sfx.click(); R.say('陷阱放好了', '#c8f7ff'); return; }
+      if (!R.throwJar(S.x, S.y - 30)) return; S.ph = 'caught'; R.result([{ x: S.x, y: S.y - 30, ok: true }]); return; }
     S.miss.push({ x, y, l: 0.4 }); },
   move() {}, up() {},
   update(dt, R) { const S = this.S, C = this.C; S.t += dt;
     for (const m of S.miss) m.l -= dt; S.miss = S.miss.filter(m => m.l > 0);
+    S.crouch = Math.max(0, S.crouch - dt); S.lit = Math.max(0, S.lit - dt);
     if (S.trap) S.trap.t += dt;
+    for (const p of S.sp) { p.l -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 300 * dt; } S.sp = S.sp.filter(p => p.l > 0);
+    if (S.gotT == null && R.got && R.anims.some(a => a.type === 'caught')) S.gotT = S.t;
+    if (S.mode === 'stun') { S.st += dt; S.twist = Math.min(1, S.twist + dt * 1.6);      // 电住后身子扭过来,尾巴甩到左下
+      S.pulse -= dt; if (S.pulse <= 0) { S.pulse = R.rnd(0.8, 1.4); S.lit = 0.3; R.sfx.zap(); }      // 一阵一阵的电
+      if (Math.random() < dt * 30) { const a = R.rnd(-3.1, 0); S.sp.push({ x: S.trap ? S.trap.x : S.x, y: S.trap ? S.trap.y : S.y, vx: Math.cos(a) * R.rnd(60, 200), vy: Math.sin(a) * R.rnd(60, 220), l: R.rnd(0.2, 0.5) }); }
+      if (S.ph === 'play') { R.camTo = { x: 210, y: 380, z: 1.08 }; S.mt -= dt;
+        if (S.mt <= 0) { S.mode = 'walk'; S.trap = null; S.twist = 0; R.camReset(); R.say('它挣脱了', '#ffd0c8'); } }
+      else if (S.ph === 'caught' && !R.anims.some(a => a.type === 'flee')) R.camTo = { x: 210, y: 380, z: 1.08 };
+      return; }
     if (S.ph !== 'play') return;
-    if (S.mode === 'stun') { S.mt -= dt; if (Math.random() < dt * 6) R.sfx.zap();
-      if (S.mt <= 0) { S.mode = 'walk'; S.trap = null; R.say('它挣脱了', '#ffd0c8'); } return; }
-    const p = C.path, b = p[S.seg + 1]; if (!b) { S.ph = 'gone'; R.flee(S.x, S.y, '它回巢了'); return; }
-    const d = R.dist(S.x, S.y, b[0], b[1]), st = C.speed * dt * (0.7 + 0.3 * Math.abs(Math.sin(S.t * 3)));      // 一瘸一拐
+    const p = C.path, b = p[S.seg + 1]; if (!b) { S.ph = 'gone'; R.flee(Math.min(S.x, 380), S.y - 40, '它回巢了'); return; }
+    const d = R.dist(S.x, S.y, b[0], b[1]), st = b[2] * dt * (0.6 + 0.4 * Math.abs(Math.sin(S.t * 2.6)));      // 一瘸一拐
     if (d <= st) { S.x = b[0]; S.y = b[1]; S.seg++; } else { S.x += (b[0] - S.x) / d * st; S.y += (b[1] - S.y) / d * st; }
-    if (S.trap && S.trap.t > 0.4 && R.dist(S.x, S.y, S.trap.x, S.trap.y) < C.trapR) { S.mode = 'stun'; S.mt = C.stun; S.used = true; S.x = S.trap.x; S.y = S.trap.y; R.quake = 0.15; R.sfx.zap(); R.say('电住了!', '#c8f7ff'); } },
-  // 12-15 像实录:深蓝夜色洞穴地面 + 石块/枯草;背刺长尾的大蜥蜴;圆盘电击陷阱 + 黄白电火花;左下小地图圈、右侧任务条、抓到后"主要目标达成"横幅
+    S.yaw += ((S.seg >= 1 ? 1 : 0) - S.yaw) * Math.min(1, dt * 2);      // 掉头往右边走
+    if (S.trap && S.trap.t > C.arm && R.dist(S.x, S.y, S.trap.x, S.trap.y) < C.trapR * this.sc(S)) {
+      S.mode = 'stun'; S.mt = C.stun; S.st = 0; S.used = true; S.lit = 0.45; S.pulse = 1; R.quake = 0.18; R.sfx.zap(); R.say('电住了!', '#c8f7ff');
+      for (let i = 0; i < 26; i++) { const a = R.rnd(-3.1, 0); S.sp.push({ x: S.trap.x, y: S.trap.y, vx: Math.cos(a) * R.rnd(80, 320), vy: Math.sin(a) * R.rnd(80, 340), l: R.rnd(0.3, 0.7) }); } } },
+  // ---------- 画 ----------
   bgDraw(g, R) { const W = 420, H = 740;
-    if (!this.bgc) { const rs = [], gs = []; let sd = 7; const rn = () => (sd = (sd * 9301 + 49297) % 233280) / 233280;
-      for (let i = 0; i < 14; i++) rs.push([rn() * W, 70 + rn() * 600, 10 + rn() * 26, rn()]);
-      for (let i = 0; i < 40; i++) gs.push([rn() * W, 80 + rn() * 600, rn()]); this.bgc = { rs, gs }; }
-    const gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, '#070b14'); gr.addColorStop(0.35, '#16203a'); gr.addColorStop(1, '#2a3040');
-    g.fillStyle = gr; g.fillRect(-40, -40, W + 80, H + 80);
-    g.fillStyle = 'rgba(0,0,0,.45)';      // 远处洞壁(上方暗)
-    g.beginPath(); g.moveTo(-40, 60); for (let x = -40; x <= W + 40; x += 30) g.lineTo(x, 70 + 30 * Math.abs(Math.sin(x * 0.05))); g.lineTo(W + 40, -40); g.lineTo(-40, -40); g.fill();
-    for (const q of this.bgc.gs) { g.strokeStyle = 'rgba(120,110,80,' + (0.15 + q[2] * 0.2) + ')'; g.lineWidth = 1.5; g.beginPath();      // 枯草
-      g.moveTo(q[0], q[1]); g.lineTo(q[0] - 3, q[1] - 8); g.moveTo(q[0], q[1]); g.lineTo(q[0] + 3, q[1] - 9); g.stroke(); }
-    for (const q of this.bgc.rs) { const k = q[1] / H; g.fillStyle = 'rgba(' + (40 + 30 * k | 0) + ',' + (46 + 30 * k | 0) + ',' + (62 + 26 * k | 0) + ',.9)';      // 石块(近大远小)
-      g.beginPath(); g.ellipse(q[0], q[1], q[2] * (0.6 + k), q[2] * 0.5 * (0.6 + k), q[3], 0, 7); g.fill();
-      g.fillStyle = 'rgba(160,180,220,.08)'; g.beginPath(); g.ellipse(q[0] - 3, q[1] - 3, q[2] * 0.4 * (0.6 + k), q[2] * 0.2, q[3], 0, 7); g.fill(); }
-    const v = g.createRadialGradient(W / 2, H / 2, 160, W / 2, H / 2, 460); v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,.6)'); g.fillStyle = v; g.fillRect(-40, -40, W + 80, H + 80); },
-  beast(g, R, x, y, ang, stun) { const S = this.S, wk = stun ? 0 : Math.sin(S.t * 9);
-    g.save(); g.translate(x, y); g.rotate(ang);
-    g.fillStyle = 'rgba(0,0,0,.35)'; g.beginPath(); g.ellipse(-6, 14, 52, 16, 0, 0, 7); g.fill();
-    g.strokeStyle = '#6e4a26'; g.lineWidth = 7; g.lineCap = 'round';      // 四条腿,走路时交替
-    for (const [lx, sd, ph] of [[14, 1, 1], [14, -1, -1], [-16, 1, -1], [-16, -1, 1]]) { g.beginPath(); g.moveTo(lx, sd * 8); g.lineTo(lx + 8 * wk * ph, sd * 22); g.stroke(); }
-    g.strokeStyle = '#8a5a2c'; g.lineWidth = 10; g.beginPath(); g.moveTo(-24, 0);      // 长尾
-    g.quadraticCurveTo(-48, 10 * Math.sin(S.t * 4), -70, 4 * Math.sin(S.t * 4 + 1)); g.stroke();
-    const bd = g.createLinearGradient(0, -14, 0, 14); bd.addColorStop(0, '#c58a48'); bd.addColorStop(1, '#7a5028');
-    g.fillStyle = bd; g.beginPath(); g.ellipse(-2, 0, 30, 15, 0, 0, 7); g.fill();      // 身子
-    g.beginPath(); g.ellipse(30, 0, 14, 10, 0, 0, 7); g.fill();      // 头
-    g.fillStyle = '#5a3a1c'; for (let i = -1; i <= 1; i++) { g.beginPath(); g.ellipse(-2 + i * 12, 0, 3, 12, 0, 0, 7); g.fill(); }      // 条纹
-    g.fillStyle = '#e0b070'; for (let i = 0; i < 7; i++) { const sx = 22 - i * 8; g.beginPath(); g.moveTo(sx - 4, -3); g.lineTo(sx - 1, -19 + (i % 2) * 4); g.lineTo(sx + 3, -3); g.fill(); }      // 背上一排刺
-    g.fillStyle = stun ? '#fff2a8' : '#f4e08a'; g.beginPath(); g.arc(36, -4, 2.4, 0, 7); g.arc(36, 4, 2.4, 0, 7); g.fill();
+    if (!this.bgc) { const rs = [], ws = []; let sd = 11; const rn = () => (sd = (sd * 9301 + 49297) % 233280) / 233280;
+      for (let i = 0; i < 26; i++) { const y = 300 + rn() * 380; rs.push([rn() * W, y, (6 + rn() * 22) * (0.4 + (y - 300) / 380), rn()]); }
+      for (let i = 0; i < 9; i++) ws.push([i * 52 - 20 + rn() * 20, 150 + rn() * 120, 40 + rn() * 50]); this.bgc = { rs, ws }; }
+    const gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, '#060a14'); gr.addColorStop(0.3, '#0e1628'); gr.addColorStop(0.42, '#172036'); gr.addColorStop(1, '#121826');
+    g.fillStyle = gr; g.fillRect(-60, -60, W + 120, H + 120);
+    const lt = g.createRadialGradient(300, 110, 10, 300, 110, 220); lt.addColorStop(0, 'rgba(90,130,210,.32)'); lt.addColorStop(1, 'rgba(90,130,210,0)');      // 洞顶漏下来的蓝光
+    g.fillStyle = lt; g.fillRect(-60, -60, W + 120, 420);
+    g.fillStyle = 'rgba(4,7,14,.75)'; for (const w of this.bgc.ws) { g.beginPath(); g.ellipse(w[0], w[1], w[2], w[2] * 1.6, 0.2, 0, 7); g.fill(); }      // 洞壁石柱
+    const gd = g.createLinearGradient(0, 290, 0, 700); gd.addColorStop(0, 'rgba(40,50,72,.0)'); gd.addColorStop(0.2, 'rgba(40,50,72,.55)'); gd.addColorStop(1, 'rgba(26,32,46,.9)');
+    g.fillStyle = gd; g.fillRect(-60, 290, W + 120, 460);      // 地面
+    for (const q of this.bgc.rs) { g.fillStyle = 'rgba(' + (22 + q[3] * 20 | 0) + ',' + (28 + q[3] * 20 | 0) + ',' + (42 + q[3] * 22 | 0) + ',.85)';
+      g.beginPath(); g.ellipse(q[0], q[1], q[2], q[2] * 0.4, 0, 0, 7); g.fill(); }
+    g.strokeStyle = 'rgba(200,210,225,.35)'; g.lineWidth = 2; g.lineCap = 'round';      // 左边一堆白骨
+    const bx = 78, by = 372; g.beginPath(); g.moveTo(bx - 40, by); g.lineTo(bx + 30, by - 8);
+    for (let i = 0; i < 6; i++) { g.moveTo(bx - 30 + i * 11, by - 2); g.quadraticCurveTo(bx - 34 + i * 11, by - 22, bx - 24 + i * 11, by - 30); } g.stroke();
+    g.beginPath(); g.ellipse(bx + 38, by - 12, 9, 6, 0.3, 0, 7); g.stroke(); },
+  beast(g, R, x, y, k, o) { const t = this.S.t, walk = o.walk ? 1 : 0, bob = walk * Math.sin(t * 5.2) * 3, wk = walk * Math.sin(t * 5.2);
+    const jit = o.stun ? Math.sin(t * 61) * 2.5 : 0, yaw = o.yaw || 0, tw = o.twist || 0;
+    g.save(); g.translate(x + jit, y); g.scale(k, k);
+    g.fillStyle = 'rgba(0,0,0,.5)'; g.beginPath(); g.ellipse(0, 6, 160, 30, 0, 0, 7); g.fill();
+    if (tw > 0) {      // 尾巴(扭身后甩到左下,背面带刺、腹面橙红)
+      const ex = -60 - 200 * tw, ey = -60 + 200 * tw, cx = -170 * tw, cy = -130 + 40 * tw;
+      g.lineCap = 'round'; g.strokeStyle = '#4a3418'; g.lineWidth = 34; g.beginPath(); g.moveTo(-30, -90); g.quadraticCurveTo(cx, cy, ex, ey); g.stroke();
+      g.strokeStyle = '#a0482a'; g.lineWidth = 14; g.beginPath(); g.moveTo(-30, -84); g.quadraticCurveTo(cx + 8, cy + 10, ex + 6, ey + 2); g.stroke();
+      g.fillStyle = '#8a6a30'; for (let i = 1; i < 9; i++) { const u = i / 9, px = (1 - u) * (1 - u) * -30 + 2 * u * (1 - u) * cx + u * u * ex, py = (1 - u) * (1 - u) * -90 + 2 * u * (1 - u) * cy + u * u * ey;
+        g.beginPath(); g.moveTo(px - 6, py - 6); g.lineTo(px - 18, py - 26); g.lineTo(px + 4, py - 10); g.fill(); } }
+    g.save(); g.translate(yaw * 18, 0);
+    g.fillStyle = '#2e2814'; g.beginPath(); g.ellipse(0, -170, 112, 120, 0, 0, 7); g.fill();      // 背上隆起的一团
+    for (let row = 0; row < 3; row++) for (let i = 0; i < 17; i++) {      // 背上一层层长刺,像棕榈叶往后披、尖往下垂
+      const d = i - 8 + (row === 1 ? 0.5 : 0), a = -Math.PI / 2 + d * (0.095 - row * 0.012) + yaw * 0.25 - tw * 0.2, len = (235 - row * 50) - Math.abs(d) * 9 + Math.sin(t * 3 + i) * (o.stun ? 6 : 2);
+      const bx0 = d * (7 + row * 3), by0 = -96 + row * 16, tx = bx0 + Math.cos(a) * len + d * 4, ty = by0 + Math.sin(a) * len + Math.abs(d) * 7 + 14;
+      const nx = -Math.sin(a) * (13 - row * 2), ny = Math.cos(a) * (13 - row * 2);
+      g.fillStyle = ['#3c3519', '#5e5530', '#7c7040'][row]; if (i % 2) g.fillStyle = ['#463e1e', '#6a6036', '#8a7d48'][row];
+      g.beginPath(); g.moveTo(bx0 + nx, by0 + ny); g.quadraticCurveTo((bx0 + tx) / 2 + nx * 1.4, (by0 + ty) / 2 + ny * 1.4, tx, ty + 8);
+      g.quadraticCurveTo((bx0 + tx) / 2 - nx, (by0 + ty) / 2 - ny, bx0 - nx, by0 - ny); g.fill();
+      g.strokeStyle = 'rgba(30,24,10,.6)'; g.lineWidth = 1; g.stroke(); }
+    g.restore();
+    g.fillStyle = '#3a3218'; g.beginPath(); g.ellipse(yaw * 10, -92, 108, 58, 0, 0, 7); g.fill();      // 身子
+    g.lineCap = 'round';
+    for (const sd of [-1, 1]) { const ph = sd * wk * 10, sx = sd * 58, fx = sd * 132 + ph, fy = 4 - Math.max(0, sd * wk) * 6;      // 前腿(两边撑开)+ 爪
+      g.fillStyle = '#463a1c'; g.beginPath(); g.moveTo(sd * 50, -104); g.quadraticCurveTo(sd * 100, -132, sd * 132, -112); g.quadraticCurveTo(sd * 140, -60, fx + sd * 8, fy - 10);      // 肘往外上顶、前臂斜着撑地
+      g.lineTo(fx - sd * 14, fy - 6); g.quadraticCurveTo(sd * 104, -62, sd * 96, -82); g.quadraticCurveTo(sd * 70, -70, sd * 46, -62); g.closePath(); g.fill();
+      g.strokeStyle = '#7a6a36'; g.lineWidth = 3; g.beginPath(); g.moveTo(sd * 56, -106); g.quadraticCurveTo(sd * 100, -130, sd * 128, -112); g.stroke();
+      g.strokeStyle = '#b8aa78'; g.lineWidth = 4; for (let c = -1; c <= 1; c++) { g.beginPath(); g.moveTo(fx, fy); g.lineTo(fx + sd * 14 + c * 10, fy + 10); g.stroke(); } }
+    g.save(); g.translate(yaw * 30, bob);      // 头:正对镜头,宽扁、上亮下暗
+    const hg = g.createLinearGradient(0, -95, 0, 0); hg.addColorStop(0, '#c2a458'); hg.addColorStop(0.55, '#9a7c3a'); hg.addColorStop(1, '#5a4320');
+    g.fillStyle = hg; g.beginPath(); g.moveTo(-64, -96); g.quadraticCurveTo(0, -116, 64, -96); g.quadraticCurveTo(60, -34, 34, -4); g.quadraticCurveTo(0, 8, -34, -4); g.quadraticCurveTo(-60, -34, -64, -96); g.fill();
+    g.strokeStyle = 'rgba(90,64,24,.6)'; g.lineWidth = 1.5; for (let r = 0; r < 6; r++) for (let c = -4 + (r >> 1); c <= 4 - (r >> 1); c++) { g.beginPath(); g.arc(c * 13 + (r % 2) * 6, -92 + r * 14, 6, 0.2, 2.9); g.stroke(); }      // 鳞
+    g.fillStyle = '#2a1c08'; g.beginPath(); g.ellipse(-12, -14, 3, 2, 0, 0, 7); g.ellipse(12, -14, 3, 2, 0, 0, 7); g.fill();
+    g.fillStyle = o.stun ? '#fff6c0' : '#f0d050'; g.beginPath(); g.ellipse(-54, -74, 6, 4, -0.3, 0, 7); g.ellipse(54, -74, 6, 4, 0.3, 0, 7); g.fill();
+    g.fillStyle = '#201408'; g.fillRect(-55, -77, 2, 7); g.fillRect(53, -77, 2, 7);
+    g.restore();
+    if (o.lit > 0) { g.globalCompositeOperation = 'lighter'; const lg = g.createRadialGradient(0, -60, 10, 0, -60, 190); lg.addColorStop(0, 'rgba(255,220,110,' + o.lit * 1.4 + ')'); lg.addColorStop(1, 'rgba(255,200,80,0)');
+      g.fillStyle = lg; g.beginPath(); g.arc(0, -60, 190, 0, 7); g.fill(); g.globalCompositeOperation = 'source-over'; }
     g.restore(); },
-  bolt(g, x0, y0, x1, y1) { g.beginPath(); g.moveTo(x0, y0); for (let i = 1; i < 5; i++) { const k = i / 5; g.lineTo(x0 + (x1 - x0) * k + (Math.random() - 0.5) * 14, y0 + (y1 - y0) * k + (Math.random() - 0.5) * 14); } g.lineTo(x1, y1); g.stroke(); },
+  hunter(g, R, x, y) { const S = this.S, cr = S.crouch > 0 ? Math.sin(S.crouch / 0.45 * Math.PI) : 0, yy = y + cr * 10;      // 人:背影,深色护甲、背着长武器
+    R.me = { x, y }; R.meDrawn = true;
+    g.fillStyle = 'rgba(0,0,0,.4)'; g.beginPath(); g.ellipse(x, y, 16, 5, 0, 0, 7); g.fill();
+    g.strokeStyle = '#2a2430'; g.lineWidth = 7; g.lineCap = 'round'; g.beginPath(); g.moveTo(x - 6, yy - 16); g.lineTo(x - 9, y); g.moveTo(x + 6, yy - 16); g.lineTo(x + 9, y); g.stroke();
+    g.fillStyle = '#3a3044'; g.beginPath(); g.roundRect(x - 13, yy - 42, 26, 28, 7); g.fill();
+    g.fillStyle = '#8a3a4a'; g.fillRect(x - 13, yy - 30, 26, 4);
+    g.strokeStyle = '#1c1a22'; g.lineWidth = 6; g.beginPath(); g.moveTo(x - 20, yy - 50); g.lineTo(x + 18, yy - 14); g.stroke();      // 背上的武器
+    const up = R.arm > 0, to = R.armTo || [x, y - 100], d = R.dist(x, yy - 36, to[0], to[1]) || 1;
+    g.strokeStyle = '#3a3044'; g.lineWidth = 6; g.beginPath();
+    if (up) { g.moveTo(x + 8, yy - 36); g.lineTo(x + 8 + (to[0] - x) / d * 20, yy - 36 + (to[1] - yy) / d * 20); }
+    else if (cr > 0) { g.moveTo(x - 10, yy - 34); g.lineTo(x - 4, yy - 10); g.moveTo(x + 10, yy - 34); g.lineTo(x + 4, yy - 10); }
+    else { g.moveTo(x - 12, yy - 38); g.lineTo(x - 15, yy - 20); g.moveTo(x + 12, yy - 38); g.lineTo(x + 15, yy - 20); }
+    g.stroke(); g.fillStyle = '#4a4058'; g.beginPath(); g.arc(x, yy - 50, 9, 0, 7); g.fill(); g.fillStyle = '#c8b070'; g.fillRect(x - 9, yy - 54, 18, 3);
+    R.label('你', x, yy - 70, 10, '#cfe3ff'); },
+  bolt(g, x0, y0, x1, y1) { g.beginPath(); g.moveTo(x0, y0); for (let i = 1; i < 6; i++) { const k = i / 6; g.lineTo(x0 + (x1 - x0) * k + (Math.random() - 0.5) * 22, y0 + (y1 - y0) * k + (Math.random() - 0.5) * 22); } g.lineTo(x1, y1); g.stroke(); },
   draw(g, R) { const S = this.S, C = this.C; if (!S) return;
     this.bgDraw(g, R);
-    const p = C.path; g.strokeStyle = 'rgba(150,130,100,.16)'; g.lineWidth = 22; g.lineCap = 'round'; g.lineJoin = 'round';      // 踩出来的兽道
-    g.beginPath(); g.moveTo(p[0][0], p[0][1]); for (const q of p) g.lineTo(q[0], q[1]); g.stroke();
-    g.fillStyle = 'rgba(90,70,50,.35)'; for (let i = 1; i < p.length; i++) { const m = [(p[i - 1][0] + p[i][0]) / 2, (p[i - 1][1] + p[i][1]) / 2]; g.beginPath(); g.ellipse(m[0] - 5, m[1], 3, 2, 0, 0, 7); g.ellipse(m[0] + 6, m[1] + 5, 3, 2, 0, 0, 7); g.fill(); }      // 脚印
-    const e = p[p.length - 1]; const ng = g.createRadialGradient(e[0], e[1], 4, e[0], e[1], 44); ng.addColorStop(0, '#000'); ng.addColorStop(1, 'rgba(0,0,0,0)');
-    g.fillStyle = ng; g.beginPath(); g.ellipse(e[0], e[1], 48, 28, 0, 0, 7); g.fill(); R.label('巢穴', e[0] - 10, e[1] - 34, 13, '#ffd0c8');
-    if (S.trap) { const tp = S.trap, on = S.mode === 'stun', bl = Math.sin(S.t * 10) > 0;      // 圆盘陷阱:外圈、中心灯、四颗电极
-      g.strokeStyle = on ? 'rgba(255,242,168,.8)' : 'rgba(255,230,120,.35)'; g.lineWidth = 2; g.setLineDash([5, 5]); g.beginPath(); g.arc(tp.x, tp.y, C.trapR, 0, 7); g.stroke(); g.setLineDash([]);
-      g.fillStyle = '#3a3f4a'; g.beginPath(); g.ellipse(tp.x, tp.y, 17, 11, 0, 0, 7); g.fill(); g.strokeStyle = '#9aa3b2'; g.lineWidth = 2; g.stroke();
-      g.fillStyle = on || bl ? '#ffe27a' : '#7a6a30'; g.beginPath(); g.arc(tp.x, tp.y - 2, 4, 0, 7); g.fill();
-      for (let k = 0; k < 4; k++) { const a = k * 1.571 + 0.785; g.fillStyle = '#c9ced8'; g.fillRect(tp.x + Math.cos(a) * 14 - 2, tp.y + Math.sin(a) * 9 - 6, 4, 6); }
-      if (tp.t < 0.4) { g.strokeStyle = 'rgba(255,230,120,' + (1 - tp.t / 0.4) + ')'; g.lineWidth = 3; g.beginPath(); g.arc(tp.x, tp.y, 14 + tp.t * 60, 0, 7); g.stroke(); } }      // 放下那一下
-    if (S.ph === 'play') {
-      const jx = S.mode === 'stun' ? Math.sin(S.t * 70) * 3 : 0, b = p[S.seg + 1];
-      if (b && S.mode !== 'stun') S.ang = Math.atan2(b[1] - S.y, b[0] - S.x); if (S.ang == null) S.ang = 0;
-      this.beast(g, R, S.x + jx, S.y - 10, S.ang, S.mode === 'stun');
-      if (S.mode === 'stun') { const cx = S.x, cy = S.y - 10;      // 实录:黄白电弧 + 一团亮光 + 火星
-        const gl = g.createRadialGradient(cx, cy, 2, cx, cy, 70); gl.addColorStop(0, 'rgba(255,245,190,.55)'); gl.addColorStop(1, 'rgba(255,220,120,0)'); g.fillStyle = gl; g.beginPath(); g.arc(cx, cy, 70, 0, 7); g.fill();
-        g.strokeStyle = '#fff6c8'; g.lineWidth = 2; for (let k = 0; k < 6; k++) { const a = Math.random() * 6.28; this.bolt(g, cx, cy + 14, cx + Math.cos(a) * 52, cy + Math.sin(a) * 34); }
-        g.fillStyle = '#ffd860'; for (let k = 0; k < 10; k++) { g.fillRect(cx + (Math.random() - 0.5) * 100, cy + (Math.random() - 0.5) * 60, 2, 2); }
-        g.fillStyle = 'rgba(0,0,0,.5)'; g.fillRect(S.x - 31, S.y - 67, 62, 8); g.fillStyle = '#ffe27a'; g.fillRect(S.x - 30, S.y - 66, 60 * S.mt / C.stun, 6); }
-      else if (b) { const a = Math.atan2(b[1] - S.y, b[0] - S.x); R.label('→', S.x + Math.cos(a) * 64, S.y - 10 + Math.sin(a) * 64, 18, 'rgba(255,255,255,.7)'); } }
-    for (const m of S.miss) { g.strokeStyle = 'rgba(255,255,255,' + m.l * 2 + ')'; g.lineWidth = 3; g.beginPath(); g.arc(m.x, m.y, 18 + (0.4 - m.l) * 40, 0, 7); g.stroke(); }
-    // 实录 UI:左下小地图圈(电住时变红圈)、右侧任务条、抓到后横幅
-    const mx = 40, my = 596, st = S.mode === 'stun';
-    g.fillStyle = 'rgba(10,14,22,.7)'; g.beginPath(); g.arc(mx, my, 26, 0, 7); g.fill(); g.strokeStyle = st ? '#e04848' : 'rgba(200,210,230,.6)'; g.lineWidth = st ? 3 : 1.5; g.stroke();
-    R.label('N', mx, my - 19, 8, '#ccd'); g.fillStyle = '#ffb060'; g.beginPath(); g.arc(mx + (S.x - 210) / 16, my + (S.y - 400) / 16, 3, 0, 7); g.fill();
-    g.fillStyle = 'rgba(20,26,40,.75)'; g.fillRect(292, 168, 124, 34); g.fillStyle = '#c8a040'; g.fillRect(292, 168, 3, 34);
-    R.label('目标:捕获大型野兽', 354, 179, 11, '#f0d890'); R.label(R.got ? '已捕获 ✓' : (S.trap ? '陷阱 0/1' : '陷阱 1/1'), 354, 193, 10, R.got ? '#7fe08a' : '#ccc');
-    if (R.got) { g.fillStyle = 'rgba(30,50,70,.85)'; g.fillRect(40, 196, 340, 30); g.fillStyle = 'rgba(160,220,255,.7)'; g.fillRect(40, 196, 340, 2); g.fillRect(40, 224, 340, 2);
-      R.label('主要目标达成!', 210, 211, 15, '#fff'); } },
-  tip(R) { const S = this.S; if (S.ph !== 'play') return ''; if (S.mode === 'stun') return '电住了!快点它'; return S.trap ? '等它踩上陷阱' : (S.used ? '陷阱用掉了,它要回巢了' : '点它前面的路,放陷阱'); },
+    const fled = R.anims.some(a => a.type === 'flee'), k = this.sc(S), stun = S.mode === 'stun';
+    if (S.trap) { const tp = S.trap, open = tp.t > C.arm, bl = Math.sin(S.t * 12) > 0;      // 圆盘陷阱:四根电极、中心灯
+      g.fillStyle = '#2a2e38'; g.beginPath(); g.ellipse(tp.x, tp.y, 20, 7, 0, 0, 7); g.fill(); g.strokeStyle = '#8a93a2'; g.lineWidth = 2; g.stroke();
+      for (let i = 0; i < 4; i++) { const a = i * 1.571 + 0.785; g.fillStyle = '#b8bec8'; g.fillRect(tp.x + Math.cos(a) * 16 - 1.5, tp.y + Math.sin(a) * 5 - (open ? 10 : 4), 3, open ? 10 : 4); }
+      g.fillStyle = open || bl ? '#ffe27a' : '#6a5a28'; g.beginPath(); g.arc(tp.x, tp.y - 2, 3.5, 0, 7); g.fill();
+      if (!open) { g.strokeStyle = 'rgba(255,230,120,' + (1 - tp.t / C.arm) + ')'; g.lineWidth = 2; g.beginPath(); g.ellipse(tp.x, tp.y, 14 + tp.t * 70, 5 + tp.t * 24, 0, 0, 7); g.stroke(); } }
+    if (!(S.ph === 'gone' || fled)) this.beast(g, R, S.x, S.y, k, { stun, walk: !stun && S.ph === 'play', lit: S.lit, yaw: S.yaw, twist: S.twist });
+    if (stun && !fled && S.trap) { const cx = S.trap.x, cy = S.trap.y;      // 黄白电弧从陷阱往上爬满身子 + 两团亮光 + 火星
+      const gl = g.createRadialGradient(cx, cy - 10, 2, cx, cy - 10, 90); gl.addColorStop(0, 'rgba(255,250,210,' + (0.5 + S.lit) + ')'); gl.addColorStop(1, 'rgba(255,220,120,0)'); g.fillStyle = gl; g.beginPath(); g.arc(cx, cy - 10, 90, 0, 7); g.fill();
+      g.strokeStyle = '#fff8d0'; g.lineWidth = S.lit > 0 ? 3 : 1.6; const nb = S.lit > 0 ? 9 : 4;
+      for (let i = 0; i < nb; i++) { const a = R.rnd(-3, -0.14), r = R.rnd(30, S.lit > 0 ? 130 : 75) * k; this.bolt(g, cx, cy, cx + Math.cos(a) * r * 1.2, cy + Math.sin(a) * r); }
+      for (let i = 0; i < 2; i++) { const ox = cx + (i ? 34 : -28) + Math.sin(S.t * 7 + i * 2) * 6, oy = cy - 22 - i * 14; const og = g.createRadialGradient(ox, oy, 1, ox, oy, 18); og.addColorStop(0, 'rgba(255,255,235,.95)'); og.addColorStop(1, 'rgba(255,230,140,0)'); g.fillStyle = og; g.beginPath(); g.arc(ox, oy, 18, 0, 7); g.fill(); } }
+    for (const p of S.sp) { g.fillStyle = '#ffe890'; g.globalAlpha = Math.min(1, p.l * 3); g.fillRect(p.x - 1.5, p.y - 1.5, 3, 3); g.globalAlpha = 1; }
+    for (const m of S.miss) { g.strokeStyle = 'rgba(255,255,255,' + m.l * 2 + ')'; g.lineWidth = 3; g.beginPath(); g.ellipse(m.x, m.y, 18 + (0.4 - m.l) * 40, 7 + (0.4 - m.l) * 14, 0, 0, 7); g.stroke(); }
+    this.hunter(g, R, this.me.x, this.me.y);
+    if (S.ph === 'play' && !S.trap && !S.used && S.t > 0.2) { const a = 0.4 + 0.4 * Math.abs(Math.sin(S.t * 4));      // 提示圈:它脚下
+      g.strokeStyle = 'rgba(255,230,120,' + a + ')'; g.lineWidth = 2; g.setLineDash([6, 5]); g.beginPath(); g.ellipse(S.x, S.y + 8, 40 * k, 13 * k, 0, 0, 7); g.stroke(); g.setLineDash([]); }
+    this.hud(g, R); },
+  hud(g, R) { const S = this.S, got = S.gotT != null, since = got ? S.t - S.gotT : 0;      // 实录 UI 的位置,画在镜头外(不跟着推近)
+    g.save(); g.setTransform(1, 0, 0, 1, 0, 0);
+    g.fillStyle = '#2a8a4a'; g.fillRect(12, 160, 120, 4); g.fillStyle = '#d8b040'; g.fillRect(12, 167, 96, 3);      // 左上血条、耐力条
+    g.fillStyle = 'rgba(0,0,0,.4)'; g.fillRect(108, 167, 24, 3);
+    ['拔出武器', '闪避', '选择道具', '瞄准投射', '冲刺'].forEach((s, i) => { R.label(s, 392, 158 + i * 11, 8, 'rgba(220,225,235,.75)', false, 'right'); g.strokeStyle = 'rgba(220,225,235,.6)'; g.lineWidth = 1; g.beginPath(); g.arc(403, 158 + i * 11, 4, 0, 7); g.stroke(); });      // 右上操作提示
+    g.fillStyle = '#c03030'; g.beginPath(); g.moveTo(300, 222); g.lineTo(306, 216); g.lineTo(312, 222); g.lineTo(306, 228); g.fill();      // 右侧任务条
+    g.fillStyle = 'rgba(160,90,20,.55)'; g.fillRect(316, 216, 96, 12); R.label('捕获 大型野兽', 320, 222, 9, '#ffcf7a', false, 'left');
+    R.label(got ? '1/1' : '0/1', 410, 236, 9, '#ddd', false, 'right');
+    if (got) { [['大型野兽 · 电击陷阱', '#c07020'], ['大型野兽 · 已捕获', '#3a9a4a']].forEach((e, i) => { const y = 256 + i * 22, sl = Math.min(1, since * 4);
+        g.fillStyle = e[1]; g.globalAlpha = 0.75 * sl; g.fillRect(300 + (1 - sl) * 60, y - 7, 112, 14); g.globalAlpha = 1; R.label(e[0], 306 + (1 - sl) * 60, y, 9, '#fff', false, 'left'); });
+      R.label('20 秒后返回据点', 302, 302, 9, '#bcd', false, 'left'); }
+    [['骨头', '#d08030'], ['萤虫', '#d8d060'], ['苔藓', '#3a6ad0']].forEach((e, i) => { const y = 330 + i * 20;      // 左侧采集记录
+      g.fillStyle = e[1]; g.globalAlpha = 0.55; g.fillRect(14, y - 5, 70, 10); g.globalAlpha = 1; g.fillStyle = e[1]; g.beginPath(); g.arc(14, y, 6, 0, 7); g.fill(); R.label(e[0], 24, y, 8, '#fff', false, 'left'); });
+    const mx = 52, my = 588, red = S.mode === 'stun' && S.st > 5.5;      // 左下小地图(实录后段变红圈)
+    g.fillStyle = 'rgba(30,36,50,.65)'; g.beginPath(); g.arc(mx, my, 38, 0, 7); g.fill(); g.strokeStyle = red ? '#d03838' : 'rgba(220,225,235,.75)'; g.lineWidth = red ? 3 : 1.5; g.stroke();
+    if (got) { g.strokeStyle = '#e09030'; g.lineWidth = 2; g.beginPath(); g.arc(mx, my, 18, 0, 7); g.stroke(); }
+    R.label('N', mx, my - 46, 9, '#dde'); g.fillStyle = '#e8e0d0'; g.beginPath(); g.arc(mx, my, 6, 0, 7); g.fill(); g.fillStyle = '#7ab04a'; g.beginPath(); g.moveTo(mx, my - 12); g.lineTo(mx + 5, my - 4); g.lineTo(mx - 5, my - 4); g.fill();
+    const ix = 368, iy = 618, has = !S.trap && !S.used;      // 右下道具栏:电击陷阱
+    R.label('近程瓶 ∞', 404, 584, 8, '#8fd08f', false, 'right');
+    g.fillStyle = 'rgba(20,24,34,.7)'; g.beginPath(); g.arc(ix, iy, 15, 0, 7); g.fill(); g.strokeStyle = has ? '#f0c040' : 'rgba(200,200,200,.4)'; g.lineWidth = 2; g.stroke();
+    g.fillStyle = has ? '#e8c040' : '#666'; g.beginPath(); g.ellipse(ix, iy + 2, 9, 4, 0, 0, 7); g.fill(); g.fillStyle = has ? '#fff6a0' : '#888'; g.fillRect(ix - 1.5, iy - 7, 3, 7);
+    g.fillStyle = 'rgba(200,200,200,.35)'; g.beginPath(); g.arc(ix - 26, iy + 2, 7, 0, 7); g.arc(ix + 26, iy + 2, 7, 0, 7); g.fill();
+    R.label('电击陷阱 ' + (has ? 1 : 0), ix, iy + 24, 9, has ? '#fff' : '#aaa', false);
+    if (got) {      // 抓到后:上方返回倒数框、正中横幅
+      R.label('⌛ 20', 210, 160, 12, '#bfe8ff', false); g.fillStyle = 'rgba(20,30,45,.7)'; g.fillRect(150, 170, 120, 30);
+      R.label('选择返回地点', 210, 176, 9, '#7fc8ff', false); R.label('返回营地 / 返回据点', 210, 192, 9, '#dde', false);
+      if (since < 3) { const a = Math.min(1, since * 5) * Math.min(1, (3 - since) * 3); g.globalAlpha = a;
+        g.fillStyle = 'rgba(8,10,16,.8)'; g.beginPath(); g.moveTo(30, 286); g.lineTo(390, 286); g.lineTo(404, 300); g.lineTo(390, 314); g.lineTo(30, 314); g.lineTo(16, 300); g.closePath(); g.fill();
+        g.strokeStyle = 'rgba(200,190,160,.5)'; g.lineWidth = 1; g.stroke(); R.label('主要目标达成!', 210, 300, 14, '#fff', false); g.globalAlpha = 1; } }
+    g.restore(); },
+  tip(R) { const S = this.S; if (S.ph !== 'play') return ''; if (S.mode === 'stun') return '电住了!快点它扔罐子'; return S.trap ? (S.trap.t > this.C.arm ? '等它踩上陷阱' : '陷阱张开中…') : (S.used ? '陷阱用掉了,它要回巢了' : '点它脚下,放陷阱'); },
 };
 </script>
 <script src="jar.js"></script>

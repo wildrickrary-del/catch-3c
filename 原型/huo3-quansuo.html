@@ -10,86 +10,163 @@ canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*7
 <canvas id="c" width="420" height="740"></canvas>
 <script>
 // 火系 · 等圈缩再抓(借自 nx25 等圈缩再抓)。数都是自拟。
-// 12-15 用户"3C要遵循心跳""提速":按 数据/结果/心跳核查.md 调节奏、反馈、难度参数,不加规则。
-// 12-15 照 数据/结果/小样差距_新抓法.md 补共有四条:画出"你"站在哪、罐子从你身上飞出、打中闪光(jar.js)、动作加声音。
+// 12-15 用户"1V1复刻实际录屏":照实录 clips/mini_等圈缩再抓.mp4 逐帧重做(底稿和对比图在 ../数据/跑/复刻_huo3-quansuo/)。
+//   实录:常规镜头(人在画面中间背对、台阶两边台座上各坐一只玩偶、身边飘一盏火灯)→ 按住拉弓,镜头硬切到肩后瞄准(人在左、箭朝右)
+//   → 约 0.25 秒后身边罩出一个大火圈 → 火圈往箭头上缩、缩到箭头上一亮 → 松手,箭飞出 0.2 秒 → 玩偶身上紫金色炸开。
+//   操作照实录改成"按住瞄准、松手放箭";圈缩到箭头上变亮时松手算对,松早、拉太久都算错。
+//   坐标按实录 640x360 画面量,换算到竖屏:常规镜头取画面 x 195~445,瞄准镜头取 x 125~375,高度 0~360 对到画布 64~668。
+// 角色、玩偶、火灯都是自己画的几何形,不照搬原游戏形象;字幕是自拟的话。
 window.GAME = {
   sys: '火系', name: '等圈缩再抓', beat: '一急就点错', color: '#f07a4a', bg: '#1f3438',
-  // 12-15 用户"优化小样到像实录":照实录画成室内大厅(青黑墙、台阶、红地毯金纹)、背后视角拿弓瞄、目标是飘着的火灯笼、打中金色爆光。规则和数不动。
-  me: { x: 120, y: 640 }, flashColor: '#ffcf4a',
+  me: { x: 218, y: 538 }, flashColor: '#e9a0ff',
   limit: 8,      // 时限(秒,自拟)= 正常一局 + 约 5 秒;到点算逃走,见 jar.js
-  how: ['它身上套着一个一缩一缩的火圈', '圈缩到贴着它(变绿)时点它扔罐子', '点早点晚它都跑'],
-  C: { r0: 95, r1: 8, cyc: 0.95, gMin: 16, gMax: 28, speed: 95 },
-  init(R) { this.S = { ph: 'play', t: 0, x: 210, y: 340, a: Math.random() * 6.28, c: 0, cy: 0.95 }; },
-  r() { const C = this.C; return C.r0 - (C.r0 - C.r1) * (this.S.c / this.S.cy); },
-  down(x, y, R) { const S = this.S, C = this.C; if (S.ph !== 'play') return;
-    if (R.dist(x, y, S.x, S.y) > 60) return;
-    if (!R.throwJar(S.x, S.y)) return; R.sfx.twang(); R.sfx.fire(); const r = this.r(), ok = r >= C.gMin && r <= C.gMax;
-    if (ok) { R.quake = Math.max(R.quake, 0.15); for (let i = 0; i < 26; i++) { const an = Math.random() * 6.28, v = R.rnd(120, 340); R.bits.push({ x: S.x, y: S.y, vx: Math.cos(an) * v, vy: Math.sin(an) * v - 120, c: ['#ffe066', '#ffb347', '#ff7a3a', '#fff3b0'][i % 4], l: 0.8, s: 4 }); } }
-    S.ph = 'gone'; R.result([{ x: S.x, y: S.y, ok, why: r > C.gMax ? '点早了,它跑了' : '点晚了,它跑了' }]); },
-  update(dt, R) { const S = this.S, C = this.C; S.t += dt; if (S.ph !== 'play') return;
-    S.c += dt; { const r = this.r(), gr = r >= C.gMin && r <= C.gMax; if (gr && !S.gr && R.sfx) R.sfx.di(); S.gr = gr; }
-    if (S.c >= S.cy) { S.c -= S.cy; S.cy = C.cyc * R.rnd(0.85, 1.15); }      // 每轮快慢随机 ±15%,不能按固定节拍点
-    S.a += (Math.random() - 0.5) * 2 * dt; S.x += Math.cos(S.a) * C.speed * dt; S.y += Math.sin(S.a) * C.speed * dt;
-    if (S.x < 60 || S.x > 360) { S.a = Math.PI - S.a; S.x = R.clamp(S.x, 60, 360); } if (S.y < 180 || S.y > 540) { S.a = -S.a; S.y = R.clamp(S.y, 180, 540); } },
-  bgDraw(g, R) {      // 照实录:室内大厅,上半青黑墙 + 发光青条 + 台阶 + 彩色气球,下半红地毯带金色菱形纹,石板地边
-    const t = R.t || 0, W = 420;
-    let gd = g.createLinearGradient(0, -40, 0, 330); gd.addColorStop(0, '#16262b'); gd.addColorStop(1, '#2c4a50'); g.fillStyle = gd; g.fillRect(-60, -60, 540, 400);
-    g.fillStyle = '#1a2e33'; g.fillRect(150, 60, 120, 200);      // 门洞
-    g.fillStyle = 'rgba(70,230,200,.75)'; for (const x of [128, 158, 262, 292]) g.fillRect(x, 70, 6, 190);      // 发光青条
-    g.strokeStyle = '#38e08a'; g.lineWidth = 4; g.beginPath(); g.arc(210, 120, 16, 0, 7); g.stroke();      // 门上绿圈
-    g.strokeStyle = 'rgba(56,224,138,.4)'; g.lineWidth = 2; g.beginPath(); g.arc(210, 120, 22, 0, 7); g.stroke();
-    g.fillStyle = '#4b6468'; for (const x of [20, 330]) { g.fillRect(x, 40, 70, 260); g.fillStyle = '#5d787c'; g.fillRect(x - 6, 36, 82, 14); g.fillStyle = '#4b6468'; }      // 石柱
-    for (let k = 0; k < 5; k++) { g.fillStyle = k % 2 ? '#47656a' : '#56767a'; g.fillRect(140 - k * 14, 250 + k * 12, 140 + k * 28, 12); }      // 台阶
-    for (const [x, y, c] of [[360, 30, '#e0507a'], [385, 52, '#f39a4a'], [340, 58, '#d4609a'], [395, 18, '#e8d84a'], [40, 22, '#e0507a']]) {      // 气球
-      g.fillStyle = c; g.beginPath(); g.ellipse(x, y + Math.sin(t * 1.5 + x) * 2, 11, 13, 0, 0, 7); g.fill(); }
-    gd = g.createLinearGradient(0, 310, 0, 760); gd.addColorStop(0, '#5f7478'); gd.addColorStop(1, '#3d4f52'); g.fillStyle = gd; g.fillRect(-60, 310, 540, 480);      // 石板地
-    gd = g.createLinearGradient(0, 330, 0, 760); gd.addColorStop(0, '#a8483a'); gd.addColorStop(1, '#d0624a'); g.fillStyle = gd;      // 红地毯(透视梯形)
-    g.beginPath(); g.moveTo(110, 330); g.lineTo(310, 330); g.lineTo(470, 760); g.lineTo(-50, 760); g.closePath(); g.fill();
-    g.strokeStyle = 'rgba(240,200,120,.55)'; g.lineWidth = 3;      // 金色菱形纹
-    for (const [cy, w, h] of [[400, 60, 18], [520, 110, 34]]) { g.beginPath(); g.moveTo(210 - w, cy); g.lineTo(210, cy - h); g.lineTo(210 + w, cy); g.lineTo(210, cy + h); g.closePath(); g.stroke(); }
-    g.fillStyle = 'rgba(255,210,120,.5)'; for (let i = 0; i < 10; i++) { const x = (i * 97 + t * 12) % 440 - 10, y = 140 + (i * 53) % 360 - Math.sin(t + i) * 8; g.fillRect(x, y, 2, 2); }      // 飘着的金点
+  how: ['按住屏幕拉弓,镜头切到肩后瞄准玩偶', '身边罩出一个火圈,往箭头上缩', '缩到箭头上变亮时松手;松早、拉太久它都跑'],
+  // A 拉弓后多久罩出火圈;D 火圈缩到箭头上要多久(每次 ±15% 随机,不能按固定节拍);hold 缩到后还能等多久;r0/r1 火圈大小(实录画面单位)
+  C: { A: 0.25, D: 0.34, hold: 0.2, r0: 148, r1: 20, win: 46, auto: 0.9, fly: 0.2 },
+  S0: 1.68, Y0: 64,
+  init(R) { this.S = { ph: 'idle', t: 0, side: Math.random() < 0.5 ? 0 : 1, aim: -1, D: this.C.D, rel: -1, ok: false, done: false }; R.me = { x: 218, y: 538 }; },
+  // 实录画面坐标 → 画布坐标;v = 'n' 常规镜头,'a' 瞄准镜头
+  P(vx, vy, v) { return [(vx - (v === 'a' ? 125 : 195)) * this.S0, this.Y0 + vy * this.S0]; },
+  ring() { const S = this.S, C = this.C; if (S.aim < 0) return null; const tau = (S.rel >= 0 ? S.rel : S.t) - S.aim;
+    if (tau < C.A) return { tau, r: 0, st: 'charge' };
+    const e = Math.min(1, (tau - C.A) / S.D), r = C.r0 - (C.r0 - C.r1) * e * e * e;      // 先慢后快:实录前一半几乎不缩,最后一下猛收
+    const st = tau > C.A + S.D + C.hold ? 'over' : r <= C.win ? 'win' : 'shrink';
+    return { tau, r, st };
   },
-  lantern(g, x, y, k) {      // 目标:飘着的火灯笼(橙色发光方灯 + 顶上火苗),不画原游戏角色
-    const bob = Math.sin(k * 3) * 4; y += bob;
-    const glow = g.createRadialGradient(x, y, 4, x, y, 46); glow.addColorStop(0, 'rgba(255,170,60,.55)'); glow.addColorStop(1, 'rgba(255,120,40,0)'); g.fillStyle = glow; g.beginPath(); g.arc(x, y, 46, 0, 7); g.fill();
-    g.fillStyle = '#5a2a1a'; g.fillRect(x - 15, y - 17, 30, 5); g.fillRect(x - 15, y + 13, 30, 5);
-    const gd = g.createLinearGradient(x, y - 12, x, y + 13); gd.addColorStop(0, '#ffd36a'); gd.addColorStop(1, '#ff7a2a'); g.fillStyle = gd; g.fillRect(x - 13, y - 12, 26, 25);
-    g.strokeStyle = 'rgba(120,50,20,.6)'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(x - 4, y - 12); g.lineTo(x - 4, y + 13); g.moveTo(x + 4, y - 12); g.lineTo(x + 4, y + 13); g.stroke();
-    const fl = 8 + Math.sin(k * 18) * 2; g.fillStyle = '#ff5a2a'; g.beginPath(); g.moveTo(x - 5, y - 17); g.quadraticCurveTo(x, y - 17 - fl * 2.2, x + 5, y - 17); g.fill();
-    g.fillStyle = '#ffe9a0'; g.beginPath(); g.moveTo(x - 2.5, y - 17); g.quadraticCurveTo(x, y - 17 - fl, x + 2.5, y - 17); g.fill();
-    return y;
+  down(x, y, R) { const S = this.S; if (S.ph !== 'idle') return;
+    S.ph = 'aim'; S.aim = S.t; S.D = this.C.D * R.rnd(0.85, 1.15); S.lit = false; R.sfx.charge(0.1); R.me = { x: 176, y: 455 }; },
+  up(x, y, R) { this.release(R); },
+  release(R) { const S = this.S, C = this.C; if (S.ph !== 'aim') return;
+    const g = this.ring();
+    if (g.st === 'charge') { S.ph = 'idle'; S.aim = -1; R.me = { x: 218, y: 538 }; return; }      // 还没拉开就松手:收弓,不扣罐
+    const [tx, ty] = this.P(330, 178, 'a');
+    if (!R.throwJar(tx, ty)) { S.ph = 'idle'; S.aim = -1; return; }
+    R.sfx.twang(); R.sfx.fire(); S.rel = S.t; S.ph = 'shot'; S.ok = g.st === 'win';
+    S.why = g.st === 'shrink' ? '松早了,它跑了' : '拉太久,它跑了';
   },
-  archer(g, R, tx, ty) {      // 背后视角的"你":深色外套 + 高帽,左手持弓指向目标;扔罐那一下弓弦弹回
-    const x = R.me.x, y = R.me.y; R.meDrawn = true;
-    g.fillStyle = 'rgba(0,0,0,.3)'; g.beginPath(); g.ellipse(x, y, 22, 6, 0, 0, 7); g.fill();
-    g.fillStyle = '#1c1c22'; g.fillRect(x - 10, y - 34, 8, 34); g.fillRect(x + 2, y - 34, 8, 34);      // 腿
-    g.fillStyle = '#26262e'; g.beginPath(); g.moveTo(x - 18, y - 80); g.lineTo(x + 18, y - 80); g.lineTo(x + 24, y - 30); g.lineTo(x - 24, y - 30); g.closePath(); g.fill();      // 外套
-    g.fillStyle = '#8a1e2a'; g.fillRect(x - 18, y - 60, 36, 5);
-    g.fillStyle = '#d8d0d6'; g.beginPath(); g.arc(x, y - 92, 13, 0, 7); g.fill();      // 后脑(浅色头发)
-    g.fillStyle = '#18181e'; g.fillRect(x - 18, y - 102, 36, 5); g.fillRect(x - 11, y - 124, 22, 23); g.fillStyle = '#7a2a8a'; g.fillRect(x - 11, y - 106, 22, 3);      // 高帽
-    const sx = x + 14, sy = y - 70, d = R.dist(sx, sy, tx, ty) || 1, ux = (tx - sx) / d, uy = (ty - sy) / d, bx = sx + ux * 40, by = sy + uy * 40, nx = -uy, ny = ux;
-    g.strokeStyle = '#26262e'; g.lineWidth = 7; g.lineCap = 'round'; g.beginPath(); g.moveTo(sx, sy); g.lineTo(bx, by); g.stroke();      // 伸出的手臂
-    g.strokeStyle = '#7a1a24'; g.lineWidth = 4; g.beginPath(); g.moveTo(bx + nx * 30, by + ny * 30); g.quadraticCurveTo(bx + ux * 16, by + uy * 16, bx - nx * 30, by - ny * 30); g.stroke();      // 弓身
-    const pull = R.arm > 0 ? 0 : 14; g.strokeStyle = 'rgba(255,240,220,.85)'; g.lineWidth = 1.2;
-    g.beginPath(); g.moveTo(bx + nx * 30, by + ny * 30); g.lineTo(bx - ux * pull, by - uy * pull); g.lineTo(bx - nx * 30, by - ny * 30); g.stroke();      // 弦
-    if (R.arm <= 0) { g.strokeStyle = '#ff6ad0'; g.lineWidth = 2; g.beginPath(); g.moveTo(bx - ux * pull, by - uy * pull); g.lineTo(bx + ux * 28, by + uy * 28); g.stroke(); }      // 搭着的箭(粉光)
+  update(dt, R) { const S = this.S, C = this.C; S.t += dt;
+    if (S.ph === 'aim') { const g = this.ring();
+      if (g.st === 'shrink' && !S.big) { S.big = true; R.sfx.fire(); }
+      if (g.st === 'win' && !S.lit) { S.lit = true; R.sfx.di(); }
+      if (g.tau > C.A + S.D + C.auto) this.release(R); }      // 拉太久手软,箭自己脱手
+    if (S.ph === 'shot' && !S.done && S.t - S.rel >= C.fly) {      // 箭到了:打中炸开,交给罐子层
+      S.done = true; const [tx, ty] = this.P(330, 178, 'a');
+      if (S.ok) { R.quake = Math.max(R.quake, 0.15); S.burst = S.t;
+        for (let i = 0; i < 30; i++) { const an = Math.random() * 6.28, v = R.rnd(120, 360); R.bits.push({ x: tx, y: ty, vx: Math.cos(an) * v, vy: Math.sin(an) * v - 80, c: ['#e9a0ff', '#ffe066', '#9fe8ff', '#ff8ad8'][i % 4], l: 0.7, s: 4 }); } }
+      R.result([{ x: tx, y: ty, ok: S.ok, why: S.why }]);
+    }
   },
-  draw(g, R) { this.bgDraw(g, R); const S = this.S;
-    // UI 照实录:底部绿色长条、右侧一列队伍小头像
-    g.fillStyle = 'rgba(0,0,0,.4)'; g.fillRect(140, 660, 140, 5); g.fillStyle = '#7ee05a'; g.fillRect(140, 660, 140 * (S && S.ph === 'play' ? Math.max(0, 1 - R.t / this.limit) : 1), 5);
-    for (let i = 0; i < 4; i++) { g.fillStyle = 'rgba(0,0,0,.35)'; g.beginPath(); g.roundRect(372, 170 + i * 34, 40, 26, 6); g.fill(); g.fillStyle = ['#f2d27a', '#c8c8d0', '#9a6a4a', '#e8c890'][i]; g.beginPath(); g.arc(398, 183 + i * 34, 9, 0, 7); g.fill(); R.label(String(i + 1), 380, 183 + i * 34, 10, '#fff'); }
-    if (!S || S.ph !== 'play') { if (S) this.archer(g, R, S.x, S.y); return; }
-    const C = this.C, r = this.r(), gr = r >= C.gMin && r <= C.gMax;
-    g.strokeStyle = 'rgba(255,255,255,.25)'; g.lineWidth = 1; g.beginPath(); g.arc(S.x, S.y, C.gMax, 0, 7); g.stroke();
-    const ly = this.lantern(g, S.x, S.y, S.t);
-    if (gr) { g.fillStyle = 'rgba(124,252,0,.22)'; g.beginPath(); g.arc(S.x, S.y, 40, 0, 7); g.fill(); }
-    g.strokeStyle = gr ? '#7CFC00' : '#ff9f43'; g.lineWidth = gr ? 6 : 4; g.beginPath(); g.arc(S.x, S.y, Math.max(2, r), 0, 7); g.stroke();
-    g.strokeStyle = '#fff'; g.lineWidth = 1.5; const cx = S.x + 30, cy = ly - 4;      // 实录里目标旁的白色准星
-    g.beginPath(); g.moveTo(cx - 8, cy); g.lineTo(cx - 3, cy); g.moveTo(cx + 3, cy); g.lineTo(cx + 8, cy); g.moveTo(cx, cy - 8); g.lineTo(cx, cy - 3); g.moveTo(cx, cy + 3); g.lineTo(cx, cy + 8); g.stroke();
-    this.archer(g, R, S.x, S.y); },
-  tip(R) { return '圈变绿时点它'; },
+  // ---------- 常规镜头 ----------
+  drawNormal(g, R) { const T = (x, y) => this.P(x, y, 'n'), k = this.S0, t = R.t || 0, S = this.S;
+    let p, q;
+    g.fillStyle = '#22343f'; g.fillRect(0, 0, 420, 740);      // 上半深青墙
+    p = T(195, 0); g.fillStyle = '#2b4250'; g.fillRect(0, p[1], 420, 140 * k);
+    g.fillStyle = '#1b2a33'; p = T(228, 0); g.fillRect(p[0], p[1], 85 * k, 48 * k);      // 门洞
+    g.fillStyle = 'rgba(70,230,210,.8)'; for (const x of [218, 308]) { p = T(x, 0); g.fillRect(p[0], p[1], 6 * k, 46 * k); }      // 发光青条
+    p = T(265, 20); g.strokeStyle = '#2ee0a0'; g.lineWidth = 4; g.beginPath(); g.arc(p[0], p[1], 13 * k, 0, 7); g.stroke();      // 门上绿圈
+    g.strokeStyle = 'rgba(46,224,160,.35)'; g.lineWidth = 2; g.beginPath(); g.arc(p[0], p[1], 17 * k, 0, 7); g.stroke();
+    g.fillStyle = '#4b6470'; p = T(165, 0); g.fillRect(p[0], p[1], 62 * k, 130 * k); g.fillStyle = '#5c7783'; p = T(160, 95); g.fillRect(p[0], p[1], 72 * k, 10 * k);      // 左石柱
+    g.fillStyle = '#4b6470'; p = T(425, 0); g.fillRect(p[0], p[1], 40 * k, 120 * k);
+    for (let i = 0; i < 7; i++) { g.fillStyle = i % 2 ? '#56707c' : '#647f8a'; p = T(232 - i * 2, 48 + i * 11); g.fillRect(p[0], p[1], (160 + i * 4) * k, 11 * k); }      // 台阶
+    g.fillStyle = '#3e5560'; p = T(195, 108); g.fillRect(0, p[1], 420, 32 * k);      // 台阶两边的矮墙
+    g.fillStyle = '#8aa1ad'; p = T(195, 138); g.fillRect(0, p[1], 420, 5 * k);      // 地面边沿亮线
+    let gd = g.createLinearGradient(0, T(0, 143)[1], 0, T(0, 250)[1]); gd.addColorStop(0, '#6f8794'); gd.addColorStop(1, '#8ea3ad'); g.fillStyle = gd; p = T(195, 143); g.fillRect(0, p[1], 420, 200 * k);      // 石板地
+    g.strokeStyle = 'rgba(40,60,70,.35)'; g.lineWidth = 1.5; for (const y of [170, 205]) { p = T(195, y); g.beginPath(); g.moveTo(0, p[1]); g.lineTo(420, p[1] - 30); g.stroke(); }
+    gd = g.createLinearGradient(0, T(0, 230)[1], 0, 740); gd.addColorStop(0, '#c8643f'); gd.addColorStop(1, '#e07c52'); g.fillStyle = gd;      // 红地毯(斜边)
+    p = T(195, 295); q = T(445, 240); g.beginPath(); g.moveTo(-10, p[1]); g.lineTo(430, q[1]); g.lineTo(430, 740); g.lineTo(-10, 740); g.closePath(); g.fill();
+    g.strokeStyle = 'rgba(250,215,150,.6)'; g.lineWidth = 3; p = T(520, 270);      // 金色菱形纹(只露出左边一角)
+    g.beginPath(); g.moveTo(p[0] - 100 * k, p[1]); g.lineTo(p[0], p[1] - 34 * k); g.lineTo(p[0] + 100 * k, p[1]); g.lineTo(p[0], p[1] + 34 * k); g.closePath(); g.stroke();
+    for (const [i, x, y] of [[0, 255, 92], [1, 402, 96]]) this.plushPed(g, T(x, y), k, i === (S ? S.side : 1), t + i);      // 两个台座和玩偶
+    this.lamp(g, T(300, 150), k * 0.75, t);
+    this.manBack(g, T(325, 282), k, t);
+    g.fillStyle = 'rgba(0,0,0,.25)'; p = T(345, 284); g.beginPath(); g.ellipse(p[0] + 30, p[1], 46, 7, -0.2, 0, 7); g.fill();      // 影子
+    // 字幕(自拟)
+    if (R.t >= 2) R.label('向导', 210, 541, 12, '#ffd84a'); if (R.t >= 2) R.label('台座上那只在动!按住拉弓,等火圈缩到箭头上再松手', 210, 560, R.fit('台座上那只在动!按住拉弓,等火圈缩到箭头上再松手', 400, 12), '#fff');
+  },
+  plushPed(g, p, k, live, t) { const [x, y] = p;
+    g.fillStyle = '#2a3546'; g.beginPath(); g.moveTo(x - 9 * k, y + 14 * k); g.lineTo(x + 9 * k, y + 14 * k); g.lineTo(x + 6 * k, y + 40 * k); g.lineTo(x - 6 * k, y + 40 * k); g.closePath(); g.fill();      // 台座
+    g.fillStyle = '#3a6a78'; g.fillRect(x - 11 * k, y + 12 * k, 22 * k, 4 * k);
+    const by = y + (live ? Math.sin(t * 5) * 1.5 * k : 0);
+    g.fillStyle = '#e8e2ea'; g.beginPath(); g.arc(x, by, 10 * k, 0, 7); g.fill();      // 圆滚滚的玩偶(自画)
+    g.beginPath(); g.arc(x - 7 * k, by - 8 * k, 3.5 * k, 0, 7); g.arc(x + 7 * k, by - 8 * k, 3.5 * k, 0, 7); g.fill();
+    g.fillStyle = '#333'; g.beginPath(); g.arc(x - 3 * k, by - 2 * k, 1.2 * k, 0, 7); g.arc(x + 3 * k, by - 2 * k, 1.2 * k, 0, 7); g.fill();
+    g.fillStyle = live ? '#ff6a8a' : '#b07a90'; g.beginPath(); g.moveTo(x, by + 2 * k); g.lineTo(x + 4 * k, by + 6 * k); g.lineTo(x, by + 10 * k); g.lineTo(x - 4 * k, by + 6 * k); g.closePath(); g.fill();      // 胸前的菱形宝石
+  },
+  lamp(g, p, k, t) { const x = p[0], y = p[1] + Math.sin(t * 3) * 2 * k;      // 飘着的火灯(自画)
+    const gl = g.createRadialGradient(x, y, 2, x, y, 22 * k); gl.addColorStop(0, 'rgba(255,180,70,.6)'); gl.addColorStop(1, 'rgba(255,120,40,0)'); g.fillStyle = gl; g.beginPath(); g.arc(x, y, 22 * k, 0, 7); g.fill();
+    g.fillStyle = '#5a2a1a'; g.fillRect(x - 9 * k, y + 7 * k, 18 * k, 3 * k);
+    const gd = g.createLinearGradient(x, y - 7 * k, x, y + 7 * k); gd.addColorStop(0, '#ffe08a'); gd.addColorStop(1, '#ff8a2a'); g.fillStyle = gd; g.fillRect(x - 8 * k, y - 7 * k, 16 * k, 14 * k);
+    const fl = 6 + Math.sin(t * 18) * 1.5; g.fillStyle = '#ff6a2a'; g.beginPath(); g.moveTo(x - 3 * k, y - 7 * k); g.quadraticCurveTo(x, y - (7 + fl * 1.6) * k, x + 3 * k, y - 7 * k); g.fill();
+  },
+  manBack(g, p, k, t) { const [x, y] = p, b = Math.sin(t * 2) * 0.6 * k;      // 背对镜头的"你":深色长外套 + 高帽,弓垂在手边
+    g.fillStyle = '#17171c'; g.fillRect(x - 9 * k, y - 50 * k, 7 * k, 50 * k); g.fillRect(x + 2 * k, y - 50 * k, 7 * k, 50 * k);      // 腿
+    g.fillStyle = '#222228'; g.beginPath(); g.moveTo(x - 13 * k, y - 112 * k + b); g.lineTo(x + 13 * k, y - 112 * k + b); g.lineTo(x + 17 * k, y - 46 * k); g.lineTo(x - 17 * k, y - 46 * k); g.closePath(); g.fill();      // 外套
+    g.fillStyle = '#8a1e2a'; g.fillRect(x - 12 * k, y - 112 * k + b, 24 * k, 6 * k);      // 红围巾
+    g.fillStyle = '#d8d0d6'; g.beginPath(); g.arc(x, y - 120 * k + b, 9 * k, 0, 7); g.fill();      // 后脑浅色头发
+    g.fillStyle = '#16161b'; g.fillRect(x - 12 * k, y - 129 * k + b, 24 * k, 3 * k); g.fillRect(x - 7 * k, y - 152 * k + b, 14 * k, 24 * k);      // 高帽
+    g.fillStyle = '#7a2a8a'; g.fillRect(x - 7 * k, y - 133 * k + b, 14 * k, 2.5 * k);
+    g.strokeStyle = '#7a1a24'; g.lineWidth = 3; g.beginPath(); g.moveTo(x - 40 * k, y - 66 * k); g.quadraticCurveTo(x - 10 * k, y - 84 * k, x + 30 * k, y - 70 * k); g.stroke();      // 横在腰边的弓
+  },
+  // ---------- 瞄准镜头(肩后) ----------
+  drawAim(g, R, ring) { const T = (x, y) => this.P(x, y, 'a'), k = this.S0, t = R.t || 0, S = this.S;
+    let p;
+    g.fillStyle = '#26333a'; g.fillRect(0, 0, 420, 740);
+    g.fillStyle = '#4a2e22'; p = T(125, 0); g.fillRect(0, p[1], 420, 62 * k);      // 上方暖色书架
+    g.fillStyle = '#7a4a2a'; for (let i = 0; i < 6; i++) { p = T(130 + i * 45, 8); g.fillRect(p[0], p[1], 30 * k, 4 * k); g.fillRect(p[0], p[1] + 22 * k, 30 * k, 4 * k); }
+    g.fillStyle = 'rgba(255,170,80,.7)'; for (const [x, y] of [[150, 30], [210, 20], [300, 40]]) { p = T(x, y); g.beginPath(); g.arc(p[0], p[1], 4, 0, 7); g.fill(); }
+    g.fillStyle = '#3a4c56'; p = T(125, 62); g.fillRect(0, p[1], 420, 150 * k);      // 墙
+    g.fillStyle = 'rgba(70,230,210,.8)'; for (const x of [340, 356]) { p = T(x, 0); g.fillRect(p[0], p[1], 7 * k, 130 * k); }      // 发光青条
+    g.fillStyle = '#7d8c92'; p = T(232, 0); g.fillRect(p[0], p[1], 58 * k, 200 * k); g.fillStyle = '#93a2a6'; p = T(226, 150); g.fillRect(p[0], p[1], 70 * k, 12 * k);      // 石柱
+    for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? '#56707c' : '#647f8a'; p = T(300, 120 + i * 11); g.fillRect(p[0], p[1], 220 * k, 11 * k); }      // 台阶
+    let gd = g.createLinearGradient(0, T(0, 208)[1], 0, 740); gd.addColorStop(0, '#7a909c'); gd.addColorStop(1, '#a3b5bd'); g.fillStyle = gd; p = T(125, 208); g.fillRect(0, p[1], 420, 200 * k);      // 石板地
+    g.fillStyle = '#b8c8cf'; p = T(125, 232); g.beginPath(); g.moveTo(0, p[1]); g.lineTo(420, p[1] - 20); g.lineTo(420, p[1] - 8); g.lineTo(0, p[1] + 12); g.closePath(); g.fill();      // 台沿亮条
+    const tp = T(330, 178);
+    if (!S.done) this.plushPed(g, [tp[0], tp[1]], k * 1.2, true, t);
+    this.lamp(g, T(134, 168), k * 2, t);      // 火灯在画面左边缘
+    // 人(肩后近景,占左半边)
+    const [hx, hy] = T(185, 150);
+    g.fillStyle = '#1e1e24'; g.beginPath(); g.moveTo(hx - 50 * k, 740); g.lineTo(hx - 42 * k, hy + 40 * k); g.lineTo(hx + 20 * k, hy + 40 * k); g.lineTo(hx + 40 * k, 740); g.closePath(); g.fill();      // 外套
+    g.fillStyle = '#8a1e2a'; g.fillRect(hx - 30 * k, hy + 36 * k, 44 * k, 8 * k);
+    g.fillStyle = '#d8d0d6'; g.beginPath(); g.arc(hx, hy + 22 * k, 20 * k, 0, 7); g.fill();      // 浅色头发
+    g.fillStyle = '#16161b'; g.fillRect(hx - 30 * k, hy - k, 58 * k, 6 * k); g.fillRect(hx - 18 * k, hy - 34 * k, 36 * k, 34 * k);      // 高帽
+    g.fillStyle = '#7a2a8a'; g.fillRect(hx - 18 * k, hy - 6 * k, 36 * k, 4 * k);
+    const [ax, ay] = T(190, 222), [bx, by] = T(232, 216), [tx2, ty2] = T(345, 214);
+    g.strokeStyle = '#eee8ee'; g.lineWidth = 12 * k / 1.68 * 1.4; g.lineCap = 'round'; g.beginPath(); g.moveTo(ax, ay); g.lineTo(bx, by); g.stroke();      // 白袖子伸出的手臂
+    const shot = S.ph !== 'aim';
+    g.strokeStyle = '#8a1a2c'; g.lineWidth = 6; g.beginPath(); g.moveTo(bx - 4, by - 46); g.quadraticCurveTo(bx + 16, by, bx - 4, by + 46); g.stroke();      // 弓
+    g.strokeStyle = 'rgba(255,240,220,.85)'; g.lineWidth = 1.5; const pull = shot ? 0 : 30; g.beginPath(); g.moveTo(bx - 4, by - 46); g.lineTo(bx - pull, by); g.lineTo(bx - 4, by + 46); g.stroke();
+    if (!shot) { g.strokeStyle = '#2a1a22'; g.lineWidth = 4; g.beginPath(); g.moveTo(bx - pull, by); g.lineTo(tx2, ty2); g.stroke();      // 搭着的箭
+      g.fillStyle = '#ff5ad0'; g.beginPath(); g.arc(tx2 - 70, ty2 + 1, 5 + Math.sin(t * 30) * 1.5, 0, 7); g.fill(); }      // 箭杆上的粉光
+    // 拉弓时箭头冒火星
+    if (ring && ring.st !== 'over' && !shot) for (let i = 0; i < 6; i++) { const a = t * 9 + i * 1.1, d = 10 + (i * 13 + t * 120) % 40; g.fillStyle = i % 2 ? '#ffb347' : '#ff7a3a'; g.fillRect(bx + 40 + Math.cos(a) * d, by + Math.sin(a) * d * 0.7, 4, 4); }
+    // 火圈:罩在身前、往箭头上缩
+    if (ring && ring.r > 0 && !shot) { const e = Math.min(1, (this.C.r0 - ring.r) / (this.C.r0 - this.C.r1));
+      const c0 = T(245, 205), c1 = T(330, 214), cx = c0[0] + (c1[0] - c0[0]) * e * 0.85, cy = c0[1] + (c1[1] - c0[1]) * e * 0.85, rr = ring.r * k, hot = ring.st === 'win';
+      const rg = g.createRadialGradient(cx, cy, rr * 0.55, cx, cy, rr); rg.addColorStop(0, 'rgba(255,150,50,0.05)'); rg.addColorStop(1, hot ? 'rgba(255,240,140,.45)' : 'rgba(255,150,60,.32)'); g.fillStyle = rg; g.beginPath(); g.arc(cx, cy, rr, 0, 7); g.fill();
+      g.strokeStyle = hot ? '#fff3a0' : ring.st === 'over' ? 'rgba(255,120,80,.5)' : '#ffc070'; g.lineWidth = hot ? 6 : 3; g.beginPath(); g.arc(cx, cy, rr, 0, 7); g.stroke();
+      if (hot) { g.fillStyle = 'rgba(255,250,200,.85)'; g.beginPath(); g.arc(cx, cy, 10, 0, 7); g.fill(); } }
+    if (ring && ring.st !== 'win' && !shot) for (let j = 0; j < 4; j++) { const w = Math.sin(t * 14 + j * 1.7) * 10; g.strokeStyle = j % 2 ? 'rgba(255,200,80,.85)' : 'rgba(255,110,40,.85)'; g.lineWidth = 5 - j; g.beginPath(); g.moveTo(bx + 10, by + 16 - j * 8); g.quadraticCurveTo(bx + 60 + j * 15, by - 14 + w, bx + 120 + j * 20, by + 2 + w * 0.5); g.stroke(); }      // 拉弓时箭上缠着火      // 刚拉弓:箭上缠一道火
+    // 松手:弓边一道黄弧 + 箭飞出去,半路一团亮光
+    if (shot && S.rel >= 0) { const f = (S.t - S.rel) / this.C.fly;
+      if (f < 1.2) { const a = Math.max(0, 1 - f / 1.2), gl = g.createRadialGradient(bx + 30, by, 10, bx + 30, by, 210); gl.addColorStop(0, `rgba(255,250,190,${a})`); gl.addColorStop(0.55, `rgba(255,210,80,${0.8 * a})`); gl.addColorStop(1, 'rgba(255,180,60,0)'); g.fillStyle = gl; g.beginPath(); g.arc(bx + 30, by, 210, 0, 7); g.fill();
+        g.strokeStyle = `rgba(255,235,110,${a})`; g.lineWidth = 6; g.beginPath(); g.arc(bx + 10, by, 60 + 50 * f, -1.3, 1.3); g.stroke(); }      // 松手那一下大片黄光
+      if (f < 1) { const ax2 = bx + (tp[0] - bx) * f, ay2 = by + (tp[1] - by) * f; g.strokeStyle = 'rgba(255,120,220,.9)'; g.lineWidth = 3; g.beginPath(); g.moveTo(Math.max(bx, ax2 - 60), ay2 - (tp[1] - by) * 0.2); g.lineTo(ax2, ay2); g.stroke();
+        const gl = g.createRadialGradient(ax2, ay2, 1, ax2, ay2, 26); gl.addColorStop(0, 'rgba(255,255,220,1)'); gl.addColorStop(1, 'rgba(255,220,120,0)'); g.fillStyle = gl; g.beginPath(); g.arc(ax2, ay2, 26, 0, 7); g.fill(); } }
+    // 打中:紫金色星芒炸开
+    if (S.burst) { const e = Math.min(1, (S.t - S.burst) / 0.5);
+      if (e < 1) { g.save(); g.translate(tp[0], tp[1]); for (let i = 0; i < 14; i++) { const a = i / 14 * 6.283 + 0.3, L = (30 + (i % 3) * 18) * (0.5 + e) ; g.strokeStyle = ['#e9a0ff', '#ffe066', '#9fe8ff'][i % 3]; g.globalAlpha = 1 - e; g.lineWidth = 3; g.beginPath(); g.moveTo(Math.cos(a) * 8, Math.sin(a) * 8); g.lineTo(Math.cos(a) * L, Math.sin(a) * L); g.stroke(); } g.restore(); g.globalAlpha = 1; } }
+    if (shot) { g.strokeStyle = '#fff'; g.lineWidth = 1.5; const [cx, cy] = [210, 430]; g.beginPath(); g.moveTo(cx - 8, cy); g.lineTo(cx - 3, cy); g.moveTo(cx + 3, cy); g.lineTo(cx + 8, cy); g.moveTo(cx, cy - 8); g.lineTo(cx, cy - 3); g.moveTo(cx, cy + 3); g.lineTo(cx, cy + 8); g.stroke(); }      // 准星
+  },
+  draw(g, R) { const S = this.S; R.meDrawn = true;
+    if (!S) { this.drawNormal(g, R); return; }
+    const ring = this.ring();
+    if (S.ph === 'idle' || S.ph === 'gone') this.drawNormal(g, R);
+    else { this.drawAim(g, R, ring); if (S.aim >= 0 && S.t - S.aim < 0.1) { g.globalAlpha = 1 - (S.t - S.aim) / 0.1; this.drawNormal(g, R); g.globalAlpha = 1; } }      // 切镜头那一下叠一帧残影
+    // 底部血条(实录底部中间的绿长条位置)
+    g.fillStyle = 'rgba(0,0,0,.45)'; g.fillRect(126, 626, 168, 5); g.fillStyle = '#7ee05a'; g.fillRect(126, 626, 168 * (S.ph === 'idle' || S.ph === 'aim' ? Math.max(0, 1 - R.t / this.limit) : 1), 5);
+  },
+  tip(R) { const S = this.S; return S && S.ph === 'aim' ? '火圈缩到箭头上变亮时松手' : '按住屏幕拉弓瞄准'; },
 };
-
 </script>
 <script src="jar.js"></script>
 </body></html>

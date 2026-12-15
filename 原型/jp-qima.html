@@ -10,125 +10,181 @@ canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*7
 <canvas id="c" width="420" height="740"></canvas>
 <script>
 // 土系 · 塞尔达旷野之息式·潜近骑上。12-15 用户逐项看实录后选定,照 clips/塞尔达旷野之息.mp4 做(竞品,无补片 json)。
-// 实录(抽 8 帧看):草地上一匹马在吃草 → 玩家从它背后慢慢走近("从后面接近 趁他不注意")→ 按键跳上背 →
-//   马乱跳、扬前蹄挣扎,头顶绿色圈(体力)在掉 → "疯狂点 A 速度要快" → 安抚住。
-// 手机上:按住拖着慢慢走;它面前有一片视线,站进去会被看到(头顶 ? 涨满就惊跑一段)→ 贴到它屁股后面点它 = 跳上背 →
-//   它乱跳,你的体力圈在掉,狂点屏幕安抚,安抚条满了 = 扔一个罐子进摇罐;体力先掉光就被甩下来,它跑开一段,再潜一次。
-//   视线角度/距离、走速、体力 3.5 秒、每点 +9%、安抚条回落速度都是自拟。
+// 12-15 按实录逐帧复刻(用户:"1V1复刻实际录屏"),实录 10 秒时间线:
+//   0–3.5 秒 镜头在人身后斜上方(第三人称),地平线很高、上面一道灰岩壁;人在画面中下、背对镜头猫腰往前走;
+//          马在前方中间偏右、屁股朝人在吃草,越走越大;右边一条褐色土带斜着拉到右下。
+//   3 秒 人走到马屁股后面,底下出白字"从后面接近 趁它不注意 点它"(实录是按键图标,这里换成点)。
+//   约 3.8 秒 跳上背 → 镜头贴到马屁股后面,马整个直立扬前蹄,占满画面(4.0–5.0)。
+//   5.5 秒起 镜头绕到侧面,马乱跳(扬前蹄 / 尥后蹄轮着来),长影子拖向左边;骑手头左上方出一个小绿体力轮。
+//   7 秒起 底下白字"注意:疯狂点,速度要快";到 10 秒实录结束时马还在跳(没拍到安抚成功)。
+// 手机上:按住屏幕,人朝手指下那块地走(镜头一直从人身后对着马);它面前有视线,走进去头顶 ? 涨满就惊跑 →
+//   贴到它屁股后面点它 = 跳上背 → 它乱跳,狂点屏幕安抚(越点它跳得越轻);体力轮转完前安抚满 = 扔一个罐子进摇罐;
+//   体力先没了就被甩下来,它跑开一段,再潜一次。
+//   视线角度/距离、走速、体力 8 秒(跳上背 1.5 秒后才开始掉,和实录体力轮出现的时刻一样)、每点 +3%、安抚回落速度都是自拟。
 window.GAME = {
-  sys: '土系', name: '塞尔达旷野之息式·潜近骑上', beat: '绕到背后摸过去跳上背,它乱跳时狂点安抚', color: '#7fb3a6', bg: '#7fb34a',
-  limit: 18,      // 时限(秒,自拟)= 正常一局(约 12 秒:潜近 8 + 骑上安抚 3.5)+ 约 5 秒;到点算逃走,见 jar.js
-  flashColor: '#ffd54a',
-  how: ['它在吃草,面前那片淡黄是它的视线,别走进去', '按住拖着绕到它背后,贴近了点它跳上背', '它乱跳时狂点屏幕安抚,体力掉光前安抚满就收住'],
-  C: { walk: 95, see: 190, fov: 1.05, alertUp: 1.2, alertDown: 0.6, back: 62, stam: 3.5, tap: 0.09, decay: 0.12, bolt: 130 },
-  init(R) { this.S = { ph: 'play', t: 0, mode: 'sneak', x: 210, y: 300, a: R.rnd(0, 6.28), turn: R.rnd(2.5, 4), px: 210, py: 600, fx: null, mov: 0,
-    alert: 0, run: 0, rx: 0, ry: 0, stam: 0, calm: 0, buck: 0, taps: [] }; },
-  behind() { const S = this.S, d = R.dist(S.px, S.py - 10, S.x, S.y); if (d > this.C.back) return false;
-    const ang = Math.atan2(S.py - 10 - S.y, S.px - S.x), rel = Math.abs(Math.atan2(Math.sin(ang - S.a), Math.cos(ang - S.a))); return rel > 2.0; },
-  seen() { const S = this.S, d = R.dist(S.px, S.py - 10, S.x, S.y); if (d > this.C.see) return false;
-    const ang = Math.atan2(S.py - 10 - S.y, S.px - S.x), rel = Math.abs(Math.atan2(Math.sin(ang - S.a), Math.cos(ang - S.a))); return rel < this.C.fov; },
+  sys: '土系', name: '塞尔达旷野之息式·潜近骑上', beat: '绕到背后摸过去跳上背,它乱跳时狂点安抚', color: '#7fb3a6', bg: '#79ad45',
+  limit: 15,      // 时限(秒,自拟)= 正常一局(约 10 秒:潜近 3.8 + 骑上狂点安抚约 6 秒,和实录一样长)+ 约 5 秒;到点算逃走,见 jar.js
+  flashColor: '#ffd54a', noMe: true,
+  how: ['它在吃草,别走到它面前(它看得见)', '按住屏幕朝它背后走,贴到屁股后面点它跳上背', '它乱跳时狂点屏幕安抚,体力轮转完前安抚满就收住'],
+  C: { walk: 1.75, see: 7, fov: 1.05, alertUp: 1.2, alertDown: 0.6, back: 2.4, near: 1.25, stam: 8, intro: 1.2, tap: 0.03, decay: 0.05, bolt: 6 },
+  F: 420,
+  init(R) { this.S = { ph: 'play', t: 0, mode: 'sneak', x: 1.4, z: 7.5, a: 0.6, ta: 0.6, turn: R.rnd(5, 7), px: 0, pz: 0, pa: 0, fx: null, mov: 0, walkT: 0,
+    alert: 0, run: 0, rx: 0, rz: 0, stam: 0, calm: 0, rt: 0, pitch: 0, bp: 0, lastS: 0, near: 0, taps: [],
+    cam: { x: 0, z: -4.7, h: 4.7, yaw: 0, hy: 100 } };
+    this.camGoal(1); },
+  // ---------- 3D 小工具:地面 x 向右、z 向前,h 向上;镜头 yaw 朝向 ----------
+  cs(x, z) { const c = this.S.cam, dx = x - c.x, dz = z - c.z, s = Math.sin(c.yaw), co = Math.cos(c.yaw); return [dx * s + dz * co, dx * co - dz * s]; },
+  proj(x, z, h) { const c = this.S.cam, [f, r] = this.cs(x, z); if (f < 0.3) return null; const k = this.F / f; return [210 + r * k, c.hy + (c.h - h) * k, k, f]; },
+  unproj(sx, sy) { const c = this.S.cam; sy = Math.max(sy, c.hy + 10); const f = this.F * c.h / (sy - c.hy), r = (sx - 210) * f / this.F, s = Math.sin(c.yaw), co = Math.cos(c.yaw);
+    return [c.x + f * s + r * co, c.z + f * co - r * s]; },
+  poly(g, pts, fill) {      // 地面多边形,裁掉镜头背后的部分
+    const c = this.S.cam, cp = pts.map(([x, z]) => this.cs(x, z)), out = [], N = 0.4;
+    for (let i = 0; i < cp.length; i++) { const a = cp[i], b = cp[(i + 1) % cp.length];
+      if (a[0] >= N) out.push(a); if ((a[0] >= N) !== (b[0] >= N)) { const t = (N - a[0]) / (b[0] - a[0]); out.push([N, a[1] + (b[1] - a[1]) * t]); } }
+    if (out.length < 3) return; g.fillStyle = fill; g.beginPath();
+    out.forEach(([f, r], i) => { const k = this.F / f; g[i ? 'lineTo' : 'moveTo'](210 + r * k, c.hy + c.h * k); }); g.fill(); },
+  // 马身上的点(u 向前、v 向右、h 向上)→ 世界坐标;pitch>0 以后胯为轴扬前蹄,<0 以前肩为轴尥后蹄
+  hp(u, v, h, body) { const S = this.S; if (body && S.pitch) { const p = S.pitch, pu = p > 0 ? -0.7 : 0.7, ph = 1.0, du = u - pu, dh = h - ph;
+      u = pu + du * Math.cos(p) - dh * Math.sin(p); h = ph + du * Math.sin(p) + dh * Math.cos(p); }
+    const s = Math.sin(S.a), c = Math.cos(S.a); return [S.x + u * s + v * c, S.z + u * c - v * s, h]; },
+  camGoal(snap) { const S = this.S, C = S.cam; let G;
+    if (S.mode === 'ride') { const intro = S.rt < this.C.intro, yaw = intro ? S.a : S.rt < 3.3 ? S.a - Math.PI / 2 + 0.25 * (S.rt - this.C.intro) : S.a + 0.2, d = intro ? 3.6 : S.rt < 3.3 ? 4.1 : 4.0;      // 实录:先在屁股后面,5 秒绕到侧面(头朝右),7.2 秒转回后方
+      G = { x: S.x - Math.sin(yaw) * d, z: S.z - Math.cos(yaw) * d, h: intro ? 1.7 : 2.4, yaw, hy: intro ? 330 : 320 }; }
+    else { const yaw = Math.atan2(S.x - S.px, S.z - S.pz); G = { x: S.px - Math.sin(yaw) * 4.7, z: S.pz - Math.cos(yaw) * 4.7, h: 4.7, yaw, hy: 100 }; }
+    if (snap === 1) { Object.assign(C, G); return; }
+    const k = Math.min(1, snap * 4); let dy = G.yaw - C.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+    C.yaw += dy * k; for (const q of ['x', 'z', 'h', 'hy']) C[q] += (G[q] - C[q]) * k; },
+  rel() { const S = this.S, d = Math.hypot(S.px - S.x, S.pz - S.z), ang = Math.atan2(S.px - S.x, S.pz - S.z); return [d, Math.abs(Math.atan2(Math.sin(ang - S.a), Math.cos(ang - S.a)))]; },
+  behind() { const [d, r] = this.rel(); return d <= this.C.back && r > 2.0; },
+  seen() { const [d, r] = this.rel(); return d <= this.C.see && r < this.C.fov; },
+  // ---------- 操作 ----------
   down(x, y, R) { const S = this.S; if (S.ph !== 'play') return;
     if (S.mode === 'ride') { S.calm = Math.min(1, S.calm + this.C.tap); S.taps.push({ x, y, l: 0.3 }); R.sfx.pop(); if (S.calm >= 1) this.tamed(R); return; }
-    if (S.mode === 'sneak' && R.dist(x, y, S.x, S.y) <= 50) {
-      if (this.behind()) { S.mode = 'ride'; S.stam = this.C.stam; S.calm = 0; S.fx = null; R.quake = 0.15; R.sfx.thump(); R.sfx.flap(); this.dust(R, S.x, S.y + 30, 18); R.flashes.push({ x: S.x, y: S.y - 40, c: '#ffffff', t: 0 }); R.camTo = { x: S.x, y: S.y, z: 1.2 }; return; }
-      R.say(R.dist(S.px, S.py, S.x, S.y) > this.C.back + 10 ? '再靠近一点' : '要从它背后上', '#ffd0c8'); return; }
+    const h = this.hs; if (S.run <= 0 && h && R.dist(x, y, h.x, h.y) <= h.r) {
+      if (this.behind()) { this.mount(R); return; }
+      if (this.rel()[0] <= this.C.back + 0.5) R.say('要从它屁股后面上', '#ffd0c8'); }
     S.fx = [x, y]; },
   move(x, y, R, d) { if (d && this.S.fx) this.S.fx = [x, y]; },
   up() { this.S.fx = null; },
-  dust(R, x, y, n) { for (let i = 0; i < n; i++) R.bits.push({ x: x + R.rnd(-20, 20), y, vx: R.rnd(-160, 160), vy: R.rnd(-220, -60), c: ['#b59a6a', '#9c8255', '#c9b98e'][i % 3], l: 0.6, s: R.rnd(4, 8) }); },      // 马蹄扬起的土
-  tamed(R) { const S = this.S; if (!R.throwJar(S.x, S.y)) { S.calm = 0.6; return; } S.ph = 'gone'; R.bump(S.x, S.y, 1.12); R.result([{ x: S.x, y: S.y, ok: true }]); },
+  mount(R) { const S = this.S; S.mode = 'ride'; S.rt = 0; S.stam = this.C.stam; S.calm = 0; S.fx = null; S.bp = 0;
+    R.quake = 0.15; R.sfx.thump(); R.sfx.flap(); const p = this.hs; this.dust(R, p.x, p.y + p.r * 0.6, 18); R.flashes.push({ x: p.x, y: p.y - 20, c: '#ffffff', t: 0 }); },
+  dust(R, x, y, n) { for (let i = 0; i < n; i++) R.bits.push({ x: x + R.rnd(-30, 30), y, vx: R.rnd(-160, 160), vy: R.rnd(-220, -60), c: ['#b59a6a', '#9c8255', '#c9b98e'][i % 3], l: 0.6, s: R.rnd(4, 8) }); },      // 马蹄扬起的土
+  tamed(R) { const S = this.S, p = this.hs; if (!R.throwJar(p.x, p.y)) { S.calm = 0.6; return; } S.ph = 'gone'; R.bump(p.x, p.y, 1.12); R.result([{ x: p.x, y: p.y, ok: true }]); },
+  timeout(R) { const S = this.S, p = this.hs || { x: 210, y: 320 }; S.ph = 'gone'; R.flee(p.x, p.y, '时间到,它跑了'); },
+  // ---------- 每帧 ----------
   update(dt, R) { const S = this.S, C = this.C; S.t += dt;
     for (const p of S.taps) p.l -= dt; S.taps = S.taps.filter(p => p.l > 0);
     if (S.ph !== 'play') return;
     S.mov = Math.max(0, S.mov - dt);
     if (S.mode === 'sneak') {
-      if (S.fx) { const d = R.dist(S.px, S.py, S.fx[0], S.fx[1]); if (d > 3) { const st = Math.min(d, C.walk * dt); S.px += (S.fx[0] - S.px) / d * st; S.py += (S.fx[1] - S.py) / d * st; S.mov = 0.1;
-        S.px = R.clamp(S.px, 20, 400); S.py = R.clamp(S.py, 170, 640); S.stp = (S.stp || 0) - dt; if (S.stp <= 0) { S.stp = 0.4; R.sfx.step(); } } }
-      if (S.run > 0) { S.run -= dt; S.x = R.clamp(S.x + S.rx * dt, 60, 360); S.y = R.clamp(S.y + S.ry * dt, 200, 460); if (S.run <= 0) S.alert = 0.3; return; }
-      S.turn -= dt; if (S.turn <= 0) { S.a += (Math.random() < 0.5 ? -1 : 1) * R.rnd(0.6, 1.4); S.turn = R.rnd(2.5, 4); }      // 吃草时偶尔转个身
-      if (this.seen()) { S.alert += dt / C.alertUp; if (S.alert >= 1) {      // 被看到:惊跑一段,背对你
-        const ang = Math.atan2(S.y - S.py, S.x - S.px); S.a = ang; S.rx = Math.cos(ang) * C.bolt * 1.6; S.ry = Math.sin(ang) * C.bolt * 1.6; S.run = 0.9; S.alert = 0; R.say('被看到了,它跑开了', '#ffd0c8'); R.sfx.thump(); } }
-      else S.alert = Math.max(0, S.alert - dt * C.alertDown); }
+      if (S.fx && S.run <= 0) { const [tx, tz] = this.unproj(S.fx[0], S.fx[1]), d = Math.hypot(tx - S.px, tz - S.pz);
+        if (d > 0.1) { const st = Math.min(d, C.walk * dt); S.pa = Math.atan2(tx - S.px, tz - S.pz); S.px += (tx - S.px) / d * st; S.pz += (tz - S.pz) / d * st; S.mov = 0.1; S.walkT += dt;
+          S.stp = (S.stp || 0) - dt; if (S.stp <= 0) { S.stp = 0.4; R.sfx.step(); } } }
+      const dd = Math.hypot(S.px - S.x, S.pz - S.z); if (dd < C.near) { S.px = S.x + (S.px - S.x) / dd * C.near; S.pz = S.z + (S.pz - S.z) / dd * C.near; }      // 不穿过马身
+      S.px = R.clamp(S.px, -10, 10); S.pz = R.clamp(S.pz, -6, 26);
+      S.near = dd < 2.9 ? Math.min(1, S.near + dt * 4) : Math.max(0, S.near - dt * 4);
+      if (S.run > 0) { S.run -= dt; S.x = R.clamp(S.x + S.rx * dt, -9, 9); S.z = R.clamp(S.z + S.rz * dt, -3, 24); if (S.run <= 0) S.alert = 0.3; }
+      else {
+        S.turn -= dt; if (S.turn <= 0) { S.ta = S.a + (Math.random() < 0.5 ? -1 : 1) * R.rnd(0.6, 1.4); S.turn = R.rnd(2.5, 4); }      // 吃草时偶尔转个身
+        S.a += Math.atan2(Math.sin(S.ta - S.a), Math.cos(S.ta - S.a)) * Math.min(1, dt * 2);
+        if (this.seen()) { S.alert += dt / C.alertUp; if (S.alert >= 1) {      // 被看到:惊跑一段,背对你
+          const ang = Math.atan2(S.x - S.px, S.z - S.pz); S.a = S.ta = ang; S.rx = Math.sin(ang) * C.bolt; S.rz = Math.cos(ang) * C.bolt; S.run = 0.9; S.alert = 0; R.say('被看到了,它跑开了', '#ffd0c8'); R.sfx.thump(); } }
+        else S.alert = Math.max(0, S.alert - dt * C.alertDown); }
+      this.camGoal(dt); }
     else if (S.mode === 'ride') {
-      S.stam -= dt; S.calm = Math.max(0, S.calm - C.decay * dt); S.buck += dt;
-      if (Math.floor(S.buck * 2.5) !== S.lastB) { S.lastB = Math.floor(S.buck * 2.5); R.quake = 0.08; R.sfx.step(); this.dust(R, S.x + (S.lastB % 2 ? -30 : 30), S.y + 30, 5); }
+      S.rt += dt; if (S.rt > C.intro) S.stam -= dt; S.calm = Math.max(0, S.calm - C.decay * dt);
+      const amp = 1 - 0.55 * S.calm;      // 越安抚跳得越轻
+      if (S.rt < C.intro) { const k = S.rt / C.intro; S.pitch = 1.05 * Math.sin(Math.min(1, k * 1.6) * Math.PI / 2) * (k > 0.8 ? 1 - (k - 0.8) / 0.2 * 0.9 : 1); }
+      else { S.bp += dt; const s = Math.sin(S.bp * Math.PI * 2 / 1.3); S.pitch = amp * (s > 0 ? 0.95 * s : 0.5 * s); S.a += Math.sin(S.rt * 1.7) * 0.5 * dt;
+        if (Math.sign(s) !== S.lastS) { S.lastS = Math.sign(s); R.quake = 0.08 * amp; R.sfx.step(); if (this.hs) this.dust(R, this.hs.x + (s > 0 ? -40 : 40), this.hs.y + this.hs.r * 0.8, 5); } }
+      this.camGoal(dt);
       if (S.stam <= 0) {      // 被甩下来:它跑开一段,再潜一次
-        S.mode = 'sneak'; R.camReset(); S.px = R.clamp(S.x - 60, 30, 390); S.py = R.clamp(S.y + 70, 200, 640);
-        const ang = Math.atan2(S.y - S.py, S.x - S.px); S.a = ang; S.rx = Math.cos(ang) * C.bolt * 1.6; S.ry = Math.sin(ang) * C.bolt * 1.6; S.run = 0.9; S.alert = 0;
-        R.say('体力没了,被甩下来', '#ffd0c8'); R.quake = 0.25; R.sfx.boom(); this.dust(R, S.px, S.py, 14); } } },
-  // 像实录:亮绿草坡 + 远处灰绿岩壁、褐色土斑、草丛;斜后上方第三人称看下去
-  drawField(g) { const D = this.D || (this.D = (() => { let s = 7; const r = () => (s = (s * 9301 + 49297) % 233280) / 233280;
-      return { dirt: Array.from({ length: 7 }, () => [r() * 420, 210 + r() * 480, 30 + r() * 60, 10 + r() * 18]), tuft: Array.from({ length: 70 }, () => [r() * 440 - 10, 170 + r() * 600, r()]) }; })());
-    let gr = g.createLinearGradient(0, -60, 0, 200); gr.addColorStop(0, '#6d7a6a'); gr.addColorStop(1, '#8fa58a'); g.fillStyle = gr; g.fillRect(-200, -200, 820, 400);      // 远处岩壁
-    g.fillStyle = '#5d6b5c'; g.beginPath(); g.moveTo(-200, 190); for (const [x, y] of [[-40, 90], [40, 120], [120, 70], [210, 110], [300, 60], [380, 100], [460, 80], [620, 150]]) g.lineTo(x, y); g.lineTo(620, 190); g.fill();
-    g.strokeStyle = 'rgba(40,50,40,.35)'; g.lineWidth = 2; for (const x of [30, 140, 250, 330]) { g.beginPath(); g.moveTo(x, 110); g.lineTo(x + 18, 170); g.stroke(); }
-    gr = g.createLinearGradient(0, 150, 0, 760); gr.addColorStop(0, '#a8c96a'); gr.addColorStop(0.15, '#7fb34a'); gr.addColorStop(1, '#4f8e2f'); g.fillStyle = gr;      // 草坡,远处偏黄偏雾
-    g.beginPath(); g.moveTo(-200, 175); g.quadraticCurveTo(210, 140, 620, 180); g.lineTo(620, 960); g.lineTo(-200, 960); g.fill();
-    for (const [x, y, w, h] of D.dirt) { g.fillStyle = 'rgba(140,100,55,.35)'; g.beginPath(); g.ellipse(x, y, w, h, 0.2, 0, 7); g.fill(); }
-    g.strokeStyle = 'rgba(40,90,25,.55)'; g.lineWidth = 1.5; for (const [x, y, k] of D.tuft) { const h = 4 + (y - 160) / 60 + k * 4; g.beginPath();
-      g.moveTo(x - 3, y); g.lineTo(x - 5, y - h); g.moveTo(x, y); g.lineTo(x + 1, y - h * 1.2); g.moveTo(x + 3, y); g.lineTo(x + 6, y - h); g.stroke(); } },
-  drawHorse(g, R) { const S = this.S, t = S.t, eat = S.run > 0 ? 0 : 1, gait = S.run > 0 ? Math.sin(t * 22) * 7 : 0;
-    g.save(); g.translate(S.x, S.y);
-    g.fillStyle = 'rgba(20,50,10,.28)'; g.beginPath(); g.ellipse(-10, 12, 44, 15, S.a, 0, 7); g.fill();      // 影子拖向左下(实录的日照方向)
-    g.rotate(S.a);
-    g.strokeStyle = '#4d7d74'; g.lineWidth = 6; g.lineCap = 'round';      // 四条腿,跑起来前后摆
-    for (const [lx, ly, s] of [[-22, -12, 1], [-22, 12, -1], [20, -12, -1], [20, 12, 1]]) { g.beginPath(); g.moveTo(lx, ly * 0.6); g.lineTo(lx + gait * s, ly * 1.35); g.stroke(); }
-    g.fillStyle = '#e8efe6'; g.beginPath(); g.moveTo(-32, 0);      // 白色长尾巴,甩动
-    g.quadraticCurveTo(-48, -6 + Math.sin(t * 3) * 8, -60, Math.sin(t * 3 + 1) * 10); g.quadraticCurveTo(-48, 6 + Math.sin(t * 3) * 6, -32, 0); g.fill();
-    g.fillStyle = this.color; g.beginPath(); g.ellipse(0, 0, 34, 16, 0, 0, 7); g.fill();
-    g.fillStyle = 'rgba(255,255,255,.18)'; g.beginPath(); g.ellipse(-2, -5, 26, 6, 0, 0, 7); g.fill();
-    const hx = 46 + eat * 6 * (0.6 + 0.4 * Math.sin(t * 2.5)), hs = eat ? 0.85 : 1;      // 低头吃草时头往前伸、一点一点
-    g.fillStyle = this.color; g.beginPath(); g.moveTo(24, -9); g.lineTo(hx - 8, -6 * hs); g.lineTo(hx - 8, 6 * hs); g.lineTo(24, 9); g.fill();      // 脖子
-    g.beginPath(); g.ellipse(hx, 0, 13 * hs, 7.5 * hs, 0, 0, 7); g.fill();      // 长脸
-    g.fillStyle = '#5c8f86'; g.beginPath(); g.ellipse(hx + 9 * hs, 0, 5, 5.5 * hs, 0, 0, 7); g.fill();
-    g.fillStyle = '#e8efe6'; g.beginPath(); g.moveTo(12, -3); g.quadraticCurveTo(30, -10, hx - 6, -2); g.quadraticCurveTo(30, 2, 12, 3); g.fill();      // 白鬃
-    g.fillStyle = '#4d7d74'; g.beginPath(); g.moveTo(hx - 8, -6); g.lineTo(hx - 12, -12); g.lineTo(hx - 4, -7); g.moveTo(hx - 8, 6); g.lineTo(hx - 12, 12); g.lineTo(hx - 4, 7); g.fill();      // 耳朵
-    g.restore(); },
-  drawBuck(g, R) { const S = this.S, t = S.t, r = Math.sin(t * 7), ang = r > 0 ? -0.55 * r : -0.3 * r;      // 侧面:扬前蹄 / 尥后蹄,轮着来
-    const piv = r > 0 ? -30 : 30;
-    g.fillStyle = 'rgba(20,50,10,.3)'; g.beginPath(); g.moveTo(S.x - 30, S.y + 30); g.lineTo(S.x - 110, S.y + 58); g.lineTo(S.x - 40, S.y + 66); g.lineTo(S.x + 30, S.y + 34); g.fill();      // 长影子拖向左下
-    g.save(); g.translate(S.x + piv, S.y + 30); g.rotate(ang); g.translate(-piv, 0);
-    g.strokeStyle = '#4d7d74'; g.lineWidth = 7; g.lineCap = 'round';
-    const kick = Math.max(0, -r), lift = Math.max(0, r);
-    for (const dx of [-26, -18]) { g.beginPath(); g.moveTo(dx, -34); g.lineTo(dx - 4 - kick * 22, -4 - kick * 14); g.lineTo(dx - 2 - kick * 34, 0 - kick * 10); g.stroke(); }      // 后腿
-    for (const dx of [20, 28]) { g.beginPath(); g.moveTo(dx, -34); g.lineTo(dx + 6 + lift * 10, -12 - lift * 14); g.lineTo(dx + lift * 18, 0 - lift * 10); g.stroke(); }      // 前腿,扬起时折起来
-    g.fillStyle = '#e8efe6'; g.beginPath(); g.moveTo(-34, -44); g.quadraticCurveTo(-58, -40 + Math.sin(t * 9) * 10, -64, -16 + Math.sin(t * 11) * 8); g.quadraticCurveTo(-46, -30, -34, -36); g.fill();      // 尾
-    g.fillStyle = this.color; g.beginPath(); g.ellipse(0, -42, 38, 16, 0, 0, 7); g.fill();
-    g.beginPath(); g.moveTo(22, -52); g.lineTo(42, -86); g.lineTo(54, -80); g.lineTo(36, -36); g.fill();      // 脖子
-    g.beginPath(); g.ellipse(54, -84, 16, 8, 0.5, 0, 7); g.fill();      // 头
-    g.fillStyle = '#e8efe6'; g.beginPath(); g.moveTo(20, -56); g.quadraticCurveTo(28, -84 + Math.sin(t * 13) * 5, 42, -94); g.lineTo(40, -82); g.lineTo(24, -50); g.fill();      // 白鬃乱甩
-    g.fillStyle = '#222'; g.beginPath(); g.arc(56, -88, 2, 0, 7); g.fill();
-    // 骑在背上的你:褐色斗篷、金发,身子跟着晃
-    g.save(); g.translate(-2, -58); g.rotate(-ang * 0.8 + Math.sin(t * 14) * 0.15);
-    g.fillStyle = '#3e4a3c'; g.beginPath(); g.roundRect(-8, -26, 16, 28, 5); g.fill();
-    g.fillStyle = '#6b5236'; g.fillRect(-9, -2, 18, 6); g.fillRect(-4, 2, 6, 14);
-    g.fillStyle = '#e9c46a'; g.beginPath(); g.arc(0, -32, 7, 0, 7); g.fill(); g.fillStyle = '#f1d9a8'; g.beginPath(); g.arc(3, -31, 4, 0, 7); g.fill();
-    g.strokeStyle = '#5a4630'; g.lineWidth = 3; g.beginPath(); g.moveTo(-8, -22); g.lineTo(10, -2); g.stroke();      // 背上的弓
-    g.restore(); g.restore(); },
+        S.mode = 'sneak'; S.pitch = 0; const s = Math.sin(S.a), c = Math.cos(S.a); S.px = S.x - s * 2.5 - c * 1.5; S.pz = S.z - c * 2.5 + s * 1.5;
+        S.rx = s * C.bolt; S.rz = c * C.bolt; S.run = 0.9; S.alert = 0; S.ta = S.a;
+        R.say('体力没了,被甩下来', '#ffd0c8'); R.quake = 0.25; R.sfx.boom(); if (this.hs) this.dust(R, this.hs.x, this.hs.y + 40, 14); } } },
+  // ---------- 画 ----------
+  drawField(g) { const S = this.S, c = S.cam, hy = c.hy;
+    const D = this.D || (this.D = (() => { let s = 7; const r = () => (s = (s * 9301 + 49297) % 233280) / 233280;
+      return { tuft: Array.from({ length: 420 }, () => [r() * 36 - 18, r() * 50 - 14, r()]),
+        dirt: Array.from({ length: 9 }, () => [r() * 24 - 12, r() * 36 - 6, 0.8 + r() * 2, 0.4 + r() * 1]) }; })());
+    // 远处:雾蒙蒙的天 + 灰岩壁(跟着镜头转向错开)
+    g.fillStyle = '#aab8a4'; g.fillRect(-60, -60, 540, hy + 60);
+    g.fillStyle = '#6f7a6c'; g.beginPath(); g.moveTo(-60, hy + 2);
+    for (let x = -60; x <= 480; x += 6) { const a = c.yaw * 1.3 + (x - 210) / this.F; g.lineTo(x, hy - 58 - 26 * Math.sin(a * 3.1) - 14 * Math.sin(a * 7.3 + 1) - 7 * Math.sin(a * 17)); }
+    g.lineTo(480, hy + 2); g.fill();
+    g.strokeStyle = 'rgba(50,58,48,.3)'; g.lineWidth = 1.5; for (let i = 0; i < 9; i++) { const x = ((i * 61 - c.yaw * 1.3 * this.F) % 540 + 540) % 540 - 60; g.beginPath(); g.moveTo(x, hy - 40); g.lineTo(x + 6, hy - 12); g.stroke(); }
+    let gr = g.createLinearGradient(0, hy - 30, 0, hy); gr.addColorStop(0, 'rgba(160,190,120,0)'); gr.addColorStop(1, '#8fb070'); g.fillStyle = gr; g.fillRect(-60, hy - 30, 540, 30);
+    // 草地:远处发黄发雾,近处深绿
+    gr = g.createLinearGradient(0, hy, 0, 760); gr.addColorStop(0, '#93b070'); gr.addColorStop(0.18, '#6d9c42'); gr.addColorStop(1, '#4f8630'); g.fillStyle = gr; g.fillRect(-60, hy, 540, 820 - hy);
+    // 右边斜着一条褐色土带(实录 0–3.5 秒从马脚下拉到右下),土斑,马吃草那块踩秃的浅土
+    const band = [[1.2, 15], [1.8, 9], [3.0, 4], [4.8, -1], [7.0, -6]], L = band.map(([x, z], i) => [x - 0.6 - (i % 2) * 0.5, z]), Rr = band.map(([x, z], i) => [x + 2.6 + (i % 2) * 0.8, z]).reverse();
+    this.poly(g, L.concat(Rr), 'rgba(128,92,48,.26)'); this.poly(g, L.map(([x, z]) => [x + 0.9, z]).concat(Rr.map(([x, z]) => [x - 0.9, z])), 'rgba(120,82,40,.22)');
+    for (const [x, z, w, h] of D.dirt) this.poly(g, Array.from({ length: 10 }, (_, i) => [x + Math.cos(i * 0.628) * w, z + Math.sin(i * 0.628) * h]), 'rgba(139,96,52,.3)');
+    if (S.mode === 'sneak') { const [hx, hz] = this.hp(0.2, 0, 0); this.poly(g, Array.from({ length: 10 }, (_, i) => [hx + Math.cos(i * 0.628) * 1.4, hz + Math.sin(i * 0.628) * 0.9]), 'rgba(214,200,150,.45)'); }
+    for (const [x, z, k] of D.tuft) { const p = this.proj(x, z, 0); if (!p || p[0] < -20 || p[0] > 440 || p[1] > 700) continue; const h = Math.min(16, 0.22 * p[2]);
+      if (h < 1.2) continue; g.strokeStyle = k < 0.2 ? 'rgba(200,210,110,.6)' : 'rgba(45,92,28,.55)'; g.lineWidth = Math.max(1, h / 8); g.beginPath();
+      g.moveTo(p[0] - h * 0.3, p[1]); g.lineTo(p[0] - h * 0.5, p[1] - h); g.moveTo(p[0], p[1]); g.lineTo(p[0] + h * 0.1, p[1] - h * 1.2); g.moveTo(p[0] + h * 0.3, p[1]); g.lineTo(p[0] + h * 0.6, p[1] - h); g.stroke();
+      if (k > 0.97) { g.fillStyle = '#e9e36a'; g.beginPath(); g.arc(p[0], p[1] - h, Math.max(1, h / 6), 0, 7); g.fill(); } }
+    gr = g.createLinearGradient(0, hy, 0, hy + 140); gr.addColorStop(0, 'rgba(225,235,210,.45)'); gr.addColorStop(1, 'rgba(225,235,210,0)'); g.fillStyle = gr; g.fillRect(-60, hy, 540, 140); },
+  // 一堆胶囊段(马、骑手、你)一起按远近排序画,影子也一起投
+  model() { const S = this.S, t = S.t, H = (u, v, h) => this.hp(u, v, h, true), P = (u, v, h) => this.hp(u, v, h, false), segs = [], body = this.color, dark = '#4d7d74', white = '#e8efe6';
+    const ride = S.mode === 'ride', run = S.run > 0, eat = 0, up = 1 - eat, gait = run ? Math.sin(t * 22) * 0.35 : 0;
+    for (const [lu, lv, sg] of [[-0.7, -0.22, 1], [-0.7, 0.22, -1], [0.7, -0.22, -1], [0.7, 0.22, 1]]) {      // 四条腿
+      const front = lu > 0, moving = ride && ((front && S.pitch > 0.1) || (!front && S.pitch < -0.1));
+      const top = H(lu, lv, 1.0), knee = moving ? H(lu + (front ? 0.35 : -0.3), lv, 0.55) : P(lu + gait * sg * 0.5, lv, 0.45), hoof = moving ? H(lu + (front ? 0.15 : -0.55), lv, 0.25) : P(lu + gait * sg, lv, 0.05);
+      segs.push({ a: top, b: knee, r: 0.13, c: dark }, { a: knee, b: hoof, r: 0.1, c: dark }, { ball: hoof, r: 0.12, c: white }); }
+    segs.push({ a: H(-0.75, 0, 1.28), b: H(0.72, 0, 1.34), r: 0.45, c: body });      // 身子
+    const nb = H(0.68, 0, 1.5), hb = H(1.05 + eat * 0.25, 0, 2.05 - eat * 1.45), ht = H(1.5 + eat * 0.0, 0, 1.85 - eat * 1.65 + Math.sin(t * 2.5) * 0.08 * eat);
+    segs.push({ a: nb, b: hb, r: 0.21, c: body }, { a: hb, b: ht, r: 0.15, c: body }, { a: H(0.55, 0, 1.72), b: H(1.0 + eat * 0.2, 0, 2.2 - eat * 1.35), r: 0.09, c: white });      // 脖子、长脸、白鬃
+    segs.push({ ball: H(1.0 + eat * 0.25, -0.1, 2.25 - eat * 1.45), r: 0.07, c: dark }, { ball: H(1.0 + eat * 0.25, 0.1, 2.25 - eat * 1.45), r: 0.07, c: dark });      // 耳朵
+    const sw = Math.sin(t * (ride ? 9 : 3)) * (ride ? 0.35 : 0.18);
+    segs.push({ a: H(-0.9, 0, 1.5), b: H(-1.12, sw, 1.12), r: 0.1, c: white }, { a: H(-1.12, sw, 1.12), b: H(-1.16, sw * 1.5, 0.7), r: 0.07, c: white });      // 白尾巴
+    if (ride) {      // 骑在背上的你:身子跟着马晃
+      const lean = -S.pitch * 0.6 + Math.sin(t * 14) * 0.08, seat = H(-0.1, 0, 1.68), sh = H(-0.1 + Math.sin(lean) * 0.6, 0, 1.68 + Math.cos(lean) * 0.6), hd = H(-0.1 + Math.sin(lean) * 0.82, 0, 1.68 + Math.cos(lean) * 0.82);
+      segs.push({ a: seat, b: H(0.1, -0.42, 1.15), r: 0.08, c: '#3e4a3c' }, { a: seat, b: H(0.1, 0.42, 1.15), r: 0.08, c: '#3e4a3c' });
+      segs.push({ a: seat, b: sh, r: 0.22, c: '#4a5546' }, { a: sh, b: H(0.55, 0, 1.75), r: 0.06, c: '#4a5546' }, { ball: hd, r: 0.13, c: '#b8894a' }, { a: H(-0.3, -0.12, 1.75), b: H(-0.15, 0.12, 2.35), r: 0.04, c: '#5a4630' });
+      this.rider = hd; }
+    else {      // 你:背对镜头猫腰走
+      const s = Math.sin(S.pa), c = Math.cos(S.pa), W = (u, v, h) => [S.px + u * s + v * c, S.pz + u * c - v * s, h], st = S.mov > 0 ? Math.sin(S.walkT * 9) * 0.22 : 0;
+      segs.push({ a: W(0, -0.12, 0.72), b: W(st, -0.13, 0.02), r: 0.08, c: '#3e4a3c' }, { a: W(0, 0.12, 0.72), b: W(-st, 0.13, 0.02), r: 0.08, c: '#3e4a3c' });
+      segs.push({ a: W(0, 0, 0.72), b: W(0.18, 0, 1.25), r: 0.2, c: '#4a5546' }, { a: W(0.05, 0, 0.75), b: W(0.08, 0, 0.82), r: 0.21, c: '#6b5236' });
+      segs.push({ ball: W(0.25, 0, 1.42), r: 0.15, c: '#b8894a' }, { a: W(-0.12, -0.2, 0.85), b: W(0.0, 0.2, 1.45), r: 0.035, c: '#5a4630' });
+      segs.push({ a: W(0.05, -0.24, 1.15), b: W(0.25 - st * 0.4, -0.26, 0.82), r: 0.06, c: '#4a5546' }, { a: W(0.05, 0.24, 1.15), b: W(0.25 + st * 0.4, 0.26, 0.82), r: 0.06, c: '#4a5546' }); }
+    return segs; },
+  drawModel(g, R) { const S = this.S, c = S.cam, segs = this.model(), s = Math.sin(c.yaw), co = Math.cos(c.yaw);
+    const ride = S.mode === 'ride', lx = ride ? -co * 1.6 - s * 0.5 : -0.25, lz = ride ? s * 1.6 - co * 0.5 : -0.2;      // 光从右后方来,影子拖向画面左边(骑上后更长)
+    const sc = this.sc || (this.sc = document.createElement('canvas')); sc.width = 420; sc.height = 740; const q = sc.getContext('2d'); q.lineCap = 'round'; q.fillStyle = q.strokeStyle = '#24401a';
+    const sh = p => this.proj(p[0] + lx * p[2], p[1] + lz * p[2], 0);
+    for (const e of segs) { if (e.ball) { const p = sh(e.ball); if (p) { q.beginPath(); q.arc(p[0], p[1], e.r * p[2], 0, 7); q.fill(); } continue; }
+      const a = sh(e.a), b = sh(e.b); if (!a || !b) continue; q.lineWidth = e.r * 2 * (a[2] + b[2]) / 2; q.beginPath(); q.moveTo(a[0], a[1]); q.lineTo(b[0], b[1]); q.stroke(); }
+    g.globalAlpha = ride ? 0.5 : 0.25; g.drawImage(sc, 0, 0); g.globalAlpha = 1;
+    const list = []; for (const e of segs) { if (e.ball) { const p = this.proj(...e.ball); if (p) list.push({ d: p[3], p, e }); continue; }
+      const a = this.proj(...e.a), b = this.proj(...e.b); if (a && b) list.push({ d: (a[3] + b[3]) / 2, a, b, e }); }
+    list.sort((m, n) => n.d - m.d); g.lineCap = 'round';
+    for (const it of list) { g.fillStyle = g.strokeStyle = it.e.c;
+      if (it.p) { g.beginPath(); g.arc(it.p[0], it.p[1], it.e.r * it.p[2], 0, 7); g.fill(); }
+      else { g.lineWidth = it.e.r * 2 * (it.a[2] + it.b[2]) / 2; g.beginPath(); g.moveTo(it.a[0], it.a[1]); g.lineTo(it.b[0], it.b[1]); g.stroke(); } }
+    const hc = this.proj(...this.hp(0, 0, 1.3, true)); if (hc) this.hs = { x: hc[0], y: hc[1], r: Math.max(46, 1.15 * hc[2]) };
+    const me = ride ? this.proj(...this.rider) : this.proj(S.px, S.pz, 0.9); if (me) R.me = { x: me[0], y: me[1] }; },
   draw(g, R) { const S = this.S; if (!S) return; this.drawField(g);
-    if (S.ph === 'play' && S.mode === 'sneak' && S.run <= 0) {      // 视线
-      g.fillStyle = this.seen() ? 'rgba(255,120,80,.22)' : 'rgba(255,240,150,.18)'; g.beginPath(); g.moveTo(S.x, S.y); g.arc(S.x, S.y, this.C.see, S.a - this.C.fov, S.a + this.C.fov); g.closePath(); g.fill();
-      g.strokeStyle = this.behind() ? 'rgba(255,224,102,.9)' : 'rgba(255,255,255,.3)'; g.setLineDash([5, 6]); g.lineWidth = 2; g.beginPath(); g.arc(S.x, S.y, this.C.back, S.a + 2.0, S.a + 6.283 - 2.0); g.stroke(); g.setLineDash([]); }
-    if (S.ph === 'play') { if (S.mode === 'ride') this.drawBuck(g, R); else this.drawHorse(g, R); }
-    if (S.mode === 'ride' && S.ph === 'play') {
-      R.meDrawn = true;      // 你画在马背上(drawBuck 里)
-      const cx = S.x - 26, cy = S.y - 120, k = Math.max(0, S.stam / this.C.stam);      // 体力轮:实录里是骑手头顶左上一个小绿色实心轮,一块块缩
-      g.fillStyle = 'rgba(0,0,0,.4)'; g.beginPath(); g.arc(cx, cy, 15, 0, 7); g.fill();
-      g.fillStyle = k < 0.3 ? '#ff5252' : '#3ee07a'; g.beginPath(); g.moveTo(cx, cy); g.arc(cx, cy, 12, -Math.PI / 2, -Math.PI / 2 + 6.283 * k); g.closePath(); g.fill();
-      g.strokeStyle = 'rgba(255,255,255,.8)'; g.lineWidth = 1.5; g.beginPath(); g.arc(cx, cy, 15, 0, 7); g.stroke();
-      R.label('体力', cx - 30, cy, 11, '#fff');
-      const bx = 60, by = 470, bw = 300; g.fillStyle = 'rgba(0,0,0,.4)'; g.beginPath(); g.roundRect(bx, by, bw, 22, 11); g.fill();
-      g.fillStyle = '#ffd54a'; g.beginPath(); g.roundRect(bx, by, bw * S.calm, 22, 11); g.fill(); R.label('安抚 ' + Math.round(S.calm * 100) + '%', 210, by + 11, 14, '#fff');
-      R.label('注意:疯狂点,速度要快!', 210, 540, 22 + 2 * Math.sin(S.t * 20), '#fff');      // 实录同款白字提示
-    } else if (S.ph === 'play') {
-      R.person(S.px, S.py, { walk: S.mov > 0 });
-      if (S.alert > 0.05 && S.run <= 0) R.label(S.alert > 0.6 ? '!' : '?', S.x, S.y - 46, 22 + 10 * S.alert, S.alert > 0.6 ? '#ff6b6b' : '#ffe066'); }
+    if (S.ph !== 'play') return;
+    this.drawModel(g, R); R.meDrawn = true;
+    if (S.mode === 'sneak') {
+      if (S.alert > 0.05 && S.run <= 0) { const p = this.proj(...this.hp(0.9, 0, 3.0)); if (p) R.label(S.alert > 0.6 ? '!' : '?', p[0], p[1], 22 + 10 * S.alert, S.alert > 0.6 ? '#ff6b6b' : '#ffe066'); }
+      if (S.near > 0) { g.globalAlpha = S.near; R.label('从后面靠近  趁它不注意 点它', 210, 560, 23, '#fff'); g.globalAlpha = 1; } }
+    else {
+      if (S.rt < this.C.intro + 0.2) R.label('从后面靠近  趁它不注意 点它', 210, 560, 23, '#fff');
+      if (S.rt > 1.6) { const p = this.proj(...this.rider), k = Math.max(0, S.stam / this.C.stam), cx = p ? p[0] - 34 : 180, cy = p ? p[1] - 34 : 200;      // 体力轮:骑手头左上方一个小绿实心轮
+        g.fillStyle = 'rgba(0,40,10,.45)'; g.beginPath(); g.arc(cx, cy, 13, 0, 7); g.fill();
+        g.fillStyle = k < 0.3 ? '#ff5252' : '#2fe36a'; g.beginPath(); g.moveTo(cx, cy); g.arc(cx, cy, 11, -Math.PI / 2, -Math.PI / 2 + 6.283 * k); g.closePath(); g.fill();
+        g.fillStyle = 'rgba(0,60,20,.8)'; g.beginPath(); g.arc(cx, cy, 3.5, 0, 7); g.fill(); }
+      if (S.rt > 3.0) R.label('注意:疯狂点  速度要快!', 210, 560, 24, '#fff'); }
     for (const p of S.taps) { g.strokeStyle = 'rgba(255,255,255,' + p.l * 3 + ')'; g.lineWidth = 3; g.beginPath(); g.arc(p.x, p.y, 14 + (0.3 - p.l) * 60, 0, 7); g.stroke(); } },
   tip(R) { const S = this.S; if (S.ph !== 'play') return '';
-    if (S.mode === 'ride') return '它在乱跳!狂点屏幕安抚';
+    if (S.mode === 'ride') return S.rt > 3.0 ? '' : '它在乱跳!狂点屏幕安抚';
     if (S.run > 0) return '它跑开了,再绕过去';
-    if (this.behind()) return '在它背后了,点它跳上去';
-    return this.seen() ? '你在它视线里,快绕开' : '按住拖着,绕到它背后慢慢走近'; },
+    if (this.behind()) return '在它屁股后面了,点它跳上去';
+    return this.seen() ? '你在它视线里,快绕开' : '按住屏幕朝它背后走'; },
 };
 </script>
 <script src="jar.js"></script>

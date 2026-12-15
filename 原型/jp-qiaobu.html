@@ -9,92 +9,172 @@ canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*7
 </style></head><body>
 <canvas id="c" width="420" height="740"></canvas>
 <script>
-// 电系 · 动森式·悄悄挥网。12-15 用户逐项看实录后选定,照 clips/特殊_04.mp4 做(竞品,无补片 json)。
-// 实录(抽 8 帧看):举着网慢慢走向花丛里的小虫 → 走到跟前一挥网 → 举起来、出一行"抓到了"的字。不战斗、不扔球;走快了会吓跑。
+// 电系 · 动森式·悄悄挥网。照 clips/特殊_04.mp4 逐帧复刻(12-15,竞品,无补片 json)。
+// 实录(每 0.5 秒一帧看完):高处斜看的院子,人背对镜头站在花丛前、网举在右上方;花上停着一只很小的瓢虫。
+//   0.6 秒一挥,网从头顶划到左前方扣在花上 → 转过身正对镜头、网收在身前 → 举网、另一只手托着瓢虫 → 镜头推近到半身
+//   → 底部出一条米色圆角对话框,两行字逐字打出,打完右下冒小三角 → 框淡出,转身收网,镜头拉回全景,左下时间、右下小地图回来。
+//   挥网期间屏幕上没有任何 UI。
+// 横屏实录在竖屏里的取法:以人为中心取实录中间 44% 宽、整高(缩到 0.75),下方补一截草地。
 // 手机上:按住往哪拖就往哪走,手指离你近 = 慢慢走、离得远 = 跑;在它附近跑,头上的惊慌条涨,满了它就飞走;
-//   走到够得着(虚线圈内)点它 = 挥网扔罐子。走/跑速度、惊慌范围和涨速都是自拟。
+//   网够得着时点它 = 挥网(扔罐子,网扣下那一刻罐子落定)。走/跑速度、惊慌范围和涨速都是自拟。
 window.GAME = {
-  sys: '电系', name: '动森式·悄悄挥网', beat: '手指贴着自己慢慢挪过去,够得着时点它一挥', color: '#f2d64b', bg: '#7fb45a',
-  limit: 13,      // 时限(秒,自拟)= 正常一局(约 7~8 秒)+ 约 5 秒
+  sys: '电系', name: '动森式·悄悄挥网', beat: '贴近花丛慢慢挪,网够得着时点它一挥', color: '#e0302a', bg: '#7ea553',
+  limit: 13,      // 时限(秒,自拟)
   flashColor: '#fff5b0',
-  how: ['它停在花上,按住往哪拖你就往哪走', '手指离你近是慢走,离得远是跑;在它附近跑会吓跑它', '走到虚线圈里点它,挥网扔罐子'],
-  C: { walk: 60, run: 210, runAt: 90, scareR: 220, scareUp: 2.5, scareDown: 0.5, reach: 75 },
-  init(R) { this.S = { ph: 'play', t: 0, x: R.rnd(100, 320), y: R.rnd(200, 300), px: 210, py: 620, fx: null, run: false, mov: 0, scare: 0, hop: R.rnd(3, 5) }; },
-  near() { const S = this.S; return Math.hypot(S.px - S.x, S.py - 20 - S.y) <= this.C.reach; },
-  down(x, y, R) { const S = this.S, C = this.C; if (S.ph !== 'play') return;
-    if (R.dist(x, y, S.x, S.y) <= 40 && this.near()) { if (!R.throwJar(S.x, S.y)) return; S.ph = 'gone'; S.sw = 0.35; S.bub = 1.6; R.sfx.whoosh(); R.sfx.net(); R.bump(S.x, S.y, 1.12); R.quake = Math.max(R.quake, 0.08); S.pt = []; for (let i = 0; i < 12; i++) S.pt.push({ x: S.x, y: S.y, vx: R.rnd(-90, 90), vy: R.rnd(-140, -30), c: i % 3 ? '#7cc36a' : (i % 2 ? '#fff' : '#ff8a4c'), l: 0.7 }); R.result([{ x: S.x, y: S.y, ok: true }]); return; }
-    if (R.dist(x, y, S.x, S.y) <= 40) R.say('还够不着,再走近点', '#ffd0c8');
+  how: ['瓢虫停在花上,按住往哪拖你就往哪走', '手指离你近是慢走,离得远是跑;在它附近跑会吓飞它', '网够得着时点它,挥网扣下去'],
+  C: { walk: 70, run: 230, runAt: 90, scareR: 260, scareUp: 2.5, scareDown: 0.5, reach: 112, sw: 0.35 },
+  spots: [[161, 266], [178, 226], [214, 208], [404, 262]],      // 瓢虫能停的花:左白风信子、后排橙花、紫花、右边白风信子
+  init(R) { const sp = this.spots[0];
+    this.S = { ph: 'play', t: 0, x: sp[0] + R.rnd(-4, 4), y: sp[1] + R.rnd(-3, 3), si: 0, px: 250, py: 385, fx: null, run: false, mov: 0, scare: 0, hop: R.rnd(4, 6), face: 'back', ct: null, lose: false };
+    R.me = { x: 250, y: 330 }; },
+  hand() { const S = this.S; return [S.px + 16, S.py - 70]; },
+  near() { const S = this.S, h = this.hand(); return Math.hypot(h[0] - S.x, h[1] - S.y) <= this.C.reach; },
+  down(x, y, R) { const S = this.S; if (S.ph !== 'play') return;
+    if (R.dist(x, y, S.x, S.y) <= 40 && this.near()) { if (!R.throwJar(S.x, S.y)) return;
+      S.ph = 'swing'; S.sw = this.C.sw; S.fx = null; R.sfx.whoosh(); return; }
+    if (R.dist(x, y, S.x, S.y) <= 40) R.say('网还够不着,再走近点', '#ffd0c8');
     S.fx = [x, y]; },
   move(x, y, R, d) { if (d && this.S.fx) this.S.fx = [x, y]; },
   up() { this.S.fx = null; },
-  update(dt, R) { const S = this.S, C = this.C; S.t += dt;
-    if (S.sw > 0) S.sw = Math.max(0, S.sw - dt); if (S.bub > 0) S.bub = Math.max(0, S.bub - dt);
-    if (S.pt) for (const q of S.pt) { q.x += q.vx * dt; q.y += q.vy * dt; q.vy += 260 * dt; q.l -= dt; }
+  update(dt, R) { const S = this.S, C = this.C; S.t += dt; R.me = { x: S.px, y: S.py - 60 };
+    if (S.ph === 'swing') { S.sw -= dt; if (S.sw <= 0) { S.sw = 0; S.ph = 'got'; S.hitT = S.t; S.hp0 = performance.now(); R.sfx.net(); R.quake = Math.max(R.quake, 0.06); R.result([{ x: S.x, y: S.y, ok: true }]); } return; }
+    if (S.ph === 'got') { const a = R.anims[0];
+      if (a && a.type === 'caught' && S.ct == null) S.ct = performance.now();
+      if (a && a.type === 'flee' && a.t >= 0) S.lose = true;
+      return; }
     if (S.ph !== 'play') return;
     S.run = false; S.mov = Math.max(0, S.mov - dt);
     if (S.fx) { const d = R.dist(S.px, S.py, S.fx[0], S.fx[1]); if (d > 4) { S.run = d > C.runAt; const st = Math.min(d, (S.run ? C.run : C.walk) * dt);
-      S.px += (S.fx[0] - S.px) / d * st; S.py += (S.fx[1] - S.py) / d * st; S.py = R.clamp(S.py, 160, 650); S.mov = 0.1;
+      S.px += (S.fx[0] - S.px) / d * st; S.py += (S.fx[1] - S.py) / d * st; S.py = R.clamp(S.py, 300, 640); S.px = R.clamp(S.px, 30, 390); S.mov = 0.1;
       S.stp = (S.stp || 0) - dt; if (S.stp <= 0) { S.stp = S.run ? 0.15 : 0.4; R.sfx.step(); } } }
-    const dd = Math.hypot(S.px - S.x, S.py - S.y);
+    const dd = Math.hypot(S.px - S.x, S.py - 60 - S.y);
     if (S.run && dd < C.scareR) S.scare += C.scareUp * dt; else S.scare = Math.max(0, S.scare - C.scareDown * dt);
     if (S.scare >= 1) { S.ph = 'gone'; R.sfx.flap(); R.flee(S.x, S.y, '你跑太快,吓飞了'); return; }
-    S.hop -= dt; if (S.hop <= 0 && dd > C.reach + 30) { S.hop = R.rnd(3, 5); S.x = R.clamp(S.x + R.rnd(-80, 80), 60, 360); S.y = R.clamp(S.y + R.rnd(-40, 40), 180, 340); R.sfx.flap(); } },
-  // 画面照实录:高处斜看的草坪(远处房子+围栏+圆树,近处白风信子/橙罂粟花丛+木秋千),目标是停在花上的瓢虫,长柄网举在身后、点了往前扣下
+    S.hop -= dt; if (S.hop <= 0 && !this.near()) { S.hop = R.rnd(4, 6); let k = S.si; while (k === S.si) k = Math.floor(Math.random() * this.spots.length); S.si = k; S.x = this.spots[k][0]; S.y = this.spots[k][1]; R.sfx.flap(); } },
+
+  // ---------- 场景(都是自己画的几何形) ----------
+  canopy(g, x, y, r, dark) { const cs = dark ? ['#3f8c34', '#4f9d3e', '#62b04a'] : ['#4b9a3a', '#5dae45', '#78c457'];
+    for (const [dx, dy, k, c] of [[0, 0.15, 1, 0], [-0.55, 0.35, 0.62, 0], [0.55, 0.35, 0.62, 0], [-0.3, -0.25, 0.6, 1], [0.32, -0.22, 0.58, 1], [0, -0.55, 0.5, 1], [-0.45, 0.1, 0.4, 2], [0.2, -0.45, 0.3, 2], [0.5, 0.05, 0.32, 2]]) {
+      g.fillStyle = cs[c]; g.beginPath(); g.arc(x + dx * r, y + dy * r, k * r, 0, 7); g.fill(); } },
+  hyacinth(g, x, y, h) { g.strokeStyle = '#5aa043'; g.lineWidth = 2; g.beginPath(); g.moveTo(x, y); g.lineTo(x, y - h); g.stroke();
+    g.fillStyle = '#4f9a3c'; g.beginPath(); g.ellipse(x - 5, y - 6, 3, 9, -0.5, 0, 7); g.ellipse(x + 5, y - 6, 3, 9, 0.5, 0, 7); g.fill();
+    for (let j = 0; j < 6; j++) { g.fillStyle = j % 2 ? '#eef0ea' : '#fbfcf8'; g.beginPath(); g.arc(x + (j % 2 ? 3 : -3), y - h + 2 - j * 5, 4.2, 0, 7); g.fill(); }
+    g.fillStyle = '#fff'; g.beginPath(); g.arc(x, y - h - 28, 3.6, 0, 7); g.fill(); },
+  poppy(g, x, y, r) { g.strokeStyle = '#4f9a3c'; g.lineWidth = 2; g.beginPath(); g.moveTo(x, y); g.lineTo(x, y + r * 2.2); g.stroke();
+    g.fillStyle = '#ee7a2a'; g.beginPath(); for (let j = 0; j < 6; j++) g.arc(x + Math.cos(j * 1.05) * r * 0.55, y + Math.sin(j * 1.05) * r * 0.4, r * 0.55, 0, 7); g.fill();
+    g.fillStyle = '#3b2a22'; g.beginPath(); g.ellipse(x, y, r * 0.32, r * 0.24, 0, 0, 7); g.fill(); },
+  anemone(g, x, y, r) { g.fillStyle = '#c9c2ec'; g.beginPath(); for (let j = 0; j < 6; j++) g.arc(x + Math.cos(j * 1.05) * r * 0.5, y + Math.sin(j * 1.05) * r * 0.35, r * 0.5, 0, 7); g.fill();
+    g.fillStyle = '#2d2a48'; g.beginPath(); g.arc(x, y, r * 0.28, 0, 7); g.fill(); },
   scene(g, R) { const W = 420;
-    let gr = g.createLinearGradient(0, 64, 0, 170); gr.addColorStop(0, '#9fd4f2'); gr.addColorStop(1, '#cfe9f5'); g.fillStyle = gr; g.fillRect(0, 64, W, 110);
-    for (const [hx, hw, hc] of [[30, 90, '#c79a6b'], [250, 110, '#b9875c'], [360, 70, '#d2a878']]) { g.fillStyle = hc; g.fillRect(hx, 100, hw, 70); g.fillStyle = '#8a5a3a'; g.beginPath(); g.moveTo(hx - 8, 102); g.lineTo(hx + hw / 2, 78); g.lineTo(hx + hw + 8, 102); g.fill(); g.fillStyle = '#e8d8b8'; g.fillRect(hx + hw * 0.3, 118, hw * 0.22, 20); }
-    gr = g.createLinearGradient(0, 160, 0, 740); gr.addColorStop(0, '#8cbf5e'); gr.addColorStop(0.5, '#7fb45a'); gr.addColorStop(1, '#6aa24c'); g.fillStyle = gr; g.fillRect(0, 160, W, 580);
-    g.fillStyle = 'rgba(70,120,40,.35)'; for (let i = 0; i < 70; i++) { const x = (i * 61) % W, y = 180 + (i * 113) % 520; g.fillRect(x, y, 3, 2); g.fillRect(x + 5, y + 1, 2, 2); }
-    g.fillStyle = 'rgba(180,150,100,.35)'; g.beginPath(); g.moveTo(0, 300); g.quadraticCurveTo(40, 420, 10, 740); g.lineTo(0, 740); g.fill();
-    g.strokeStyle = '#d9c09a'; g.lineWidth = 3; for (let x = 0; x < W; x += 22) { g.beginPath(); g.moveTo(x, 172); g.lineTo(x, 150); g.stroke(); } g.beginPath(); g.moveTo(0, 158); g.lineTo(W, 158); g.stroke();
-    const tree = (x, y, r) => { g.fillStyle = 'rgba(40,70,30,.28)'; g.beginPath(); g.ellipse(x + r * 0.5, y + 6, r * 1.1, r * 0.35, 0, 0, 7); g.fill(); g.fillStyle = '#8a6440'; g.fillRect(x - r * 0.14, y - r * 0.9, r * 0.28, r * 0.9);
-      for (const [dx, dy, k, c] of [[0, -1.6, 0.95, '#3f8a3c'], [-0.6, -1.15, 0.7, '#4a9a42'], [0.6, -1.15, 0.7, '#4a9a42'], [0, -2.2, 0.65, '#57a84a'], [-0.25, -1.9, 0.35, '#6dbb57']]) { g.fillStyle = c; g.beginPath(); g.arc(x + dx * r, y + dy * r, k * r, 0, 7); g.fill(); } };
-    tree(60, 250, 38); tree(330, 240, 34); tree(200, 205, 26);
-    g.strokeStyle = '#c8a070'; g.lineWidth = 5; g.beginPath(); g.moveTo(255, 300); g.lineTo(265, 220); g.lineTo(345, 220); g.lineTo(355, 300); g.stroke(); g.lineWidth = 3; g.beginPath(); g.moveTo(275, 222); g.lineTo(275, 268); g.moveTo(335, 222); g.lineTo(335, 268); g.stroke();
-    g.fillStyle = '#d9b483'; g.fillRect(268, 266, 74, 9); g.fillRect(268, 248, 74, 6);
-    for (let i = 0; i < 14; i++) { const fx = 40 + (i * 97) % 340, fy = 190 + (i * 53) % 170; this.flower(g, fx, fy, i % 3); }
-    for (const [fx, fy] of [[40, 600], [62, 615], [30, 628]]) this.flower(g, fx, fy, 0, 1.4);
-    g.fillStyle = 'rgba(40,70,30,.25)'; g.beginPath(); g.ellipse(360, 520, 50, 28, -0.3, 0, 7); g.fill(); },
-  flower(g, x, y, k, z) { z = z || 1; g.strokeStyle = '#4f9a3c'; g.lineWidth = 2 * z; g.beginPath(); g.moveTo(x, y + 8 * z); g.lineTo(x, y - 4 * z); g.moveTo(x, y + 8 * z); g.lineTo(x - 6 * z, y); g.stroke();
-    if (k === 0) { g.fillStyle = '#fbfbf2'; for (let j = 0; j < 4; j++) { g.beginPath(); g.arc(x + (j % 2 ? 2 : -2) * z, y - 4 * z - j * 4 * z, 3.2 * z, 0, 7); g.fill(); } }
-    else { g.fillStyle = k === 1 ? '#ff8a3c' : '#e9663a'; g.beginPath(); for (let j = 0; j < 5; j++) g.arc(x + Math.cos(j * 1.26) * 4 * z, y - 6 * z + Math.sin(j * 1.26) * 4 * z, 3.6 * z, 0, 7); g.fill(); g.fillStyle = '#3a2a1a'; g.beginPath(); g.arc(x, y - 6 * z, 2 * z, 0, 7); g.fill(); } },
-  bug(g, x, y, a, s) { g.save(); g.translate(x, y); g.rotate(a); g.scale(s, s);
-    g.fillStyle = 'rgba(0,0,0,.25)'; g.beginPath(); g.ellipse(2, 12, 13, 4, 0, 0, 7); g.fill();
-    g.strokeStyle = '#222'; g.lineWidth = 1.6; for (const sd of [-1, 1]) for (const ly of [-3, 2, 7]) { g.beginPath(); g.moveTo(sd * 8, ly); g.lineTo(sd * 14, ly + 3); g.stroke(); }
-    g.fillStyle = '#222'; g.beginPath(); g.arc(0, -10, 6, 0, 7); g.fill(); g.fillStyle = '#fff'; g.beginPath(); g.arc(-2.5, -12, 1.6, 0, 7); g.arc(2.5, -12, 1.6, 0, 7); g.fill();
-    g.fillStyle = '#e0302a'; g.beginPath(); g.ellipse(0, 2, 11, 12, 0, 0, 7); g.fill(); g.strokeStyle = '#7a1410'; g.lineWidth = 1.4; g.beginPath(); g.moveTo(0, -9); g.lineTo(0, 14); g.stroke();
-    g.fillStyle = '#1a1a1a'; for (const [dx, dy, r] of [[-5, -2, 2.6], [5, -2, 2.6], [-6, 7, 2.2], [6, 7, 2.2], [0, -6, 2]]) { g.beginPath(); g.arc(dx, dy, r, 0, 7); g.fill(); }
-    g.fillStyle = 'rgba(255,255,255,.55)'; g.beginPath(); g.ellipse(-4, -3, 3, 1.6, -0.6, 0, 7); g.fill(); g.restore(); },
+    // 远处:天(窄一条)、后排房子一角、红花篱
+    let gr = g.createLinearGradient(0, 64, 0, 170); gr.addColorStop(0, '#8fd0f0'); gr.addColorStop(1, '#c6e8f2'); g.fillStyle = gr; g.fillRect(0, 64, W, 110);
+    g.fillStyle = '#d6a878'; g.fillRect(380, 64, 40, 96); g.fillStyle = '#a8754a'; g.fillRect(392, 100, 28, 60); g.fillStyle = '#c99566'; g.fillRect(0, 64, 30, 70);
+    gr = g.createLinearGradient(0, 160, 0, 740); gr.addColorStop(0, '#9cc066'); gr.addColorStop(0.35, '#86ad57'); gr.addColorStop(1, '#789f4a'); g.fillStyle = gr; g.fillRect(0, 160, W, 580);
+    for (let i = 0; i < 9; i++) { g.fillStyle = i % 2 ? '#d8414a' : '#e85a60'; g.beginPath(); g.arc(160 + i * 9, 158 + (i % 3), 4, 0, 7); g.fill(); }
+    // 地上的小三角纹
+    for (let i = 0; i < 120; i++) { const x = (i * 67) % W, y = 175 + (i * 131) % 500, s = 3 + (y - 170) / 120; g.fillStyle = i % 3 ? 'rgba(90,130,50,.35)' : 'rgba(190,200,120,.35)';
+      g.beginPath(); g.moveTo(x, y); g.lineTo(x + s, y + s * 0.6); g.lineTo(x - s * 0.3, y + s); g.fill(); }
+    // 后排两棵树
+    g.fillStyle = '#9b7449'; g.fillRect(96, 150, 16, 50); g.fillRect(306, 140, 30, 90);
+    this.canopy(g, 102, 120, 58, true); this.canopy(g, 312, 96, 72, false);
+    // 秋千(浅木色 A 字架 + 座椅),座椅上一排紫花
+    g.strokeStyle = '#e9c99c'; g.lineCap = 'round'; g.lineWidth = 7; g.beginPath();
+    g.moveTo(252, 272); g.lineTo(262, 134); g.lineTo(270, 272); g.moveTo(392, 272); g.lineTo(400, 134); g.lineTo(408, 272); g.moveTo(256, 136); g.lineTo(404, 136); g.stroke();
+    g.lineWidth = 2; g.strokeStyle = '#6b5a4a'; g.beginPath(); g.moveTo(282, 138); g.lineTo(282, 200); g.moveTo(382, 138); g.lineTo(382, 200); g.stroke();
+    g.fillStyle = '#e2bf8f'; g.fillRect(274, 196, 116, 8); g.fillRect(274, 232, 116, 9); g.fillRect(274, 214, 116, 6);
+    for (let i = 0; i < 6; i++) this.anemone(g, 288 + i * 18, 222 + (i % 2) * 3, 9);
+    g.strokeStyle = '#e9c99c'; g.lineWidth = 6; g.beginPath(); g.moveTo(276, 192); g.lineTo(276, 244); g.moveTo(388, 192); g.lineTo(388, 244); g.stroke();
+    // 前排大树(画面左缘,只露树冠和根)
+    g.fillStyle = 'rgba(50,80,30,.3)'; g.beginPath(); g.ellipse(20, 340, 70, 18, 0, 0, 7); g.fill();
+    g.fillStyle = '#b48a58'; g.beginPath(); g.moveTo(-10, 210); g.lineTo(14, 210); g.lineTo(18, 318); g.lineTo(40, 340); g.lineTo(-10, 340); g.fill();
+    this.canopy(g, -30, 150, 120, false);
+    // 花丛:后排橙花 + 紫花,左边白风信子一丛(瓢虫常停这里),右缘一丛
+    for (const [x, y] of [[140, 222], [168, 214], [196, 228], [154, 240], [182, 244], [208, 210]]) this.poppy(g, x, y, 13);
+    for (const [x, y] of [[214, 208], [232, 220]]) this.anemone(g, x, y, 12);
+    for (const [x, y] of [[392, 216], [414, 226]]) this.poppy(g, x, y, 13);
+    for (const [x, h] of [[140, 46], [156, 54], [172, 44], [190, 50]]) this.hyacinth(g, x, 326 - (x === 156 ? 6 : 0), h);
+    for (const [x, h] of [[398, 46], [414, 52]]) this.hyacinth(g, x, 318, h);
+    // 右下角一片别的树投下的影子,左下角一丛白玫瑰
+    g.fillStyle = 'rgba(40,70,25,.32)'; g.beginPath(); g.ellipse(430, 440, 70, 100, 0.3, 0, 7); g.fill();
+    for (const [x, y] of [[14, 470], [36, 488], [10, 500], [28, 512]]) { g.fillStyle = '#4f9a3c'; g.beginPath(); g.ellipse(x + 6, y + 10, 10, 6, 0.4, 0, 7); g.fill(); g.fillStyle = '#f6f6ee'; g.beginPath(); g.arc(x, y, 10, 0, 7); g.fill(); g.strokeStyle = '#d8dccf'; g.lineWidth = 1.5; g.beginPath(); g.arc(x, y, 5, 0, 5); g.stroke(); }
+    for (const [x, y] of [[8, 530], [24, 540]]) { g.fillStyle = '#f2d44a'; g.beginPath(); g.ellipse(x, y, 5, 12, 0, 0, 7); g.fill(); } },
+  bug(g, x, y, s) { g.save(); g.translate(x, y); g.scale(s, s);
+    g.fillStyle = '#1e1e1e'; g.beginPath(); g.arc(0, -5, 3, 0, 7); g.fill();
+    g.fillStyle = '#e0302a'; g.beginPath(); g.arc(0, 0, 5.5, 0, 7); g.fill(); g.strokeStyle = '#6a1210'; g.lineWidth = 0.8; g.beginPath(); g.moveTo(0, -5); g.lineTo(0, 5.5); g.stroke();
+    g.fillStyle = '#1a1a1a'; for (const [dx, dy] of [[-2.6, -1], [2.6, -1], [-2.2, 2.6], [2.2, 2.6]]) { g.beginPath(); g.arc(dx, dy, 1.2, 0, 7); g.fill(); }
+    g.fillStyle = 'rgba(255,255,255,.6)'; g.beginPath(); g.arc(-2, -2.5, 1, 0, 7); g.fill(); g.restore(); },
+  // 网:手的位置 (hx,hy),朝 ang 方向伸出 L;网兜往下垂
+  net(g, hx, hy, ang, L, flat) { const ex = hx + Math.cos(ang) * L, ey = hy + Math.sin(ang) * L;
+    g.strokeStyle = '#c9a06a'; g.lineWidth = 3.5; g.lineCap = 'round'; g.beginPath(); g.moveTo(hx, hy); g.lineTo(ex, ey); g.stroke();
+    const cx = ex + Math.cos(ang) * 21, cy = ey + Math.sin(ang) * 21;
+    g.fillStyle = 'rgba(240,240,240,.95)'; g.beginPath(); g.moveTo(cx - 21, cy); g.quadraticCurveTo(cx - 8 + (flat ? 0 : 20), cy + (flat ? 34 : 56), cx + 21, cy); g.fill();
+    g.strokeStyle = '#d43a3a'; g.lineWidth = 3.5; g.beginPath(); g.ellipse(cx, cy, 21, flat ? 18 : 8, flat ? 0 : ang + Math.PI / 2, 0, 7); g.stroke(); },
+  // 人:大头短身(自己画的),背对或正对镜头;feet 在 (x,y)
+  dude(g, x, y, face, walk, t) { const st = walk ? Math.sin(t * 12) * 3 : 0;
+    g.fillStyle = 'rgba(40,70,25,.3)'; g.beginPath(); g.ellipse(x, y, 22, 6, 0, 0, 7); g.fill();
+    g.fillStyle = '#ffe0c0'; g.fillRect(x - 8 + st, y - 14, 5, 10); g.fillRect(x + 3 - st, y - 14, 5, 10);
+    g.fillStyle = '#5fd0a8'; g.beginPath(); g.ellipse(x - 6 + st, y - 3, 6, 4, 0, 0, 7); g.ellipse(x + 6 - st, y - 3, 6, 4, 0, 0, 7); g.fill();
+    const dg = g.createLinearGradient(0, y - 74, 0, y - 10); dg.addColorStop(0, '#f6d2ea'); dg.addColorStop(0.5, '#ec7cc4'); dg.addColorStop(1, '#c8289a'); g.fillStyle = dg;
+    g.beginPath(); g.moveTo(x - 12, y - 74); g.lineTo(x + 12, y - 74); g.lineTo(x + 26, y - 14); g.quadraticCurveTo(x, y - 6, x - 26, y - 14); g.fill();
+    g.fillStyle = '#f9a8de'; for (let i = -2; i <= 2; i++) { g.beginPath(); g.arc(x + i * 10, y - 13, 5, 0, 7); g.fill(); }
+    if (face === 'back') { g.fillStyle = '#6a3a2c'; g.beginPath(); g.roundRect(x - 27, y - 128, 54, 60, [26, 26, 10, 10]); g.fill(); g.fillStyle = '#7c4636'; g.beginPath(); g.ellipse(x - 6, y - 112, 12, 8, -0.3, 0, 7); g.fill(); }
+    else { g.fillStyle = '#6a3a2c'; g.beginPath(); g.roundRect(x - 27, y - 128, 54, 60, [26, 26, 10, 10]); g.fill();
+      g.fillStyle = '#f5cfa4'; g.beginPath(); g.roundRect(x - 18, y - 112, 36, 38, [6, 6, 14, 14]); g.fill();
+      g.fillStyle = '#6a3a2c'; g.beginPath(); g.roundRect(x - 20, y - 118, 40, 14, 6); g.fill();
+      g.fillStyle = '#2a1a14'; g.beginPath(); g.arc(x - 8, y - 94, 2.6, 0, 7); g.arc(x + 8, y - 94, 2.6, 0, 7); g.fill();
+      g.strokeStyle = '#a0603a'; g.lineWidth = 1.5; g.beginPath(); g.arc(x, y - 84, 3, 0.3, 2.8); g.stroke(); } },
   draw(g, R) { const S = this.S, C = this.C; if (!S) return;
     this.scene(g, R);
-    if (S.ph === 'play') {
-      this.flower(g, S.x, S.y + 22, 1, 1.6);
-      const fl = Math.sin(S.t * (6 + S.scare * 20)) * (2 + S.scare * 4);
-      if (S.scare > 0.3) { g.fillStyle = 'rgba(255,255,255,.5)'; for (const sd of [-1, 1]) { g.beginPath(); g.ellipse(S.x + sd * 14, S.y + fl - 6, 12, 5, sd * (0.5 + Math.sin(S.t * 40) * 0.4), 0, 7); g.fill(); } }
-      this.bug(g, S.x, S.y + fl, Math.sin(S.t * 1.3) * 0.25, 1.15);
-      if (S.scare > 0.02) { g.fillStyle = 'rgba(0,0,0,.4)'; g.fillRect(S.x - 25, S.y - 44, 50, 7); g.fillStyle = S.scare > 0.6 ? '#ff6b5b' : '#ffd54a'; g.fillRect(S.x - 25, S.y - 44, 50 * S.scare, 7); if (S.scare > 0.5) R.label('!', S.x + 32, S.y - 42, 18, '#ff6b5b'); }
-      g.strokeStyle = this.near() ? 'rgba(255,224,102,.9)' : 'rgba(255,255,255,.35)'; g.setLineDash([5, 6]); g.lineWidth = 2; g.beginPath(); g.arc(S.x, S.y, C.reach, 0, 7); g.stroke(); g.setLineDash([]); }
-    // 人背对镜头,长柄网举在身后;点中时 0.35 秒内往目标方向扣下去
-    g.fillStyle = 'rgba(40,70,30,.3)'; g.beginPath(); g.ellipse(S.px + 6, S.py + 2, 20, 6, 0, 0, 7); g.fill();
-    const k = S.sw > 0 ? 1 - S.sw / 0.35 : (S.ph === 'gone' ? 1 : 0), aim = Math.atan2(S.y - (S.py - 30), S.x - S.px);
-    const a0 = -1.25 + (S.mov > 0 ? Math.sin(S.t * 8) * 0.06 : 0), ang = a0 + (aim - a0) * Math.min(1, k * 1.15), L = 52 + 14 * k;
-    const hx = S.px + 8, hy = S.py - 26, ex = hx + Math.cos(ang) * L, ey = hy + Math.sin(ang) * L;
-    if (S.sw > 0) { g.strokeStyle = 'rgba(255,255,255,.55)'; g.lineWidth = 10; g.beginPath(); g.arc(hx, hy, L + 10, a0, ang, aim < a0); g.stroke(); }
-    g.strokeStyle = '#b07a42'; g.lineWidth = 3.5; g.lineCap = 'round'; g.beginPath(); g.moveTo(hx, hy); g.lineTo(ex, ey); g.stroke();
-    const cx = hx + Math.cos(ang) * (L + 12), cy = hy + Math.sin(ang) * (L + 12);
-    g.fillStyle = 'rgba(245,245,245,.55)'; g.beginPath(); g.ellipse(cx, cy, 13, 11, ang, 0, 7); g.fill();
-    g.strokeStyle = 'rgba(200,200,200,.8)'; g.lineWidth = 1; for (let j = -1; j <= 1; j++) { g.beginPath(); g.moveTo(cx + j * 6, cy - 10); g.lineTo(cx + j * 6, cy + 10); g.stroke(); }
-    g.strokeStyle = '#d4485a'; g.lineWidth = 2.5; g.beginPath(); g.ellipse(cx, cy, 13, 11, ang, 0, 7); g.stroke();
-    R.person(S.px, S.py, { walk: S.mov > 0 });
-    if (S.run) R.label('跑', S.px - 26, S.py - 40, 12, '#ffb4a2');
-    if (S.pt) for (const q of S.pt) if (q.l > 0) { g.globalAlpha = Math.min(1, q.l * 2); g.fillStyle = q.c; g.beginPath(); g.ellipse(q.x, q.y, 4, 2.4, q.x * 0.1, 0, 7); g.fill(); g.globalAlpha = 1; }
-    // 实录的 UI:左下时钟、右下小地图,扣中后底部一条米色圆角对话框
-    g.fillStyle = 'rgba(255,255,255,.92)'; R.label('9:03', 40, 584, 20, '#fff', true); R.label('AM', 76, 588, 10, '#fff', true); R.label('3月30日 周一', 52, 604, 10, '#fff', true);
-    g.fillStyle = 'rgba(255,255,255,.9)'; g.beginPath(); g.roundRect(346, 562, 62, 52, 6); g.fill(); g.fillStyle = '#7cc36a'; g.fillRect(350, 566, 54, 44);
-    g.strokeStyle = '#8fd0e8'; g.lineWidth = 3; g.beginPath(); g.moveTo(352, 600); g.quadraticCurveTo(372, 580, 400, 590); g.stroke(); g.fillStyle = '#e94b4b'; g.beginPath(); g.arc(350 + S.px / 420 * 54, 566 + (S.py - 160) / 500 * 44, 2.6, 0, 7); g.fill();
-    if (S.bub > 0) { const al = Math.min(1, S.bub * 3); g.globalAlpha = al; g.fillStyle = '#fbf5e0'; g.beginPath(); g.roundRect(40, 486, 340, 62, 26); g.fill(); g.strokeStyle = '#e6dcc0'; g.lineWidth = 2; g.stroke();
-      R.label('嘿!扣住一只瓢虫!', 210, 508, 17, '#6b5a3a', false); R.label('别动别动……', 210, 532, 13, '#8a7a5a', false); g.globalAlpha = 1; } },
-  tip(R) { const S = this.S; if (S.ph !== 'play') return ''; if (this.near()) return '够着了!点它挥网'; return S.scare > 0.4 ? '慢点!手指贴近自己拖' : '按住慢慢走过去'; },
+    const now = performance.now(), e = S.ct != null ? (now - S.ct) / 1000 : -1, hp = S.hp0 != null ? (now - S.hp0) / 1000 : -1;
+    // 实录节奏(从网扣下算):0.5 秒转身网收身前 → 1.5 秒举网 → 约 2 秒镜头推近 → 2.5 秒出对话框 → 5.8 秒转身收网 → 6.8 秒拉回全景、7 秒 UI 回来
+    const A = e >= 0 ? Math.max(e - 0.1, hp - 2.5) : -1;      // 对话框出现后过了几秒(要等罐子揭晓抓到)
+    // 瓢虫:没扣中前停在花上,轻轻抖;惊慌了翅膀张开
+    if (S.ph === 'play' || S.ph === 'swing') { const fl = S.scare > 0.3 ? Math.sin(S.t * 30) * 2 : 0;
+      if (S.scare > 0.3) { g.fillStyle = 'rgba(255,255,255,.6)'; for (const sd of [-1, 1]) { g.beginPath(); g.ellipse(S.x + sd * 7, S.y - 3 + fl, 7, 3, sd * 0.6, 0, 7); g.fill(); } }
+      this.bug(g, S.x, S.y + fl, 1.1);
+      if (S.scare > 0.02) { g.fillStyle = 'rgba(0,0,0,.4)'; g.fillRect(S.x - 25, S.y - 30, 50, 7); g.fillStyle = S.scare > 0.6 ? '#ff6b5b' : '#ffd54a'; g.fillRect(S.x - 25, S.y - 30, 50 * S.scare, 7); if (S.scare > 0.5) R.label('!', S.x + 32, S.y - 28, 18, '#ff6b5b'); } }
+    // 人和网:举在右上 → 挥过头顶扣到左前方 → 转身网收在身前 → 举网、托着瓢虫 → 转身收网
+    const [hx, hy] = this.hand(), a0 = -1.06 + (S.mov > 0 ? Math.sin(S.t * 8) * 0.05 : 0), aim = Math.atan2(S.y - hy, S.x - hx) - Math.PI * 2, L0 = 100, L1 = Math.max(40, Math.hypot(S.x - hx, S.y - hy) - 16);
+    const h = S.hitT != null ? S.t - S.hitT : -1;
+    let face = 'back', pose = 'up';
+    if (S.ph === 'swing') pose = 'swing'; else if (S.ph === 'got') { if (S.lose) pose = hp < 0.45 ? 'down' : 'front'; else pose = hp < 0.45 ? 'down' : hp < 1.2 ? 'front' : A < 3.3 ? 'show' : A < 3.8 ? 'turn' : 'stow'; }
+    if (pose !== 'up' && pose !== 'swing' && pose !== 'down' && pose !== 'turn') face = 'front';
+    R.me = { x: S.px, y: S.py - 60 }; R.meDrawn = true;
+    if (pose === 'up' || pose === 'turn') { this.dude(g, S.px, S.py, 'back', S.mov > 0, S.t); this.net(g, hx, hy, a0, L0); }
+    else if (pose === 'swing' || pose === 'down') { const k = pose === 'down' ? 1 : 1 - S.sw / C.sw, kk = k * k * (3 - 2 * k), ang = a0 + (aim - a0) * kk, L = L0 + (L1 - L0) * kk;
+      if (pose === 'swing') { g.strokeStyle = 'rgba(255,255,255,.5)'; g.lineWidth = 8; g.beginPath(); g.arc(hx, hy, L + 16, ang, a0); g.stroke(); }
+      this.dude(g, S.px, S.py, 'back', false, S.t); this.net(g, hx, hy, ang, L); }
+    else if (pose === 'front') { this.dude(g, S.px, S.py, 'front', false, S.t); this.net(g, S.px + 14, S.py - 70, 2.4, 24, true); }
+    else if (pose === 'show') { this.net(g, S.px - 24, S.py - 54, -1.75, 92, true); this.dude(g, S.px, S.py, 'front', false, S.t);
+      g.fillStyle = '#f5cfa4'; g.beginPath(); g.arc(S.px + 20, S.py - 62, 6, 0, 7); g.fill(); if (e >= 0) this.bug(g, S.px + 20, S.py - 70, 1.0);
+      g.fillStyle = '#f5cfa4'; g.beginPath(); g.arc(S.px - 24, S.py - 54, 5, 0, 7); g.fill(); }
+    else if (pose === 'stow') { this.net(g, S.px + 18, S.py - 50, -1.45, 70, true); this.dude(g, S.px, S.py, 'front', false, S.t); }
+    if (S.lose && pose === 'front') { /* 罐子炸开:人正对镜头,网空着 */ }
+    if (S.run) R.label('跑', S.px - 36, S.py - 140, 12, '#ffb4a2');
+    // 抓到后的镜头:推近到半身(停约 3.4 秒)→ 拉回全景
+    if (S.ph === 'got' && !S.lose && hp >= 1.8 && e < 0) R.camTo = { x: (S.px + S.x) / 2, y: S.py - 80, z: 1.5 };      // 罐子还在摇:推近一半,罐子留在画面里
+    if (S.lose) R.camTo = { x: 210, y: 370, z: 1 };
+    if (e >= 0) { const z = A < 3.3 ? 2.5 : A < 3.8 ? 1.8 : A < 4.3 ? 1.3 : 1;
+      R.camTo = z === 1 ? { x: 210, y: 370, z: 1 } : { x: S.px - 21 / z, y: S.py - 100 + 160 / z, z }; }
+    // ---- 屏幕上的 UI(不跟镜头走)----
+    g.save(); g.setTransform(1, 0, 0, 1, 0, 0);
+    // 对话框:米色、四边微鼓的圆角框,两行字逐字打出,打完冒一个小三角;3 秒后淡出
+    if (A >= 0 && A < 3.3) { const al = A < 0.12 ? A / 0.12 : A > 2.9 ? Math.max(0, 1 - (A - 2.9) / 0.3) * 0.55 : 1; g.globalAlpha = al;
+      const x0 = 26, y0 = 402, w = 368, hh = 152; g.fillStyle = '#f6f1df';
+      g.beginPath(); g.moveTo(x0 + 30, y0 + 6); g.quadraticCurveTo(x0 + w / 2, y0 - 6, x0 + w - 30, y0 + 6); g.quadraticCurveTo(x0 + w + 6, y0 + 8, x0 + w - 4, y0 + hh / 2); g.quadraticCurveTo(x0 + w + 6, y0 + hh - 8, x0 + w - 30, y0 + hh - 6);
+      g.quadraticCurveTo(x0 + w / 2, y0 + hh + 6, x0 + 30, y0 + hh - 6); g.quadraticCurveTo(x0 - 6, y0 + hh - 8, x0 + 4, y0 + hh / 2); g.quadraticCurveTo(x0 - 6, y0 + 8, x0 + 30, y0 + 6); g.fill();
+      const l1 = '嘿!扣住一只瓢虫!', l2 = '惊扰你啦,小家伙。', n1 = Math.min(l1.length, Math.floor((A - 0.15) / 0.45 * l1.length)), n2 = Math.min(l2.length, Math.floor((A - 0.65) / 0.65 * l2.length));
+      g.font = '22px "Microsoft YaHei",sans-serif'; g.fillStyle = '#6e6250'; g.textBaseline = 'middle';
+      if (n1 > 0) { g.textAlign = 'left'; g.fillText(l1.slice(0, n1), 210 - g.measureText(l1).width / 2, 456); }
+      if (n2 > 0) { g.textAlign = 'left'; g.fillText(l2.slice(0, n2), 210 - g.measureText(l2).width / 2, 500); }
+      if (A > 1.8 && A < 2.9) { const b = Math.sin(now / 150) * 2; g.fillStyle = '#e8a91e'; g.beginPath(); g.moveTo(203, 548 + b); g.lineTo(217, 548 + b); g.lineTo(210, 556 + b); g.fill(); }
+      g.globalAlpha = 1; }
+    // 镜头拉回全景后,左下时间、右下小地图回来(挥网期间不显示)
+    if (A >= 4.5) { R.label('9:03', 46, 590, 26, '#fff', true); R.label('AM', 90, 594, 12, '#fff', true); R.label('3月30日 周一', 60, 614, 11, '#fff', true);
+      g.fillStyle = '#e8ddb4'; g.beginPath(); g.roundRect(334, 552, 78, 70, 4); g.fill(); g.fillStyle = '#6fb35a'; g.beginPath(); g.ellipse(373, 587, 32, 28, 0, 0, 7); g.fill();
+      g.strokeStyle = '#9fd6e8'; g.lineWidth = 3; g.beginPath(); g.moveTo(346, 600); g.quadraticCurveTo(366, 572, 398, 584); g.stroke(); g.fillStyle = '#e94b4b'; g.beginPath(); g.arc(386, 590, 3.5, 0, 7); g.fill(); }
+    g.restore(); },
+  tip(R) { const S = this.S; if (S.ph !== 'play') return ''; if (this.near()) return '网够着了!点瓢虫挥网'; return S.scare > 0.4 ? '慢点!手指贴近自己拖' : '按住慢慢走近花丛'; },
 };
 </script>
 <script src="jar.js"></script>

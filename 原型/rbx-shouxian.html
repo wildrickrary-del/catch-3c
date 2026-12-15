@@ -9,83 +9,128 @@ canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*7
 </style></head><body>
 <canvas id="c" width="420" height="740"></canvas>
 <script>
-// 水系 · Fisch式 · 收线格挡。12-15 用户逐项看实录后选定,照 clips/rb_RB_Fisch.mp4 做。
-// 实录(约 10 秒):已上钩,底下一条横槽,鱼标(◆)左右乱窜,玩家按住鼠标白条往右、松开往左,罩住鱼标进度条就涨;
-//   中途冒出"PARRY!"圈,点中才不掉进度;进度满 = 拉上来(MAX)。这里进度满 = 扔罐子(扣一个),进度掉光 = 线断它跑了(不扣罐)。数都是自拟。
+// 水系 · Fisch式 · 收线格挡。12-15 用户逐项看实录后选定;同日照 clips/rb_RB_Fisch.mp4 逐帧复刻(镜头、构图、节奏、特效位置)。
+// 实录(约 10 秒,横屏;这里把画面中间 0.24~0.76 那段竖着摆,上下按比例拉开):
+//   0~3 秒 已上钩,大黑刺团趴在人身后,底下一条横槽,白条(很宽,约槽长一半)停在正中,玩家点按让它悬着,下面红进度条慢慢涨;
+//   3 秒 天上冒出一颗黑球,一根线连到槽左头的 [◆](它往那挣),玩家松手让白条滑过去罩住;4.5 秒黑球砸下:一道白光柱+黑漩涡+"格挡!",进度跳一大截;
+//   5 秒 第二颗黑球,这回 [◆] 在右头,玩家按住把白条推过去;6 秒砸下再格挡,碎片四溅,进度满;6.5 秒槽消失、头顶冒 MAX!。
+// 这里进度满 = 扔罐子(扣一个,后面摇罐揭晓归 jar.js),进度掉光 = 线断它跑了(不扣罐)。数都是自拟;角色、怪、字是自己画的同类形状。
 window.GAME = {
-  sys: '水系', name: 'Fisch式·收线格挡', beat: '按住松开让白条罩住乱窜的鱼标,中途点格挡圈', color: '#4fc3c8', bg: '#2a6f9a',
-  limit: 13,      // 时限(秒,自拟)= 正常一局(约 7~8 秒)+ 约 5 秒
+  sys: '水系', name: 'Fisch式·收线格挡', beat: '按住松开让白条罩住◆,黑球砸下那一刻罩住就是格挡', color: '#4fc3c8', bg: '#7d93b0',
+  limit: 12,      // 时限(秒,自拟)= 正常一局(实录约 6.5 秒)+ 约 5 秒
   flashColor: '#bff6ff',
-  how: ['它已经咬钩,底下横槽里的◆是它在挣', '按住白条往右、松开往左,罩住◆进度就涨', '中途冒出"格挡"圈要马上点;进度满就收罐'],
-  C: { bw: 0.26, acc: 2.6, fsp: 0.55, gain: 0.11, lose: 0.1, start: 0.25, parryAt: [0.45, 0.75], parryL: 0.9, parryR: 40, parryK: 0.15 },
-  BX: 40, BWID: 340, BY: 560,
-  init(R) { const C = this.C; this.S = { ph: 'play', t: 0, bar: 0.37, bv: 0, f: 0.5, ft: 0.5, fto: 0.5, pr: C.start, hold: false, pq: null, pn: 0,
-    pAt: [C.parryAt[0] + Math.random() * 0.05, C.parryAt[1] + Math.random() * 0.05], x: 210, y: 300, miss: [], rt: 0 }; },
-  down(x, y, R) { const S = this.S, C = this.C; if (S.ph !== 'play') return;
-    if (S.pq) { if (R.dist(x, y, S.pq.x, S.pq.y) <= C.parryR + 8) { S.pr = Math.min(0.99, S.pr + C.parryK); S.pq = null; R.sfx.hit(); R.bump(S.x, S.y, 1.08); (S.fx = S.fx || []).push({ x: S.x, y: S.y, l: 0.5 }); R.quake = 0.06; R.say('格挡!', '#bff6ff'); return; } }
-    S.hold = true; },
+  me: { x: 210, y: 445 },
+  how: ['它已经咬钩,底下横槽里的白条罩住◆进度就涨', '按住白条往右、松开往左', '天上掉黑球时,一根线指着槽里的[◆]:砸下那一刻罩住它就是"格挡",进度跳一截'],
+  C: { bw: 0.54, acc: 2.2, fsp: 0.2, gain: 0.09, lose: 0.08, start: 0.06, boost: 0.3, miss: 0.18,
+       P: [{ at: 3.0, dur: 1.5, x: 0.14 }, { at: 5.0, dur: 1.0, x: 0.66 }] },      // 实录:3 秒冒第一颗球、4.5 秒砸左头;5 秒冒第二颗、6 秒砸右边三分之二处
+  BX: 50, BWID: 320, BY: 572,
+  X(v) { return 210 + (v - 0.5) * 800; }, Y(v) { return 64 + v * 612; },      // 实录画面坐标(0~1)换到这里
+  init(R) { const C = this.C; const j = () => R.rnd(-0.05, 0.05);
+    this.S = { ph: 'play', t: 0, bar: 0.23, bv: 0, f: 0.5, ft: 0.5, fto: 0.6, pr: C.start, hold: false, pq: null, pn: 0,
+      plan: C.P.map(p => ({ at: p.at + j(), dur: p.dur, x: p.x + j() * 0.6 })), x: 210, y: 330, fx: [], rt: 0, maxT: 0, wait: 0, win: 0 }; },
+  down(x, y, R) { if (this.S.ph === 'play') this.S.hold = true; },
   move() {}, up() { this.S.hold = false; },
   over() { const S = this.S; return S.f >= S.bar && S.f <= S.bar + this.C.bw; },
   update(dt, R) { const S = this.S, C = this.C; S.t += dt;
-    for (const m of S.miss) m.l -= dt; S.miss = S.miss.filter(m => m.l > 0);
-    if (S.fx) { for (const m of S.fx) m.l -= dt; S.fx = S.fx.filter(m => m.l > 0); } if (S.maxT > 0) S.maxT -= dt;
+    for (const m of S.fx) m.l -= dt; S.fx = S.fx.filter(m => m.l > 0); if (S.maxT > 0) S.maxT -= dt; if (S.win > 0) S.win += dt;
+    if (S.ph === 'max') { S.wait -= dt; if (S.wait <= 0) { S.ph = 'gone'; if (!R.throwJar(S.x, S.y)) { S.ph = 'play'; S.pr = 0.95; return; }
+        S.maxT = 1.2; S.win = 0.001; R.bump(S.x, S.y, 1.08); R.result([{ x: S.x, y: S.y, ok: true }]); } return; }
     if (S.ph !== 'play') return;
     S.bv += (S.hold ? C.acc : -C.acc) * dt; S.bar += S.bv * dt;
     if (S.bar < 0) { S.bar = 0; S.bv = Math.max(0, S.bv); } if (S.bar > 1 - C.bw) { S.bar = 1 - C.bw; S.bv = Math.min(0, S.bv); }
-    S.fto -= dt; if (S.fto <= 0) { S.fto = R.rnd(0.4, 1.0); S.ft = R.rnd(0.03, 0.97); }      // 鱼换方向窜
-    const d = S.ft - S.f; S.f += Math.sign(d) * Math.min(Math.abs(d), C.fsp * dt);
+    // 黑球:按时冒出,线指着槽里一个点,鱼标窜过去;砸下那一刻白条罩住它 = 格挡
+    if (!S.pq) { let p = S.plan[S.pn];
+      if (!p) { const last = S.plan[S.pn - 1]; p = { at: last.at + last.dur + R.rnd(0.6, 1.0), dur: 1.2, x: last.x < 0.5 ? R.rnd(0.72, 0.88) : R.rnd(0.1, 0.25) }; S.plan.push(p); }
+      if (S.t >= p.at) { S.pn++; S.pq = { x: p.x, l: p.dur, dur: p.dur }; R.sfx.di(); } }
+    if (S.pq) { S.ft = S.pq.x; S.f += Math.sign(S.ft - S.f) * Math.min(Math.abs(S.ft - S.f), 3 * dt); }
+    else { S.fto -= dt; if (S.fto <= 0) { S.fto = R.rnd(0.6, 1.2); S.ft = R.rnd(0.3, 0.86); } S.f += Math.sign(S.ft - S.f) * Math.min(Math.abs(S.ft - S.f), C.fsp * dt); }      // 平时在中间偏右一带窜,不动手白条会滑到左头罩不住
     S.pr += (this.over() ? C.gain : -C.lose) * dt;
-    S.x = 210 + (S.f - 0.5) * 240; S.y = 300 + Math.sin(S.t * 6) * 8;
     S.rt -= dt; if (S.hold && S.rt <= 0) { S.rt = 0.09; R.sfx.reel(); }
-    if (!S.pq && S.pn < S.pAt.length && S.pr >= S.pAt[S.pn]) { S.pn++; S.pq = { x: R.rnd(90, 330), y: R.rnd(380, 480), l: C.parryL }; R.sfx.di(); R.quake = 0.08; }
-    if (S.pq) { S.pq.l -= dt; if (S.pq.l <= 0) { S.pq = null; S.pr -= C.parryK; R.say('没挡住,它挣了一大截', '#ffd0c8'); R.sfx.splash(); } }
+    if (S.pq) { S.pq.l -= dt; if (S.pq.l <= 0) { const px = this.BX + this.BWID * S.pq.x, ok = this.over();
+        S.fx.push({ k: 'beam', x: 210, l: 0.45, L: 0.45 },      // 实录光柱落在正中红钉上
+           { k: ok ? 'vortex' : 'miss', x: px, l: 0.7, L: 0.7 });
+        if (ok) { S.pr += C.boost; S.fx.push({ k: 'word', x: px + (S.pq.x < 0.5 ? 40 : -10), l: 0.9, L: 0.9 }); if (S.pr >= 1) S.fx.push({ k: 'shard', x: px, l: 0.6, L: 0.6 }); R.sfx.hit(); R.quake = 0.1; }
+        else { S.pr -= C.miss; R.say('没罩住,它挣脱一大截', '#ffd0c8'); R.sfx.splash(); R.quake = 0.14; }
+        S.pq = null; S.fto = 0.3; } }
     if (S.pr <= 0) { S.ph = 'gone'; R.flee(S.x, S.y, '线断了,它跑了'); return; }
-    if (S.pr >= 1) { S.ph = 'gone'; if (!R.throwJar(S.x, S.y)) { S.ph = 'play'; S.pr = 0.95; return; } R.bump(S.x, S.y, 1.12); S.maxT = 0.8; (S.fx = S.fx || []).push({ x: S.x, y: S.y, l: 0.5 }); R.sfx.splash(); R.quake = 0.15; R.result([{ x: S.x, y: S.y, ok: true }]); } },
-  draw(g, R) { const S = this.S, C = this.C; if (!S) return;
-    // 照实录:背后俯视;上方黄光天、下面冰蓝水面+白浮冰+红礁块;人站中间、竿往上甩,线拴住头顶的黑刺团
-    let gr = g.createLinearGradient(0, 64, 0, 330); gr.addColorStop(0, '#e9d75a'); gr.addColorStop(0.55, '#c9cf8a'); gr.addColorStop(1, '#7fa6c8');
-    g.fillStyle = gr; g.fillRect(0, 0, 420, 330);
-    gr = g.createLinearGradient(0, 300, 0, 740); gr.addColorStop(0, '#5f86c4'); gr.addColorStop(1, '#2c4f9a'); g.fillStyle = gr; g.fillRect(0, 300, 420, 440);
-    g.fillStyle = 'rgba(255,240,150,.35)'; g.beginPath(); g.arc(300, 110, 90, 0, 7); g.fill();
-    g.fillStyle = '#c23a4a'; g.beginPath(); g.moveTo(0, 360); g.lineTo(90, 340); g.lineTo(120, 420); g.lineTo(0, 450); g.fill();
-    g.beginPath(); g.moveTo(330, 470); g.lineTo(420, 440); g.lineTo(420, 520); g.lineTo(350, 520); g.fill();
-    g.fillStyle = 'rgba(240,248,255,.75)'; for (let i = 0; i < 7; i++) { const x = (i * 83 + S.t * 6) % 460 - 20, y = 330 + (i * 47) % 200; g.beginPath(); g.moveTo(x, y); g.lineTo(x + 40, y - 8); g.lineTo(x + 55, y + 10); g.lineTo(x + 10, y + 16); g.fill(); }
-    g.fillStyle = 'rgba(255,255,255,.12)'; for (let i = 0; i < 6; i++) g.fillRect(0, 340 + i * 36 + Math.sin(S.t * 2 + i) * 4, 420, 2);
-    g.fillStyle = '#3f6fb8'; g.beginPath(); g.moveTo(120, 450); g.lineTo(300, 440); g.lineTo(330, 540); g.lineTo(90, 545); g.fill();      // 脚下的蓝台子
-    const px = 210, py = 480, hx = px + 16 + (S.hold ? 4 : 0), hy = py - 26, tx = hx + 40 + (S.f - 0.5) * 40, ty = hy - 110 - (S.hold ? 10 : 0);
-    if (S.ph === 'play') {
-      g.strokeStyle = 'rgba(255,255,255,.9)'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(tx, ty); g.lineTo(S.x, S.y); g.stroke();
-      g.fillStyle = 'rgba(255,255,255,.6)'; for (let k = 0; k < 4; k++) { g.beginPath(); g.arc(S.x + R.rnd(-30, 30), S.y + R.rnd(10, 28), R.rnd(2, 5), 0, 7); g.fill(); }
-      const tw = Math.sin(S.t * 18) * 0.25;      // 黑刺团:圆身+一圈刺+尾巴,挣的时候抖
-      g.save(); g.translate(S.x, S.y); g.rotate(tw); g.fillStyle = '#1b1b1f';
-      for (let i = 0; i < 12; i++) { const an = i * 0.5236 + S.t * 2; g.beginPath(); g.moveTo(Math.cos(an - 0.2) * 20, Math.sin(an - 0.2) * 20); g.lineTo(Math.cos(an) * (32 + (i % 2) * 6), Math.sin(an) * (32 + (i % 2) * 6)); g.lineTo(Math.cos(an + 0.2) * 20, Math.sin(an + 0.2) * 20); g.fill(); }
-      g.beginPath(); g.arc(0, 0, 23, 0, 7); g.fill(); g.beginPath(); g.moveTo(20, 4); g.lineTo(44, -10 + Math.sin(S.t * 14) * 8); g.lineTo(44, 16 + Math.sin(S.t * 14) * 8); g.fill();
-      g.fillStyle = '#ff5050'; g.beginPath(); g.arc(-8, -5, 3, 0, 7); g.fill(); g.restore();
-      R.label('电光', S.x, S.y - 52, 20, '#f5e44a');      // 实录头顶黄字(变异名),这里画同类
+    if (S.pr >= 1) { S.pr = 1; S.ph = 'max'; S.wait = 0.45; S.hold = false; } },
+  draw(g, R) { const S = this.S, C = this.C; if (!S) return; const X = v => this.X(v), Y = v => this.Y(v), t = S.t;
+    // 场景:上面黄雾天(右上一圈黄珠饰),中间灰蓝雾;左边红礁块,散着白浮冰,脚下一大片斜着的蓝台子
+    let gr = g.createLinearGradient(0, 64, 0, Y(0.5)); gr.addColorStop(0, '#e6d45a'); gr.addColorStop(0.45, '#cfc884'); gr.addColorStop(1, '#8a9cb6');
+    g.fillStyle = gr; g.fillRect(0, 0, 420, Y(0.5)); g.fillStyle = '#8a9cb6'; g.fillRect(0, Y(0.5), 420, 740);
+    g.fillStyle = 'rgba(255,236,120,.45)'; g.beginPath(); g.ellipse(X(0.62), Y(0.08), 170, 90, 0, 0, 7); g.fill();
+    g.fillStyle = 'rgba(214,180,40,.55)'; for (let i = 0; i < 10; i++) { const an = 1.9 + i * 0.32; g.beginPath(); g.arc(X(0.78) + Math.cos(an) * 70, Y(0.08) + Math.sin(an) * 50, 9, 0, 7); g.fill(); }
+    g.fillStyle = 'rgba(90,110,140,.55)'; g.beginPath(); g.moveTo(X(0.68), Y(0.3)); g.lineTo(420, Y(0.26)); g.lineTo(420, Y(0.62)); g.lineTo(X(0.7), Y(0.55)); g.fill();
+    g.fillStyle = '#c43b48'; g.beginPath(); g.moveTo(0, Y(0.42)); g.lineTo(X(0.27), Y(0.45)); g.lineTo(X(0.26), Y(0.62)); g.lineTo(0, Y(0.7)); g.fill();
+    g.fillStyle = '#a92c3c'; g.beginPath(); g.moveTo(0, Y(0.72)); g.lineTo(X(0.25), Y(0.66)); g.lineTo(X(0.27), Y(0.76)); g.lineTo(0, Y(0.8)); g.fill();
+    g.fillStyle = '#3f6fc6'; g.beginPath(); g.moveTo(0, Y(0.64)); g.lineTo(X(0.5), Y(0.56)); g.lineTo(X(0.76), Y(0.74)); g.lineTo(X(0.62), Y(1)); g.lineTo(0, Y(1)); g.fill();
+    g.fillStyle = '#2f58a8'; g.beginPath(); g.moveTo(X(0.62), Y(1)); g.lineTo(X(0.76), Y(0.74)); g.lineTo(420, Y(0.8)); g.lineTo(420, Y(1)); g.fill();
+    g.fillStyle = 'rgba(240,246,255,.85)'; for (const [a, b, s] of [[0.7, 0.42, 1.3], [0.74, 0.58, 1], [0.3, 0.62, 0.8], [0.66, 0.86, 1.1], [0.28, 0.9, 0.9], [0.55, 0.36, 0.7]]) {
+      const x = X(a) + Math.sin(t * 0.7 + a * 9) * 3, y = Y(b); g.beginPath(); g.moveTo(x - 30 * s, y); g.lineTo(x + 10 * s, y - 14 * s); g.lineTo(x + 38 * s, y - 2 * s); g.lineTo(x + 14 * s, y + 12 * s); g.lineTo(x - 18 * s, y + 10 * s); g.fill(); }
+    if (S.win > 0) { g.fillStyle = 'rgba(225,238,252,' + Math.min(0.7, S.win * 1.4) + ')'; g.fillRect(0, 64, 420, 676); }      // 拉上来后镜头转到冰面,画面一下亮
+    // 大黑刺团:趴在人身后,左边一把黑触手往外伸,右边褐色硬壳一节节;挣的时候整团抖
+    const cx = X(0.5), cy = Y(0.45) - (S.win > 0 ? Math.min(1, S.win) * 90 : 0), sh = (S.ph === 'play' ? Math.sin(t * 9) * 3 : 0) + (S.pq ? Math.sin(t * 30) * 3 : 0);
+    {
+      g.save(); g.translate(cx + sh, cy); if (S.win > 0) { g.globalAlpha = Math.max(0.75, 1 - S.win); g.scale(1 + Math.min(1, S.win) * 0.3, 1 + Math.min(1, S.win) * 0.3); }      // 拉上来后它被甩到后面,变淡还在
+      g.fillStyle = '#3f9a6a'; g.beginPath(); g.ellipse(-110, -8, 70, 34, -0.2, 0, 7); g.fill();
+      g.strokeStyle = '#26262b'; g.lineCap = 'round'; for (let i = 0; i < 7; i++) { const a = -0.5 + i * 0.17, w = Math.sin(t * 3 + i) * 10;
+        g.lineWidth = 12 - i * 0.6; g.beginPath(); g.moveTo(-20, 0); g.quadraticCurveTo(-90, -40 + i * 14 + w, -175 + i * 6, -20 + i * 16 + w * 1.4); g.stroke(); }
+      g.fillStyle = '#5b3a26'; for (let i = 0; i < 6; i++) { g.beginPath(); g.ellipse(20 + i * 26, -6 + i * 7 + Math.sin(t * 4 + i) * 4 + (i % 2) * 8, 26 - i * 2, 22 - i * 1.5, 0.3, 0, 7); g.fill(); }
+      g.fillStyle = '#3a2618'; for (let i = 0; i < 9; i++) { const x = -40 + i * 22, h = 26 + (i % 3) * 10; g.beginPath(); g.moveTo(x - 7, -14); g.lineTo(x + Math.sin(t * 5 + i) * 4, -14 - h); g.lineTo(x + 7, -14); g.fill(); }
+      g.fillStyle = '#2b1d16'; g.beginPath(); g.ellipse(0, 0, 80, 40, 0, 0, 7); g.fill();
+      g.restore(); g.globalAlpha = 1;
+      R.label('电光', cx, Y(0.25), 28, '#f2e04a');      // 头顶黄字(变异名),自拟
     }
-    g.strokeStyle = '#6b4a2a'; g.lineWidth = 4; g.beginPath(); g.moveTo(hx, hy); g.quadraticCurveTo(hx + 30, hy - 60, tx, ty); g.stroke();      // 竿,按住时往后拽
-    g.fillStyle = 'rgba(0,0,0,.25)'; g.beginPath(); g.ellipse(px, py + 34, 26, 8, 0, 0, 7); g.fill();      // 方块小人背影
-    g.fillStyle = '#2d3550'; g.fillRect(px - 12, py + 6, 10, 26); g.fillRect(px + 2, py + 6, 10, 26);
-    g.fillStyle = '#e8e8e8'; g.fillRect(px - 16, py - 26, 32, 34); g.fillStyle = '#c0392b'; g.fillRect(px - 16, py - 26, 32, 8);
-    g.fillStyle = '#d9b26a'; g.fillRect(px - 26, py - 24, 10, 26); g.fillRect(px + 16, py - 28 + (S.hold ? -4 : 0), 10, 26);
-    g.fillStyle = '#d9b26a'; g.fillRect(px - 12, py - 50, 24, 24); g.fillStyle = '#c0392b'; g.fillRect(px - 14, py - 54, 28, 10); g.fillStyle = '#fff'; g.fillRect(px - 14, py - 46, 28, 3);
-    R.meDrawn = true; R.me = { x: px, y: py };
-    for (const m of (S.fx || [])) { const k = 1 - m.l / 0.5; g.strokeStyle = 'rgba(255,255,255,' + (1 - k) + ')'; g.lineWidth = 4; g.beginPath(); g.arc(m.x, m.y, 20 + 70 * k, 0, 7); g.stroke();
-      g.fillStyle = 'rgba(220,245,255,' + (1 - k) + ')'; for (let i = 0; i < 8; i++) { const an = i * 0.785; g.beginPath(); g.arc(m.x + Math.cos(an) * 60 * k, m.y + Math.sin(an) * 60 * k, 5, 0, 7); g.fill(); } }
-    // 底部收线槽:照实录——暗槽两头带爪饰、中间红钉、白条罩鱼标、下面红色进度条+小字
-    const bx = this.BX, bw = this.BWID, by = this.BY;
-    g.fillStyle = 'rgba(20,20,24,.8)'; g.fillRect(bx, by, bw, 22); g.strokeStyle = '#ddd'; g.lineWidth = 2; g.strokeRect(bx, by, bw, 22);
-    g.strokeStyle = '#eee'; g.lineWidth = 3; for (const [cx, d] of [[bx - 6, -1], [bx + bw + 6, 1]]) { g.beginPath(); g.moveTo(cx, by + 22); g.quadraticCurveTo(cx + d * 16, by + 6, cx + d * 6, by - 14); g.moveTo(cx, by + 22); g.quadraticCurveTo(cx + d * 22, by + 18, cx + d * 20, by - 4); g.stroke(); }
-    g.fillStyle = this.over() ? 'rgba(255,255,255,.95)' : 'rgba(255,255,255,.6)'; g.fillRect(bx + bw * S.bar, by + 2, bw * C.bw, 18);
-    g.fillStyle = '#e02b2b'; g.fillRect(bx + bw / 2 - 1.5, by - 10, 3, 14); g.beginPath(); g.arc(bx + bw / 2, by - 12, 7, 0, 7); g.fill();
-    const fx = bx + bw * S.f; g.fillStyle = '#1a1a1a'; g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.beginPath(); g.roundRect(fx - 9, by - 1, 18, 24, 4); g.fill(); g.stroke();
-    g.fillStyle = '#fff'; g.beginPath(); g.moveTo(fx, by + 4); g.lineTo(fx + 5, by + 11); g.lineTo(fx, by + 18); g.lineTo(fx - 5, by + 11); g.fill();
-    const pw = 220, pxx = 210 - pw / 2; g.fillStyle = 'rgba(0,0,0,.5)'; g.fillRect(pxx, by + 32, pw, 8); g.fillStyle = S.pr > 0.25 ? '#e84a4a' : '#8a1c1c'; g.fillRect(pxx, by + 32, pw * R.clamp(S.pr, 0, 1), 8);
-    R.label(Math.round(R.clamp(S.pr, 0, 1) * 100) + '% 收线进度', 210, by + 54, 12, '#cfe0ff', false);
-    if (S.pq) { const k = S.pq.l / C.parryL; g.fillStyle = 'rgba(255,255,255,.9)'; g.beginPath(); g.arc(S.pq.x, S.pq.y, C.parryR * 0.75, 0, 7); g.fill();
-      g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.arc(S.pq.x, S.pq.y, C.parryR * 0.75 + 36 * k, 0, 7); g.stroke(); R.label('格挡', S.pq.x, S.pq.y, 18, '#c0392b', false); }
-    if (S.maxT > 0) R.label('MAX!', 210, 180 - (0.8 - S.maxT) * 30, 34, '#ffe14a');  },      // 实录拉满时头顶冒 MAX!
-  tip(R) { const S = this.S; if (S.ph !== 'play') return ''; if (S.pq) return '点"格挡"!'; return this.over() ? '罩住了,保持住' : (S.hold ? '松开白条往左' : '按住白条往右') + ',罩住◆'; },
+    // 人:背影站正中,身下一圈红光;按住时身子往后仰、竿往上翘
+    const px = 210, py = 445, lean = S.hold ? 4 : 0; g.save(); g.translate(px, py); g.scale(0.85, 0.85); g.translate(-px, -py);
+    g.fillStyle = 'rgba(210,20,30,.45)'; g.beginPath(); g.ellipse(px, py - 30, 78, 58, 0, 0, 7); g.fill();
+    g.fillStyle = 'rgba(0,0,0,.3)'; g.beginPath(); g.ellipse(px, py, 30, 8, 0, 0, 7); g.fill();
+    g.strokeStyle = '#6b4a2a'; g.lineWidth = 4; g.beginPath(); g.moveTo(px + 24, py - 66); g.quadraticCurveTo(px + 40, py - 120 - lean * 3, px + 20, py - 150 - lean * 4); g.stroke();
+    g.fillStyle = '#3a3f55'; g.fillRect(px - 15, py - 40, 13, 40); g.fillRect(px + 2, py - 40, 13, 40);
+    g.save(); g.translate(px, py - 40); g.rotate(-lean * 0.02);
+    g.fillStyle = '#eceae4'; g.fillRect(-21, -50, 42, 52); g.fillStyle = '#c0392b'; g.fillRect(-21, -50, 42, 12); g.fillStyle = '#7a7f8a'; g.fillRect(-21, -18, 42, 8);
+    g.fillStyle = '#d9b26a'; g.fillRect(-33, -48, 12, 34); g.fillRect(21, -52 - lean, 12, 34);
+    g.fillStyle = '#d9b26a'; g.fillRect(-15, -82, 30, 32); g.fillStyle = '#c0392b'; g.fillRect(-18, -88, 36, 14); g.fillStyle = '#fff'; g.fillRect(-18, -78, 36, 4); g.restore();
+    g.fillStyle = 'rgba(255,255,255,.85)'; g.fillRect(px - 26, py - 146, 52, 12); R.label('你', px, py - 140, 10, '#c0392b', false); g.restore();
+    R.meDrawn = true; R.me = { x: px, y: py - 50 };
+    if (S.maxT > 0) R.label('MAX!', 210, Y(0.21) - (1.2 - S.maxT) * 10, 32, '#ffe14a');      // 拉满:头顶冒 MAX!,叠在黄字上
+    if (S.ph !== 'play' && S.ph !== 'max') return;
+    // 底部收线槽:两头爪饰、正中红钉、很宽的白条(里面淡箭头),下面红进度条 + 两行小字
+    const bx = this.BX, bw = this.BWID, by = this.BY, bh = 16;
+    g.strokeStyle = '#e8e8e8'; g.lineWidth = 3; g.lineCap = 'round';
+    for (const [ex, d] of [[bx - 8, -1], [bx + bw + 8, 1]]) { g.beginPath(); g.moveTo(ex, by + 8); g.lineTo(ex + d * 10, by + 8);
+      g.moveTo(ex + d * 10, by + 8); g.quadraticCurveTo(ex + d * 22, by - 2, ex + d * 18, by - 16); g.moveTo(ex + d * 10, by + 8); g.quadraticCurveTo(ex + d * 24, by + 18, ex + d * 18, by + 30);
+      g.moveTo(ex + d * 14, by + 8); g.lineTo(ex + d * 28, by + 2); g.stroke(); }
+    g.fillStyle = 'rgba(25,25,30,.88)'; g.fillRect(bx, by, bw, bh); g.strokeStyle = 'rgba(255,255,255,.7)'; g.lineWidth = 1.5; g.strokeRect(bx, by, bw, bh);
+    const fx = bx + bw * S.f;
+    g.fillStyle = '#1a1a1a'; g.beginPath(); g.moveTo(fx, by + 1); g.lineTo(fx + 7, by + 8); g.lineTo(fx, by + 15); g.lineTo(fx - 7, by + 8); g.fill();
+    const wx = bx + bw * S.bar, ww = bw * C.bw, hatch = S.pq && S.pq.x > 0.5 && S.pq.l < S.pq.dur * 0.6;      // 实录第二颗球快砸时白条上起斜纹
+    g.fillStyle = this.over() ? 'rgba(250,250,250,.93)' : 'rgba(235,235,235,.75)'; g.fillRect(wx, by - 4, ww, bh + 8); g.strokeStyle = '#444'; g.lineWidth = 1.5; g.strokeRect(wx, by - 4, ww, bh + 8);
+    g.strokeStyle = 'rgba(120,120,120,.6)'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(wx + 14, by + 8); g.lineTo(wx + ww - 14, by + 8);
+    g.moveTo(wx + 14, by + 8); g.lineTo(wx + 22, by + 4); g.moveTo(wx + 14, by + 8); g.lineTo(wx + 22, by + 12); g.moveTo(wx + ww - 14, by + 8); g.lineTo(wx + ww - 22, by + 4); g.moveTo(wx + ww - 14, by + 8); g.lineTo(wx + ww - 22, by + 12); g.stroke();
+    if (hatch) { g.save(); g.beginPath(); g.rect(wx, by - 4, ww, bh + 8); g.clip(); g.strokeStyle = 'rgba(60,60,60,.55)'; g.lineWidth = 3; for (let k = -30; k < ww + 30; k += 14) { g.beginPath(); g.moveTo(wx + k, by + bh + 4); g.lineTo(wx + k + 16, by - 4); g.stroke(); } g.restore(); }
+    const pf = S.fx.some(m => m.k === 'vortex' && m.l > m.L - 0.4);
+    g.fillStyle = '#e02b2b'; g.fillRect(209, by - 12, 2, bh + 16); if (pf) { g.fillStyle = 'rgba(255,40,40,.45)'; g.beginPath(); g.arc(210, by - 14, 16, 0, 7); g.fill(); }
+    g.fillStyle = '#e02b2b'; g.beginPath(); g.arc(210, by - 16, 7, 0, 7); g.fill();
+    if (S.pq) {      // [◆] + 线连天上的黑球,球越来越大
+      const k = 1 - S.pq.l / S.pq.dur, tx = bx + bw * S.pq.x, second = S.pn >= 2, bxl = second ? X(0.5) + (tx - X(0.5)) * k * 0.4 : X(0.5), byl = second ? Y(0.22) + k * (Y(0.4) - Y(0.22)) : Y(0.16) + k * 6, br = 18 + 14 * k;
+      g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(bxl, byl); g.lineTo(tx, by + 8); g.stroke();
+      g.fillStyle = '#111'; g.beginPath(); g.arc(bxl, byl, br, 0, 7); g.fill(); g.fillStyle = 'rgba(255,255,255,.25)'; g.beginPath(); g.arc(bxl - br * 0.35, byl - br * 0.35, br * 0.3, 0, 7); g.fill();
+      g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath(); g.moveTo(tx - 10, by - 6); g.lineTo(tx - 14, by - 6); g.lineTo(tx - 14, by + bh + 6); g.lineTo(tx - 10, by + bh + 6);
+      g.moveTo(tx + 10, by - 6); g.lineTo(tx + 14, by - 6); g.lineTo(tx + 14, by + bh + 6); g.lineTo(tx + 10, by + bh + 6); g.stroke();
+      g.fillStyle = '#111'; g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(tx, by - 3); g.lineTo(tx + 9, by + 8); g.lineTo(tx, by + 19); g.lineTo(tx - 9, by + 8); g.closePath(); g.fill(); g.stroke(); }
+    const pw = bw * C.bw, pxx = 210 - pw / 2; g.fillStyle = 'rgba(20,20,30,.75)'; g.fillRect(pxx, by + 24, pw, 7); g.fillStyle = pf ? '#ff6a6a' : '#e33b3b'; g.fillRect(pxx, by + 24, pw * R.clamp(S.pr, 0, 1), 7);
+    R.label('-45% 收线速度(它在挣,自拟)', 210, by + 41, 10, '#e9edf5', false); R.label('+12% 罩住时实收(自拟)', 210, by + 54, 10, '#e9edf5', false);
+    for (const m of S.fx) { const k = 1 - m.l / m.L;      // 砸下的特效:白光柱、黑漩涡、"格挡!"、碎片
+      if (m.k === 'beam') { g.fillStyle = 'rgba(255,255,255,' + (0.85 * (1 - k)) + ')'; g.fillRect(m.x - 9, 64, 18, by - 56); g.fillStyle = 'rgba(200,230,255,' + (0.4 * (1 - k)) + ')'; g.fillRect(m.x - 22, 64, 44, by - 56); }
+      if (m.k === 'vortex') { const r = 34 * (1 - k * 0.4); g.save(); g.globalAlpha = 1 - k * k; g.fillStyle = '#0c0c10'; g.beginPath(); g.arc(m.x, by + 8, r, 0, 7); g.fill();
+        g.strokeStyle = '#e8f0ff'; g.lineWidth = 3; for (let i = 0; i < 3; i++) { const a0 = t * 9 + i * 2.1; g.beginPath(); g.arc(m.x, by + 8, r + 4 - i * 9, a0, a0 + 2.2); g.stroke(); } g.restore(); }
+      if (m.k === 'miss') { g.fillStyle = 'rgba(255,90,80,' + (1 - k) + ')'; for (let i = 0; i < 8; i++) { const an = i * 0.785; g.beginPath(); g.arc(m.x + Math.cos(an) * 40 * k, by + 8 + Math.sin(an) * 30 * k, 4, 0, 7); g.fill(); } }
+      if (m.k === 'word') { g.save(); g.globalAlpha = Math.min(1, (1 - k) * 2); g.translate(m.x - 40, by - 46 - k * 8); g.transform(1, 0, -0.25, 1, 0, 0); R.label('格挡!', 0, 0, 28, '#ffffff'); g.restore(); }
+      if (m.k === 'shard') { g.fillStyle = 'rgba(20,20,20,' + (1 - k) + ')'; for (let i = 0; i < 14; i++) { const an = i * 0.45; g.fillRect(m.x + Math.cos(an) * 70 * k, by + 8 + Math.sin(an) * 50 * k, 4, 4); }
+        g.strokeStyle = 'rgba(240,245,255,' + (1 - k) + ')'; g.lineWidth = 3; g.beginPath(); g.arc(m.x, by + 8, 20 + 50 * k, 0, 7); g.stroke(); } }
+  },
+  tip(R) { const S = this.S; if (S.ph !== 'play') return ''; if (S.pq) return '黑球要砸了:白条罩住[◆]!'; return this.over() ? '罩住了,点按让它悬着' : (S.hold ? '松开白条往左' : '按住白条往右') + ',罩住◆'; },
 };
 </script>
 <script src="jar.js"></script>

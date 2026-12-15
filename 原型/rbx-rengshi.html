@@ -10,98 +10,147 @@ canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*7
 <canvas id="c" width="420" height="740"></canvas>
 <script>
 // 水系 · Throw Food At Animals式 · 蓄力扔食。12-15 用户逐项看实录后选定,照 clips/rb_RB_ThrowFoodAtAnimals.mp4 做。
-// 实录(约 10 秒):身后视角,左边竖条力度表上下走("点击以投掷"),点一下把食物扔出去;镜头跟着食物飞,
-//   飞得越远倍率越高(3.71× 森林 → 5.07× 沙漠),落地处冒出一只动物(长颈鹿)。这里:落地后它来吃,吃的时候点它扔罐子。
+// 12-15 1V1 复刻实录(逐 0.5 秒对过):
+//   0~0.5 秒 身后视角:人背影在画面左下,人右边竖条力度表(上绿下红,分格,白圈指针)上下走,右边"+N",下面"点一下扔出去!";
+//   点在顶上 → "完美!";约 1 秒抡臂(镜头贴近人)→ 扔出;
+//   2~4.7 秒 镜头切到高处顺着长廊跟食物飞(两边土崖+草顶+平顶树,地面棋盘格,中间白线),顶上大号倍率 x.xx× + 地名条,越飞越远倍率涨;
+//   约 5 秒黑一下 → 贴地斜镜头看落地的食物(四角压暗),慢慢推近;约 8 秒动物从右边走进来(先看到腿),8.5 秒拉开看全身站在食物旁。
+//   原作到这里自动收下;这里改成它站着吃时点它扔罐子(罐子层规矩不动)。
 // 远近只换落在哪一片、来哪一只,不改罐子收住的概率(抓法好坏改不改概率还没定)。食物不限量,罐子照扣。数都是自拟。
 window.GAME = {
   sys: '水系', name: 'Throw Food At Animals式·扔食引兽', beat: '看力度条点一下把食物扔远,它来吃时点它', color: '#6ec6e6', bg: '#5fb6ee',
-  limit: 10,      // 时限(秒,自拟)= 正常一局(约 4~5 秒,扔歪了要再扔)+ 约 5 秒
-  flashColor: '#fff3a0',
-  how: ['左边力度条上下走,点一下就把食物扔出去', '扔得越远落进越远的水域,来的那只不一样', '它游来吃食时点它扔罐子;扔太近没动物来,再扔'],
-  C: { per: 1.3, fly: 0.9, wait: 0.4, eat: 1.6, hitR: 44, near: 0.12 },
-  ZONES: [[0.12, 0.4, '浅滩', '#7fd1c8'], [0.4, 0.7, '河道', '#4fa3d8'], [0.7, 0.9, '湖心', '#3366cc'], [0.9, 1.01, '远岛', '#9b6ee0']],
-  me: { x: 210, y: 640 },
-  init(R) { this.S = { ph: 'play', t: 0, mode: 'aim', mt: 0, pw: 0, ft: 0, x: 210, y: 300, zone: null, miss: [] }; },
+  limit: 14,      // 时限(秒,自拟)= 正常一局(照实录约 9 秒:蓄力 0.5 + 抡臂 1.3 + 飞 2.3 + 落定 0.6 + 黑屏 0.45 + 落地等 2.6 + 走来 0.9)+ 约 5 秒
+  flashColor: '#fff3a0', noMe: true,
+  how: ['人右边的力度条上下走,点一下就把食物扔出去', '扔得越远倍率越高,落进越远的地方,来的那只不一样', '它走来站着吃时点它扔罐子;扔太近没动物来,再扔'],
+  C: { per: 1.7, wind: 1.3, settle: 0.6, cut: 0.45, land: 2.6, come: 0.9, eat: 3.0, hitR: 70, near: 0.12, GW: 2.5, WH: 3 },
+  // [起点 z, 终点 z, 地名, 地面色, 崖色, 草顶色, 来的那只的颜色, 每秒产出]
+  ZONES: [[14, 33.4, '草坡', '#8fd65e', '#6e4630', '#6ad83c', '#d9d27a', 40], [33.4, 63, '树林', '#48b844', '#5e3a28', '#58c933', '#c9a86a', 80], [63, 999, '黄草原', '#f0c63e', '#b5584a', '#a8d84a', '#e8c27a', 120]],
+  init(R) { this.S = { ph: 'play', t: 0, mode: 'aim', mt: 0, pw: 0, perfect: false, LZ: 0, fx: 0, zone: null, x: 260, y: 360, hx: 260, hy: 360, miss: [], bx: 0 }; R.me = { x: 210, y: 668 }; },
   power() { return (1 - Math.cos(this.S.t * 2 * Math.PI / this.C.per)) / 2; },
-  land(p) { return [210 + Math.sin(p * 9) * 30, 600 - p * 440]; },
+  flyT(p) { return 0.8 + 1.5 * p; },
+  fe(k) { return Math.pow(Math.max(0, k), 0.6); },      // 食物飞出去的进度:前段快后段慢(照实录倍率 3.12→3.68→4.23→5.04 的涨法)
+  zoneZ(z) { return this.ZONES.find(q => z >= q[0] && z < q[1]) || null; },
   down(x, y, R) { const S = this.S, C = this.C; if (S.ph !== 'play') return;
-    if (S.mode === 'aim') { S.pw = this.power(); S.mode = 'fly'; S.mt = C.fly; [S.x, S.y] = this.land(S.pw); R.arm = 0.35; R.armTo = [S.x, S.y]; R.sfx.whoosh(); return; }
-    if (S.mode === 'eat' && R.dist(x, y, S.x, S.y - 10) <= C.hitR) {
-      if (!R.throwJar(S.x, S.y - 10)) return; S.ph = 'gone'; R.bump(S.x, S.y, 1.12); R.sfx.hit(); for (let i = 0; i < 14; i++) R.bits.push({ x: S.x, y: S.y - 20, vx: R.rnd(-220, 220), vy: R.rnd(-320, -80), c: i % 2 ? '#ffe066' : '#fff6c0', l: 0.8, s: 5 }); R.result([{ x: S.x, y: S.y - 10, ok: true, color: S.zone[3] }]); return; }
+    if (S.mode === 'aim') { S.pw = this.power(); S.perfect = S.pw > 0.9; S.mode = 'wind'; S.mt = C.wind; S.LZ = 4 + S.pw * 84; S.fx = Math.sin(S.pw * 7) * 0.6; S.ft = this.flyT(S.pw); return; }
+    if (S.mode === 'eat' && R.dist(x, y, S.hx, S.hy) <= C.hitR) {
+      if (!R.throwJar(S.hx, S.hy)) return; S.ph = 'gone'; S.gt = 0; R.sfx.hit(); R.result([{ x: S.hx, y: S.hy, ok: true, color: S.zone[6] }]); return; }
     S.miss.push({ x, y, l: 0.4 }); },
   move() {}, up() {},
-  update(dt, R) { const S = this.S, C = this.C; S.t += dt;
+  toAim(R, s, c) { const S = this.S; S.mode = 'aim'; S.t = 0; R.say(s, c || '#ffd0c8'); },
+  update(dt, R) { const S = this.S, C = this.C; S.t += dt; if (S.ph === 'gone') S.gt += dt;
     for (const m of S.miss) m.l -= dt; S.miss = S.miss.filter(m => m.l > 0);
-    if (S.ph !== 'play') return;
-    if (S.mode === 'fly') { S.mt -= dt; R.camTo = { x: 210, y: 300 + (S.y - 300) * (1 - S.mt / C.fly) * 0.5, z: 1 + 0.15 * (1 - S.mt / C.fly) };
-      if (S.mt <= 0) { R.sfx.splash(); for (let i = 0; i < 10; i++) R.bits.push({ x: S.x, y: S.y, vx: R.rnd(-120, 120), vy: R.rnd(-160, -40), c: '#e6d7aa', l: 0.5, s: 6 }); S.zone = this.ZONES.find(z => S.pw >= z[0] && S.pw < z[1]) || null;
-        if (!S.zone) { S.mode = 'aim'; R.camReset(); R.say('扔太近了,没动物来', '#ffd0c8'); return; }
-        R.say('落进' + S.zone[2] + '!', '#fff'); S.mode = 'wait'; S.mt = C.wait; } }
-    else if (S.mode === 'wait') { S.mt -= dt; if (S.mt <= 0) { S.mode = 'eat'; S.mt = C.eat; R.sfx.pu(); } }
-    else if (S.mode === 'eat') { S.mt -= dt; if (S.mt <= 0) { S.mode = 'aim'; R.camReset(); R.say('吃完游走了,再扔', '#ffd0c8'); } } },
-  // 12-15 像实录:身后视角、方块地面棋盘格向远处延伸、两边方块土崖+草顶+方块树;人物背影在下方,力度条在人右边(上绿下红),
-  //   飞行时顶上出大号倍率"x.xx×"+地名条,落地冒尘,来的是方块长颈兽,抓到时金色星点+"全新!"。
-  pw(y) { return 18 + (y - 160) * 0.4; },
-  zoneAt(y) { const p = (600 - y) / 440; return this.ZONES.find(z => p >= z[0] && p < z[1]) || null; },
+    if (S.ph !== 'play' || S.mode === 'aim') return;
+    S.mt -= dt;
+    if (S.mode === 'wind') { if (S.mt <= 0) { S.mode = 'fly'; S.mt = S.ft; R.sfx.whoosh(); } }
+    else if (S.mode === 'fly') { if (S.mt <= 0) { S.mode = 'settle'; S.mt = C.settle; } }
+    else if (S.mode === 'settle') { if (S.mt <= 0) { R.sfx.splash(); S.zone = this.zoneZ(S.LZ);
+        if (!S.zone) { S.mode = 'short'; S.mt = 0.9; R.say('扔太近了,没动物来', '#ffd0c8'); return; }
+        S.mode = 'cut'; S.mt = C.cut; } }
+    else if (S.mode === 'short') { if (S.mt <= 0) this.toAim(R, '再扔一次'); }
+    else if (S.mode === 'cut') { if (S.mt <= 0) { S.mode = 'land'; S.mt = C.land; } }
+    else if (S.mode === 'land') { if (S.mt <= 0) { S.mode = 'come'; S.mt = C.come; R.sfx.pu(); } }
+    else if (S.mode === 'come') { if (S.mt <= 0) { S.mode = 'eat'; S.mt = C.eat; } }
+    else if (S.mode === 'eat') { if (S.mt <= 0) this.toAim(R, '吃完走了,再扔'); } },
+  // ---------- 伪 3D:长廊沿 z 往前,两边土崖,镜头 cam = {x,y,z,F,HX,HY} ----------
   shade(c, k) { const n = parseInt(c.slice(1), 16), f = v => Math.max(0, Math.min(255, Math.round(v * k))); return 'rgb(' + f(n >> 16) + ',' + f(n >> 8 & 255) + ',' + f(n & 255) + ')'; },
-  tree(g, x, y, s) { g.fillStyle = '#6b4a2e'; g.fillRect(x - 3 * s, y - 26 * s, 6 * s, 26 * s);
-    g.fillStyle = '#4caf3a'; g.fillRect(x - 20 * s, y - 34 * s, 40 * s, 9 * s); g.fillStyle = '#7ed957'; g.fillRect(x - 13 * s, y - 42 * s, 26 * s, 8 * s); },
-  beast(g, x, y, s, col, bob, eat) { g.save(); g.translate(x, y); g.scale(s, s);
-    g.fillStyle = 'rgba(0,0,0,.25)'; g.beginPath(); g.ellipse(0, 0, 22, 5, 0, 0, 7); g.fill();
-    const c2 = this.shade(col, 0.6); g.fillStyle = c2; for (const lx of [-14, -7, 7, 14]) g.fillRect(lx - 2, -22, 4, 22);
-    g.fillStyle = col; g.fillRect(-18, -34, 36, 14); g.fillStyle = c2; g.fillRect(-10, -31, 5, 5); g.fillRect(4, -30, 5, 5);
-    const hy = eat ? -26 + bob : -66 + bob, hx = eat ? 22 : 16;      // 吃的时候低头
-    g.fillStyle = col; g.beginPath(); g.moveTo(10, -34); g.lineTo(16, -34); g.lineTo(hx + 3, hy + 4); g.lineTo(hx - 3, hy + 4); g.fill();
-    g.fillRect(hx - 6, hy - 6, 14, 10); g.fillStyle = '#222'; g.fillRect(hx + 2, hy - 3, 3, 3); g.fillStyle = c2; g.fillRect(hx - 4, hy - 10, 3, 4); g.fillRect(hx + 2, hy - 10, 3, 4);
+  P(c, x, y, z) { const d = z - c.z; if (d < 0.15) return null; const s = c.F / d; return [c.HX + (x - c.x) * s, c.HY - (y - c.y) * s, s]; },
+  quad(g, c, pts, col) { const q = pts.map(p => this.P(c, ...p)); if (q.some(v => !v)) return; g.fillStyle = col; g.beginPath(); g.moveTo(q[0][0], q[0][1]); for (let i = 1; i < 4; i++) g.lineTo(q[i][0], q[i][1]); g.closePath(); g.fill(); },
+  groundCol(z) { const zn = this.zoneZ(z); return z < -1.5 ? '#e8742c' : zn ? zn[3] : '#8fd65e'; },
+  wallCols(z) { const zn = this.zoneZ(z) || this.ZONES[0]; return [zn[4], zn[5]]; },
+  tree(g, c, x, y, z, k) { const b = this.P(c, x, y, z); if (!b) return; const s = b[2] * k, sav = z > 63;
+    g.fillStyle = '#6b4a2e'; g.fillRect(b[0] - 0.12 * s, b[1] - 1.6 * s, 0.24 * s, 1.6 * s);
+    g.fillStyle = sav ? '#8cc63a' : '#4caf3a'; g.fillRect(b[0] - 1.1 * s, b[1] - 1.95 * s, 2.2 * s, 0.4 * s);
+    g.fillStyle = sav ? '#b2dc54' : '#7ed957'; g.fillRect(b[0] - 0.8 * s, b[1] - 2.2 * s, 1.6 * s, 0.3 * s); },
+  world(g, c, sky) { const C = this.C, GW = C.GW, WH = C.WH;
+    const gr = g.createLinearGradient(0, c.HY - 400, 0, c.HY); if (sky === 'dusk') { gr.addColorStop(0, '#3a1a5a'); gr.addColorStop(0.6, '#a23a8a'); gr.addColorStop(1, '#f08a6a'); }
+    else { gr.addColorStop(0, '#3f8fe0'); gr.addColorStop(1, '#bfe4ff'); } g.fillStyle = gr; g.fillRect(-300, -300, 1020, 1400);
+    if (sky === 'dusk') { g.fillStyle = 'rgba(255,190,90,.85)'; g.beginPath(); g.arc(c.HX + 10, c.HY - 230, 30, 0, 7); g.fill(); }
+    const zN = Math.max(c.z + 0.2, -6), zF = c.z + 95;
+    for (let z = Math.floor(zF); z >= Math.floor(zN); z--) { const z0 = Math.max(z, zN), z1 = z + 1; if (z1 <= z0) continue;
+      const [wc, tc] = this.wallCols(z), ev = ((z % 2) + 2) % 2;
+      for (const sd of [-1, 1]) { const ex = sd * GW;
+        this.quad(g, c, [[ex, WH, z0], [ex + sd * 14, WH, z0], [ex + sd * 14, WH, z1], [ex, WH, z1]], this.shade(tc, ev ? 1 : 0.9));      // 崖顶草地
+        for (let j = 0; j < 3; j++) this.quad(g, c, [[ex, j, z0], [ex, j, z1], [ex, j + 1, z1], [ex, j + 1, z0]], this.shade(wc, (j + ev) % 2 ? 1 : 0.85));      // 崖壁
+        const gh = ev ? 0.55 : 0.35; this.quad(g, c, [[ex, WH - gh, z0], [ex, WH - gh, z1], [ex, WH + 0.05, z1], [ex, WH + 0.05, z0]], tc); }      // 草边(锯齿)
+      for (let i = -GW; i < GW; i++) this.quad(g, c, [[i, 0, z0], [i + 1, 0, z0], [i + 1, 0, z1], [i, 0, z1]], this.shade(this.groundCol(z), (Math.floor(i) + z + 99) % 2 ? 1 : 0.8));
+      this.quad(g, c, [[-0.05, 0.01, z0], [0.05, 0.01, z0], [0.05, 0.01, z1], [-0.05, 0.01, z1]], 'rgba(255,255,255,.9)');      // 中线
+      if (z % 20 === 0 && z > 0) this.quad(g, c, [[-GW, 0.01, z], [GW, 0.01, z], [GW, 0.01, z + 0.18], [-GW, 0.01, z + 0.18]], '#fff');      // 每 10 米一道白线
+      if (z % 7 === 0) { this.tree(g, c, -(GW + 1.6), WH, z + 0.5, 1); this.tree(g, c, GW + 2.4, WH, z + 0.5, 1.1); }
+      if (z % 11 === 5 && z > 6) this.tree(g, c, z % 2 ? 1.7 : -1.7, 0, z + 0.5, 0.8); } },
+  food(g, x, y, s) { g.save(); g.translate(x, y); g.fillStyle = '#ffe040'; g.strokeStyle = '#8a6a10'; g.lineWidth = Math.max(1, s * 0.03);
+    g.beginPath(); g.arc(0, -s * 0.35, s * 0.3, 0.3, Math.PI - 0.3); g.arc(0, -s * 0.5, s * 0.36, Math.PI - 0.5, 0.5, true); g.closePath(); g.fill(); g.stroke(); g.restore(); },
+  // 长颈兽(自己画的方块长颈兽,朝左),脚底 (x,y),s = 每单位像素
+  beast(g, x, y, s, col, step, al) { g.save(); g.globalAlpha = al == null ? 1 : al; g.translate(x, y); const u = s, c2 = this.shade(col, 0.55);
+    g.fillStyle = 'rgba(0,0,0,.2)'; g.beginPath(); g.ellipse(0, 0, 0.8 * u, 0.15 * u, 0, 0, 7); g.fill();
+    for (const [lx, ph] of [[-0.45, 0], [-0.2, 1], [0.3, 1], [0.55, 0]]) { const sw = Math.sin(step + ph * Math.PI) * 0.08 * u;
+      g.fillStyle = '#efe6cf'; g.fillRect(lx * u - 0.07 * u + sw, -1.45 * u, 0.14 * u, 1.45 * u); g.fillStyle = '#222'; g.fillRect(lx * u - 0.08 * u + sw, -0.1 * u, 0.16 * u, 0.1 * u); }
+    g.fillStyle = col; g.fillRect(-0.6 * u, -1.95 * u, 1.3 * u, 0.6 * u);
+    g.beginPath(); g.moveTo(-0.6 * u, -1.9 * u); g.lineTo(-0.25 * u, -1.9 * u); g.lineTo(-0.5 * u, -3.1 * u); g.lineTo(-0.75 * u, -3.1 * u); g.fill();
+    g.fillRect(-1.05 * u, -3.35 * u, 0.55 * u, 0.3 * u); g.fillStyle = '#222'; g.fillRect(-0.85 * u, -3.3 * u, 0.07 * u, 0.07 * u);
+    g.fillStyle = c2; g.fillRect(-0.7 * u, -3.5 * u, 0.06 * u, 0.16 * u); g.fillRect(-0.58 * u, -3.5 * u, 0.06 * u, 0.16 * u);
+    for (const [sx, sy] of [[-0.4, -1.8], [0, -1.75], [0.4, -1.8], [-0.2, -1.55], [0.25, -1.55], [-0.55, -2.4], [-0.62, -2.8], [-0.48, -2.1]]) g.fillRect((sx - 0.06) * u, sy * u, 0.13 * u, 0.12 * u);
     g.restore(); },
-  draw(g, R) { const S = this.S, C = this.C; if (!S) return; const HZ = 160;
-    let gr = g.createLinearGradient(0, 0, 0, HZ); gr.addColorStop(0, '#5fb6ee'); gr.addColorStop(1, '#f3e6b8'); g.fillStyle = gr; g.fillRect(-200, -200, 820, HZ + 200);
-    g.fillStyle = '#9fd0a0'; for (let i = 0; i < 9; i++) g.fillRect(-40 + i * 60, HZ - 14 - (i * 37 % 3) * 6, 46, 20 + (i * 37 % 3) * 6);      // 远处方块山
-    // 棋盘格地面:近大远小,颜色跟着那一片水域
-    const N = 22; for (let i = 0; i < N; i++) { const y1 = HZ + 580 * (i / N) ** 2, y2 = HZ + 580 * ((i + 1) / N) ** 2, w1 = this.pw(y1), w2 = this.pw(y2), z = this.zoneAt((y1 + y2) / 2), base = z ? z[3] : '#c9c27a';
-      for (let c = 0; c < 8; c++) { const a = c / 8 * 2 - 1, b = (c + 1) / 8 * 2 - 1; g.fillStyle = this.shade(base, (i + c) % 2 ? 1 : 0.85);
-        g.beginPath(); g.moveTo(210 + w1 * a, y1); g.lineTo(210 + w1 * b, y1); g.lineTo(210 + w2 * b, y2); g.lineTo(210 + w2 * a, y2); g.fill(); } }
-    if (S.mode === 'aim') for (const z of this.ZONES) { const y = this.land(z[0])[1]; g.strokeStyle = 'rgba(255,255,255,.75)'; g.lineWidth = 2; g.beginPath(); g.moveTo(210 - this.pw(y), y); g.lineTo(210 + this.pw(y), y); g.stroke();
-      R.label(z[2], 210 + this.pw(y) - 6, y - 9, 11, '#fff', true, 'right'); }
-    // 两边方块土崖 + 草顶 + 方块树
-    for (const sd of [-1, 1]) { const ex = y => 210 + sd * this.pw(y), ox = sd < 0 ? -200 : 620;
-      g.fillStyle = '#9a4f3c'; g.beginPath(); g.moveTo(ex(HZ), HZ - 8); g.lineTo(ox, HZ - 130); g.lineTo(ox, 760); g.lineTo(ex(760), 760); g.fill();
-      g.fillStyle = '#86412f'; for (let k = 0; k < 14; k++) { const y = HZ + 40 * k * (1 + k * 0.08); if (y > 760) break; const x = ex(y); g.fillRect(sd < 0 ? x - 30 - k * 4 : x + 6, y, 24 + k * 4, 6 + k); }
-      g.fillStyle = '#5cc94a'; for (let k = 0; k < 7; k++) { const t = k / 7, x = ex(HZ) + (ox - ex(HZ)) * t, y = HZ - 8 - 122 * t, h = 10 + 16 * t; g.fillRect(Math.min(x, x + sd * 50 * (t + 0.15)), y - h, Math.abs(sd * 50 * (t + 0.15)) + 2, h + 4); }
-      for (const t of [0.15, 0.45, 0.8]) this.tree(g, ex(HZ) + (ox - ex(HZ)) * t * 0.9, HZ - 14 - 122 * t * 0.9, 0.6 + t * 1.2); }
-    // 食物:小方块,带一条拖尾
-    if (S.mode === 'fly') { const k = 1 - S.mt / C.fly, at = q => [210 + (S.x - 210) * q, 600 + (S.y - 600) * q - Math.sin(q * Math.PI) * 120];
-      for (let j = 6; j >= 0; j--) { const [tx, ty] = at(Math.max(0, k - j * 0.03)); g.fillStyle = 'rgba(255,240,170,' + (0.5 - j * 0.07) + ')'; g.fillRect(tx - 3, ty - 3, 6, 6); }
-      const [fx, fy] = at(k), r = 9 - 4 * k; g.save(); g.translate(fx, fy); g.rotate(k * 9); g.fillStyle = '#f2d33a'; g.fillRect(-r, -r * 0.6, r * 2, r * 1.2); g.fillStyle = '#c89a1c'; g.fillRect(-r, r * 0.2, r * 2, r * 0.4); g.restore(); }
-    if (S.mode === 'wait' || S.mode === 'eat') { g.fillStyle = '#f2d33a'; g.fillRect(S.x - 5, S.y + 2, 10, 6);
-      if (S.mode === 'wait') { const k = 1 - S.mt / C.wait; g.fillStyle = 'rgba(230,215,170,' + (0.7 - k * 0.6) + ')'; for (let j = 0; j < 6; j++) { g.beginPath(); g.arc(S.x + Math.cos(j) * 26 * k, S.y + 4 - Math.abs(Math.sin(j)) * 14 * k, 9 + 10 * k, 0, 7); g.fill(); } } }
-    if (S.ph === 'play' && S.mode === 'eat') { const s = (0.6 + (S.y - HZ) / 440 * 0.6) * (0.8 + S.pw * 0.5);
-      this.beast(g, S.x, S.y + 8, s, S.zone[3], Math.sin(S.t * 12) * 2, true);
-      g.fillStyle = 'rgba(255,240,120,.9)'; for (let j = 0; j < 5; j++) { const a = S.t * 2 + j * 1.26; g.fillRect(S.x + Math.cos(a) * 30 - 2, S.y - 20 + Math.sin(a * 1.3) * 22 - 2, 4, 4); }
-      g.strokeStyle = 'rgba(255,240,150,.8)'; g.setLineDash([5, 6]); g.lineWidth = 2; g.beginPath(); g.arc(S.x, S.y - 10, C.hitR, 0, 7); g.stroke(); g.setLineDash([]); }
-    if (S.ph === 'gone' && S.zone) { R.label('全新!', S.x + 34, S.y - 52, 14, '#ffe066'); R.label(S.zone[2] + '的长颈兽', S.x, S.y + 26, 13, '#fff'); }
-    // 人物背影(方块小人),扔的时候右臂往前甩
-    const mx = this.me.x, my = this.me.y; R.me = { x: mx, y: my }; R.meDrawn = true;
-    g.fillStyle = 'rgba(0,0,0,.3)'; g.beginPath(); g.ellipse(mx, my, 26, 7, 0, 0, 7); g.fill();
-    g.fillStyle = '#1c1c22'; g.fillRect(mx - 15, my - 34, 13, 34); g.fillRect(mx + 2, my - 34, 13, 34); g.fillRect(mx - 20, my - 80, 40, 48);
-    g.fillRect(mx - 32, my - 78, 12, 40); const th = R.arm > 0 ? 1 : 0; if (th) g.fillRect(mx + 20, my - 118, 12, 42); else g.fillRect(mx + 20, my - 78, 12, 40);
-    g.fillStyle = '#2a2a30'; g.fillRect(mx - 13, my - 106, 26, 26); g.fillStyle = '#111'; for (let j = 0; j < 5; j++) g.fillRect(mx - 14 + j * 6, my - 112 + (j % 2) * 3, 5, 8);
-    // 力度条:人右边,上绿下红,白色指针跟着走(实录样式)
-    if (S.mode === 'aim') { const p = this.power(), x = 262, y = 410, w = 26, h = 190;
-      g.fillStyle = 'rgba(255,255,255,.9)'; g.beginPath(); g.roundRect(x - 4, y - 4, w + 8, h + 8, 15); g.fill();
-      const bg = g.createLinearGradient(0, y, 0, y + h); bg.addColorStop(0, '#5fd35a'); bg.addColorStop(0.5, '#f2d33a'); bg.addColorStop(1, '#e0453a');
-      g.fillStyle = 'rgba(0,0,0,.35)'; g.beginPath(); g.roundRect(x, y, w, h, 12); g.fill();
-      g.save(); g.beginPath(); g.roundRect(x, y, w, h, 12); g.clip(); g.fillStyle = bg; g.fillRect(x, y + h - h * p, w, h * p); g.restore();
-      for (const z of this.ZONES) { const ty = y + h - h * z[0]; g.fillStyle = z[3]; g.fillRect(x + w + 4, ty - 2, 8, 4); }
-      g.fillStyle = '#fff'; g.strokeStyle = '#333'; g.lineWidth = 2; g.beginPath(); g.roundRect(x - 6, y + h - h * p - 4, w + 12, 8, 4); g.fill(); g.stroke();
-      R.label('+' + Math.round(p * 20), x + w + 22, y + h - h * p, 15, '#fff', true, 'left'); R.label('点击以投掷!', 210, 670, 15, '#fff'); }
-    // 飞行/落地时顶上:大号倍率 + 地名条
-    if (S.mode !== 'aim' && S.ph === 'play') { const k = S.mode === 'fly' ? 1 - S.mt / C.fly : 1, m = (1 + S.pw * 4.5 * k).toFixed(2) + '×', zn = S.mode === 'fly' ? this.zoneAt(600 + (S.y - 600) * k) : S.zone;
-      const cz = R.cam ? R.cam.z : 1, top = (R.cam ? R.cam.y : 370) - 370 / cz + 112 / cz;
-      R.label(m, 210, top, 30, '#ffe066'); if (zn) { g.fillStyle = 'rgba(40,60,40,.55)'; g.fillRect(150, top + 22, 120, 22); R.label(zn[2], 210, top + 33, 14, '#d8ffd0', false); } }
-    for (const m of S.miss) { g.strokeStyle = 'rgba(255,255,255,' + m.l * 2 + ')'; g.lineWidth = 3; g.beginPath(); g.arc(m.x, m.y, 18 + (0.4 - m.l) * 40, 0, 7); g.stroke(); } },
-  tip(R) { const S = this.S; if (S.ph !== 'play') return ''; if (S.mode === 'aim') return '看左边力度条,点一下扔食物';
-    if (S.mode === 'eat') return '它在吃,点它!'; return S.mode === 'fly' ? '飞远点…' : '有东西游过来了'; },
+  man(g, x, y, s, arm) { g.save(); g.translate(x, y); g.scale(s, s); g.fillStyle = '#121216';      // 方块小人背影,脚底 (x,y)
+    g.fillRect(-40, -120, 34, 120); g.fillRect(6, -120, 34, 120); g.fillRect(-52, -260, 104, 145);
+    g.fillStyle = '#e8e8e8'; g.fillRect(-48, -262, 96, 12);
+    g.fillStyle = '#121216'; g.fillRect(-82, -255, 30, 120);
+    if (arm < 0) { g.save(); g.translate(66, -250); g.rotate(-2.4 * -arm); g.fillRect(-15, 0, 30, 120); g.restore(); }      // 往后抡
+    else if (arm > 0) { g.save(); g.translate(66, -250); g.rotate(-Math.PI + 1.2 * arm); g.fillRect(-15, 0, 30, 120); g.restore(); }      // 往前甩
+    else g.fillRect(52, -255, 30, 120);
+    g.fillRect(-38, -330, 76, 72); g.fillStyle = '#060608'; for (let j = 0; j < 9; j++) { g.beginPath(); g.moveTo(-50 + j * 12, -300); g.lineTo(-44 + j * 12 + (j - 4) * 3, -350 - (j % 2) * 14); g.lineTo(-38 + j * 12, -300); g.fill(); }
+    g.fillStyle = '#ddd'; g.fillRect(-38, -302, 76, 7); g.restore(); },
+  fk() { const S = this.S; return S.mode === 'fly' ? 1 - S.mt / S.ft : 1; },      // 飞行进度 0~1(落定后停在 1)
+  cam() { const S = this.S, C = this.C;
+    if (S.mode === 'aim' || S.mode === 'wind') { const k = S.mode === 'wind' ? 1 - S.mt / C.wind : 0; return { x: -0.45 + 0.6 * k, y: 1.6, z: -4.5 + 1.2 * k, F: 360, HX: 230, HY: 330 + 20 * k }; }
+    if (S.mode === 'fly' || S.mode === 'settle' || S.mode === 'short') { const k = this.fk(), sk = S.mode === 'settle' ? 1 - S.mt / C.settle : S.mode === 'short' ? 1 : 0, fz = this.fe(k) * S.LZ;
+      return { x: 0, y: 5.5 - 4.3 * k, z: Math.max(-4, fz - 8 + 3 * k + 0.8 * sk), F: 330, HX: 210, HY: 400 - 130 * k }; }
+    const fz = S.LZ, fx = S.fx;
+    if (S.mode === 'cut' || S.mode === 'land' || (S.mode === 'come' && S.mt > C.come / 2)) { const k = S.mode === 'land' ? 1 - S.mt / C.land : S.mode === 'come' ? 1 : 0;
+      return S.mode === 'come' ? { x: fx + 0.6, y: 1.4, z: fz - 2.1, F: 420, HX: 200, HY: 60, roll: -0.3 } : { x: fx + 0.25, y: 2.4 - 0.5 * k, z: fz - 3 + 0.9 * k, F: 300, HX: 215, HY: 120, roll: -0.3 }; }      // 走进来那半秒贴近,先看到腿
+    return { x: fx + 0.5, y: 1.6, z: fz - 4.4, F: 470, HX: 150, HY: 250, roll: -0.1 }; },
+  draw(g, R) { const S = this.S, C = this.C; if (!S) return; R.meDrawn = true;
+    const c = this.cam(), m = S.mode, aim = m === 'aim' || m === 'wind';
+    g.save(); if (c.roll) { g.translate(210, 366); g.rotate(c.roll); g.translate(-210, -366); }
+    this.world(g, c, aim ? 'dusk' : 'day');
+    if (m === 'fly' || m === 'settle' || m === 'short') { const k = this.fk(), e = this.fe(k), p = this.P(c, S.fx * e, Math.sin(Math.PI * k) * 6 * S.LZ / 88 + 0.3 * (1 - k), e * S.LZ);
+      if (p) { g.fillStyle = 'rgba(255,240,170,.35)'; g.beginPath(); g.arc(p[0], p[1] - 6, 14, 0, 7); g.fill(); this.food(g, p[0], p[1], Math.max(14, p[2] * 0.5)); } }
+    let bp = null;
+    if (!aim && m !== 'fly' && m !== 'settle' && m !== 'short') { const fp = this.P(c, S.fx, 0, S.LZ); if (fp) this.food(g, fp[0], fp[1], fp[2] * 0.42);
+      if (m === 'come' || m === 'eat' || S.ph === 'gone') { const k = m === 'come' ? 1 - S.mt / C.come : 1, bx = S.fx + 0.9 + 2.6 * (1 - k), bz = S.LZ + 0.6;
+        bp = this.P(c, bx, 0, bz); if (bp) { const al = S.ph === 'gone' ? Math.max(0, Math.min(1, (0.9 - S.gt) / 0.3)) : 1; this.beast(g, bp[0], bp[1], bp[2], S.zone[6], m === 'come' ? S.t * 10 : 0, al);
+          S.hx = bp[0] - bp[2] * 0.2; S.hy = bp[1] - bp[2] * 1.9; if (c.roll) { const dx = S.hx - 210, dy = S.hy - 366, cs = Math.cos(c.roll), sn = Math.sin(c.roll); S.hx = 210 + dx * cs - dy * sn; S.hy = 366 + dx * sn + dy * cs; } S.x = S.hx; S.y = S.hy; } } }
+    g.restore();
+    if (m === 'land' || m === 'come' || m === 'eat' || m === 'cut') { const v = g.createRadialGradient(210, 366, 140, 210, 366, 430); v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(40,20,0,.55)'); g.fillStyle = v; g.fillRect(0, 0, 420, 740); }
+    if (m === 'cut') { g.fillStyle = '#000'; g.fillRect(0, 0, 420, 740); }
+    // 人 + 力度条(身后视角)
+    if (aim) { const k = m === 'wind' ? 1 - S.mt / C.wind : 0, arm = m === 'wind' ? (k < 0.6 ? -k / 0.6 : (k - 0.6) / 0.4) : 0;
+      this.man(g, 165 + 60 * k, 700 + 40 * k, 1.05 + 0.45 * k, arm);
+      if (m === 'aim' || k < 0.5) { const p = m === 'aim' ? this.power() : S.pw, x = 236, y = 150, w = 34, h = 330;
+        g.fillStyle = 'rgba(255,255,255,.95)'; g.beginPath(); g.roundRect(x - 5, y - 5, w + 10, h + 10, 20); g.fill();
+        const bg = g.createLinearGradient(0, y, 0, y + h); bg.addColorStop(0, '#62d65a'); bg.addColorStop(0.55, '#e8d040'); bg.addColorStop(1, '#e8503a');
+        g.fillStyle = 'rgba(30,30,30,.55)'; g.beginPath(); g.roundRect(x, y, w, h, 16); g.fill();
+        g.save(); g.beginPath(); g.roundRect(x, y, w, h, 16); g.clip(); g.fillStyle = bg; g.fillRect(x, y, w, h); g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(x, y, w, h - h * p); g.restore();
+        g.strokeStyle = 'rgba(0,0,0,.35)'; g.lineWidth = 2; for (let j = 1; j < 9; j++) { g.beginPath(); g.moveTo(x + 3, y + h * j / 9); g.lineTo(x + w - 3, y + h * j / 9); g.stroke(); }
+        const py = y + h - h * p; g.fillStyle = '#fff'; g.strokeStyle = '#555'; g.lineWidth = 2; g.beginPath(); g.roundRect(x - 10, py - 7, w + 20, 14, 7); g.fill(); g.stroke();
+        R.label('+' + Math.round(p * 19), x + w + 26, Math.min(py, y + h) , 18, '#fff', true, 'left');
+        if (m === 'wind' && S.perfect) R.label('完美!', x + w / 2, y + h + 26, 17, '#7dff6a');
+        else if (m === 'wind') R.label('力度 ' + Math.round(S.pw * 100) + '%', x + w / 2, y + h + 26, 15, '#fff');
+        else R.label('点一下扔出去!', x + w / 2, y + h + 26, 15, '#fff'); }
+      // 左下:臂力(自拟数)
+      g.fillStyle = '#f2c230'; g.beginPath(); g.arc(30, 600, 13, 0, 7); g.fill(); g.fillRect(24, 586, 10, 12); R.label('臂力 213', 50, 601, 17, '#7fc8ff', true, 'left'); }
+    // 飞行时顶上:大号倍率 + 地名条
+    if (m === 'fly' || m === 'settle') { const k = this.fk(), e = this.fe(k), mult = (1 + 4.07 * S.pw * e).toFixed(2) + '×', zn = this.zoneZ(e * S.LZ);
+      R.label(mult, 210, 162, 32, '#ffd23a'); R.label('幸运', 210, 186, 11, '#fff');
+      g.fillStyle = 'rgba(30,40,50,.5)'; g.fillRect(0, 198, 420, 30); R.label(zn ? zn[2] : '起点', 210, 214, 16, '#e8ffd8', false);
+      g.fillStyle = zn ? zn[3] : '#e8742c'; g.beginPath(); g.arc(210 + 40, 213, 8, 0, 7); g.fill(); }
+    // 收下时:金色星点 + 名字 + 产出 + "全新!"
+    if (S.ph === 'gone' && S.zone) { const hx = S.hx, hy = S.hy;
+      g.fillStyle = 'rgba(255,240,120,.9)'; for (let j = 0; j < 16; j++) { const a = j * 2.4 + S.gt * 2, r = 30 + (j * 37 % 60); g.fillRect(hx + Math.cos(a) * r - 3, hy + Math.sin(a) * r * 1.4 - 3, 6, 6); }
+      R.label('长颈兽', 210, 560, 22, '#8dff5a'); R.label('+' + S.zone[7] + '/秒', 210, 584, 14, '#ffe066');
+      g.save(); g.translate(330, 520); g.rotate(-0.25); g.fillStyle = '#f28a1a'; g.strokeStyle = '#4a2a00'; g.lineWidth = 3; g.beginPath(); g.roundRect(-34, -16, 68, 32, 8); g.fill(); g.stroke(); g.restore(); R.label('全新!', 330, 520, 15, '#fff'); }
+    if (m === 'eat' && S.ph === 'play') { g.strokeStyle = 'rgba(255,240,150,.85)'; g.setLineDash([6, 6]); g.lineWidth = 2; g.beginPath(); g.arc(S.hx, S.hy, C.hitR, 0, 7); g.stroke(); g.setLineDash([]); }
+    for (const q of S.miss) { g.strokeStyle = 'rgba(255,255,255,' + q.l * 2 + ')'; g.lineWidth = 3; g.beginPath(); g.arc(q.x, q.y, 18 + (0.4 - q.l) * 40, 0, 7); g.stroke(); } },
+  tip(R) { const S = this.S; if (S.ph !== 'play') return ''; return S.mode === 'eat' ? '它在吃,点它扔罐子!' : ''; },
 };
 </script>
 <script src="jar.js"></script>

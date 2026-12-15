@@ -9,98 +9,123 @@ canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*7
 </style></head><body>
 <canvas id="c" width="420" height="740"></canvas>
 <script>
-// 火系 · 侏罗纪世界 Alive 式·飞镖打靶心。12-15 用户逐项看实录后选定,照 clips/侏罗纪世界Alive.mp4 做。数都是自拟。
-// 实录:俯视,右下角摇杆挪无人机(准星跟着走),点屏幕射飞镖;正中"直接击中 +19",外圈 +10,越外越少;顶上数一直累加,时间到结算(160 非常好)。
-// 这里:右下摇杆挪准星,点别处射飞镖(10 支);攒够 100 点就扔罐子收它;飞镖打完没攒够它就跑了。
+// 火系 · 侏罗纪世界 Alive 式·飞镖打靶心。12-15 用户逐项看实录后选定,照 clips/侏罗纪世界Alive.mp4 逐帧复刻(12-15 二版)。数都是自拟。
+// 实录:俯视蓝色扫描场,准星钉在画面中间、镜头跟着走;右侧中部摇杆挪镜头,点屏幕射一支飞镖(约 1 秒落地,落地前一圈大环往里收);
+// 一次只飞一支,约 1.5 秒一发;正中"直接击中 +19",外圈 +10、+9……越外越少;加分字统一出在顶上;
+// 顶上左飞镖数、中间名字和累计分(粉)、右边电池样的剩余时间(蓝→橙→红);最后 3 秒正中红色大倒数 3、2、1、0,两侧红刻度;时间到结算。
+// 这里:时间到时累计分 ≥ 100 就扔罐子收它,不够它就跑了(罐子那段归 jar.js)。
 window.GAME = {
-  sys: '火系', name: '侏罗纪世界Alive式·飞镖打靶心', beat: '摇杆追着它挪准星,压到身上点射,正中加分最多', color: '#e8662a', bg: '#0b4f9e', noMe: true,
-  limit: 20,      // 时限(秒,自拟)= 正常一局(约 13~15 秒)+ 约 5 秒
+  sys: '火系', name: '侏罗纪世界Alive式·飞镖打靶心', beat: '摇杆把准星压在它身上,一发一发攒分,正中加分最多', color: '#e8662a', bg: '#0b4f9e', noMe: true, ownTimer: true,
+  limit: 20,      // jar.js 的时限(秒,自拟);这一局自己的计时 15 秒先到
   flashColor: '#ff4fd8',
-  how: ['俯视,它在下面乱跑;右下是摇杆', '按住摇杆挪准星,压到它身上点别处射飞镖', '正中 +19、外圈 +10;攒够 100 就收它'],
-  C: { speed: 80, dash: 170, aim: 240, inner: 14, outer: 40, big: 19, small: 10, need: 100, darts: 10, dartT: 0.15 },
-  STICK: [330, 570, 54],
+  how: ['俯视,准星在正中,它在附近乱走;右边是摇杆', '按住摇杆挪镜头把准星压到它身上,点别处射一支飞镖', '正中 +19、越往外越少;15 秒到时攒够 100 就收它'],
+  C: { round: 15, speed: 35, dash: 95, aim: 230, inner: 18, outer: 72, big: 19, need: 100, darts: 20, dartT: 1.0 },
+  AIM: [210, 380],
+  STICK: [350, 428, 66],
   me: { x: 210, y: 660 },
-  init(R) { this.S = { ph: 'play', t: 0, x: 210, y: 300, a: R.rnd(0, 6.28), turn: 1, dash: 0, rx: 210, ry: 470, sv: null, score: 0, darts: this.C.darts, flying: [], pops: [], fx: [] }; },
-  down(x, y, R) { const S = this.S, C = this.C, k = this.STICK; if (S.ph !== 'play') return;
+  init(R) { this.S = { ph: 'play', t: 0, x: 210 + R.rnd(-40, 40), y: 380 + R.rnd(-30, 30), a: R.rnd(0, 6.28), turn: 1, dash: 0, ox: 0, oy: 0, sv: null, score: 0, darts: this.C.darts, flying: [], pops: [], fx: [], grade: null }; },
+  down(x, y, R) { const S = this.S, k = this.STICK, A = this.AIM; if (S.ph !== 'play') return;
     if (R.dist(x, y, k[0], k[1]) <= k[2] + 16) { this.move(x, y, R, true); return; }
-    if (S.darts <= 0) return; S.darts--; S.flying.push({ x: S.rx, y: S.ry, t: 0 }); R.sfx.pop(); },
+    if (S.darts <= 0 || S.flying.length) return;      // 实录:一次只飞一支
+    S.darts--; S.flying.push({ x: A[0], y: A[1], t: 0 }); R.sfx.pop(); },
   move(x, y, R, d) { const S = this.S, k = this.STICK; if (!d) return; if (!S.sv && R.dist(x, y, k[0], k[1]) > k[2] + 16) return;
     let vx = x - k[0], vy = y - k[1]; const m = Math.hypot(vx, vy); if (m > k[2]) { vx *= k[2] / m; vy *= k[2] / m; } S.sv = [vx / k[2], vy / k[2]]; },
   up() { this.S.sv = null; },
-  update(dt, R) { const S = this.S, C = this.C; S.t += dt;
-    for (const p of S.pops) p.l -= dt; S.pops = S.pops.filter(p => p.l > 0); S.fx = S.fx || []; for (const e of S.fx) e.l -= dt; S.fx = S.fx.filter(e => e.l > 0);
+  score(d) { const C = this.C; if (d <= C.inner) return C.big; if (d > C.outer) return 0; return Math.max(2, Math.round(10 - (d - C.inner) / (C.outer - C.inner) * 8)); },
+  update(dt, R) { const S = this.S, C = this.C, A = this.AIM; S.t += dt;
+    for (const p of S.pops) p.l -= dt; S.pops = S.pops.filter(p => p.l > 0); for (const e of S.fx) e.l -= dt; S.fx = S.fx.filter(e => e.l > 0);
+    if (S.grade) S.grade.l -= dt;
     if (S.ph !== 'play') return;
-    if (S.sv) { S.rx = R.clamp(S.rx + S.sv[0] * C.aim * dt, 20, 400); S.ry = R.clamp(S.ry + S.sv[1] * C.aim * dt, 100, 620); }
-    S.turn -= dt; if (S.turn <= 0) { S.a += R.rnd(-1.4, 1.4); S.turn = R.rnd(0.6, 1.4); if (Math.random() < 0.3) S.dash = 0.6; }
+    // 镜头:摇杆往哪推,场景(它、背景)往反方向挪,准星一直在正中
+    if (S.sv) { const mx = S.sv[0] * C.aim * dt, my = S.sv[1] * C.aim * dt; S.ox += mx; S.oy += my; S.x -= mx; S.y -= my; }      // 落点 = 落地那一刻准星在哪(实录的收圈和爆点都在准星上)
+    S.turn -= dt; if (S.turn <= 0) { S.a += R.rnd(-1.6, 1.6); S.turn = R.rnd(0.5, 1.2); if (Math.random() < 0.25) S.dash = 0.5; }
     S.dash = Math.max(0, S.dash - dt); const sp = S.dash > 0 ? C.dash : C.speed;
     S.x += Math.cos(S.a) * sp * dt; S.y += Math.sin(S.a) * sp * dt;
-    if (S.x < 50 || S.x > 370) { S.a = Math.PI - S.a; S.x = R.clamp(S.x, 50, 370); } if (S.y < 140 || S.y > 500) { S.a = -S.a; S.y = R.clamp(S.y, 140, 500); }
-    for (const f of S.flying) { f.t += dt; if (f.t >= C.dartT && !f.done) { f.done = true; const d = R.dist(f.x, f.y, S.x, S.y);
-        const add = d <= C.inner ? C.big : d <= C.outer ? C.small : 0; S.score += add;
-        S.pops.push({ x: f.x, y: f.y, big: add === C.big, s: add ? '+' + add : '没中', c: add ? '#ff4fd8' : '#ddd', l: 0.8 }); if (add) S.fx.push({ x: f.x, y: f.y, big: add === C.big, l: 0.45 });
-        if (add) { R.sfx.hit(); R.quake = add === C.big ? 0.08 : 0.03; } } }
+    if (S.x < 40 || S.x > 380) { S.a = Math.PI - S.a; S.x = R.clamp(S.x, 40, 380); } if (S.y < 200 || S.y > 600) { S.a = -S.a; S.y = R.clamp(S.y, 200, 600); }
+    for (const f of S.flying) { f.t += dt; if (f.t >= C.dartT && !f.done) { f.done = true; const add = this.score(R.dist(f.x, f.y, S.x, S.y)); S.score += add;
+        S.pops.push({ big: add === C.big, s: add ? '+' + add : '没中', c: add ? '#ff3fd0' : '#dfe8ff', l: 1.0 }); if (add) S.fx.push({ x: f.x, y: f.y, big: add === C.big, l: 0.5 });
+        if (add) { R.sfx.hit(); R.quake = add === C.big ? 0.06 : 0.02; } } }
     S.flying = S.flying.filter(f => !f.done);
-    if (S.score >= C.need) { if (R.throwJar(S.x, S.y)) { S.ph = 'gone'; R.bump(S.x, S.y, 1.12); R.result([{ x: S.x, y: S.y, ok: true }]); } else { S.ph = 'gone'; R.flee(S.x, S.y, '没罐子了'); } return; }
-    if (S.darts <= 0 && !S.flying.length) { S.ph = 'gone'; R.flee(S.x, S.y, '飞镖打完了,它跑了'); } },
-  draw(g, R) { const S = this.S, C = this.C, k = this.STICK; if (!S) return; const T = S.t;
-    // 实录:俯视的蓝色扫描场,中间亮青、四周深蓝,细白斜格线
-    const bg = g.createRadialGradient(210, 360, 30, 210, 360, 460); bg.addColorStop(0, '#2fd0f0'); bg.addColorStop(0.45, '#1590d8'); bg.addColorStop(1, '#0a3c8a');
+    if (S.t >= C.round) { S.ph = 'gone';
+      if (S.score >= C.need) { S.grade = { s: S.score >= 150 ? '很棒!' : '不错!', l: 1.4 }; if (R.throwJar(S.x, S.y)) { R.bump(S.x, S.y, 1.12); R.result([{ x: S.x, y: S.y, ok: true }]); } else R.flee(S.x, S.y, '没罐子了'); }
+      else R.flee(S.x, S.y, '时间到只攒了 ' + S.score + ' 分,它跑了');
+      return; }
+    if (S.darts <= 0 && !S.flying.length && S.score < C.need) { S.ph = 'gone'; R.flee(S.x, S.y, '飞镖打完了,它跑了'); } },
+  draw(g, R) { const S = this.S, C = this.C, k = this.STICK, A = this.AIM; if (!S) return; const T = S.t;
+    // 场:俯视蓝色扫描场,下半中间亮青、上沿和两边深蓝;细白斜格线跟着镜头走
+    const bg = g.createRadialGradient(210, 480, 20, 210, 480, 520); bg.addColorStop(0, '#36d8f4'); bg.addColorStop(0.4, '#1a9fe0'); bg.addColorStop(1, '#0a3f92');
     g.fillStyle = bg; g.fillRect(0, 64, 420, 620);
-    g.strokeStyle = 'rgba(255,255,255,.16)'; g.lineWidth = 1; for (let i = -12; i < 20; i++) { g.beginPath(); g.moveTo(i * 46, 64); g.lineTo(i * 46 + 420, 684); g.stroke(); g.beginPath(); g.moveTo(i * 46 + 420, 64); g.lineTo(i * 46, 684); g.stroke(); }
-    g.strokeStyle = 'rgba(255,255,255,.06)'; g.lineWidth = 2; for (let y = 64 + (T * 40) % 24; y < 684; y += 24) { g.beginPath(); g.moveTo(0, y); g.lineTo(420, y); g.stroke(); }
-    // 它脚下一圈淡白的大圈(实录里跟着它)
-    if (S.ph === 'play') { g.strokeStyle = 'rgba(255,255,255,.18)'; g.lineWidth = 6; g.beginPath(); g.arc(S.x, S.y, 110, 0, 7); g.stroke(); }
-    // 目标:俯视的橙色两足小兽(长尾、细脖、头顶双冠),腿交替摆
-    if (S.ph === 'play') { g.save(); g.translate(S.x, S.y); g.rotate(S.a); const sw = Math.sin(T * (S.dash > 0 ? 26 : 14));
-      g.fillStyle = 'rgba(0,30,60,.25)'; g.beginPath(); g.ellipse(4, 6, 30, 10, 0, 0, 7); g.fill();
-      g.fillStyle = '#c94a1c'; g.strokeStyle = '#c94a1c'; g.lineCap = 'round';
-      g.lineWidth = 4; g.beginPath(); g.moveTo(-2, -6); g.lineTo(-8 + sw * 8, -16); g.stroke(); g.beginPath(); g.moveTo(-2, 6); g.lineTo(-8 - sw * 8, 16); g.stroke();
-      g.fillStyle = '#e8662a'; g.beginPath(); g.moveTo(-8, -7); g.quadraticCurveTo(-30, -3 + sw * 3, -62, sw * 6); g.quadraticCurveTo(-30, 3 + sw * 3, -8, 7); g.fill();
-      g.beginPath(); g.ellipse(0, 0, 16, 8, 0, 0, 7); g.fill();
-      g.lineWidth = 5; g.strokeStyle = '#e8662a'; g.beginPath(); g.moveTo(12, 0); g.lineTo(24, 0); g.stroke();
-      g.beginPath(); g.ellipse(29, 0, 8, 4.5, 0, 0, 7); g.fill();
-      g.strokeStyle = '#ffb36b'; g.lineWidth = 2; g.beginPath(); g.moveTo(24, -2); g.lineTo(32, -6); g.moveTo(24, 2); g.lineTo(32, 6); g.stroke();
-      g.lineWidth = 3; g.strokeStyle = '#c94a1c'; g.beginPath(); g.moveTo(10, -4); g.lineTo(15, -11); g.moveTo(10, 4); g.lineTo(15, 11); g.stroke();
-      g.fillStyle = '#7a2a0c'; g.beginPath(); g.moveTo(-6, 0); g.lineTo(-44, sw * 4); g.lineWidth = 1.5; g.strokeStyle = '#a63c14'; g.stroke(); g.restore(); }
-    // 命中特效:白色爆闪 + 星芒;正中再套粉色双圈
-    for (const e of S.fx) { const q = 1 - e.l / 0.45; g.save(); g.globalAlpha = 1 - q;
-      g.fillStyle = '#fff'; g.beginPath(); g.arc(e.x, e.y, 10 + 14 * (1 - q), 0, 7); g.fill();
-      g.strokeStyle = '#fff'; g.lineWidth = 3; for (let i = 0; i < 8; i++) { const an = i * 0.785 + 0.3, r0 = 12 + 30 * q, r1 = r0 + 16; g.beginPath(); g.moveTo(e.x + Math.cos(an) * r0, e.y + Math.sin(an) * r0); g.lineTo(e.x + Math.cos(an) * r1, e.y + Math.sin(an) * r1); g.stroke(); }
-      if (e.big) { g.strokeStyle = '#ff3fd0'; g.lineWidth = 6; g.beginPath(); g.arc(e.x, e.y, 30 + 10 * q, 0, 7); g.stroke(); g.lineWidth = 4; g.beginPath(); g.arc(e.x, e.y, 50 + 14 * q, 0, 7); g.stroke();
-        g.fillStyle = '#ff3fd0'; g.beginPath(); g.arc(e.x, e.y, 9, 0, 7); g.fill(); }
+    g.save(); g.beginPath(); g.rect(0, 64, 420, 620); g.clip();
+    const sp = 96, sx = ((-S.ox - S.oy) % sp + sp) % sp, sy = ((-S.ox + S.oy) % sp + sp) % sp;
+    g.strokeStyle = 'rgba(255,255,255,.13)'; g.lineWidth = 1.2;
+    for (let i = -10; i < 12; i++) { const c = i * sp + sx; g.beginPath(); g.moveTo(c, 64); g.lineTo(c + 620, 684); g.stroke(); const d = i * sp - sy + 420; g.beginPath(); g.moveTo(d, 64); g.lineTo(d - 620, 684); g.stroke(); }
+    g.fillStyle = 'rgba(200,215,235,.55)'; g.beginPath(); g.roundRect(412, 276, 6, 52, 3); g.fill();
+    // 目标:俯视的橙色两足小兽(长尾黑尖、细脖、头顶双冠),腿交替摆
+    if (S.ph === 'play') { g.save(); g.translate(S.x, S.y); g.rotate(S.a); g.scale(1.3, 1.3); const sw = Math.sin(T * (S.dash > 0 ? 24 : 12));
+      g.fillStyle = 'rgba(0,30,70,.22)'; g.beginPath(); g.ellipse(5, 7, 34, 9, 0, 0, 7); g.fill();
+      g.strokeStyle = '#b8401a'; g.lineCap = 'round'; g.lineWidth = 4;
+      g.beginPath(); g.moveTo(-2, -6); g.lineTo(-8 + sw * 8, -15); g.stroke(); g.beginPath(); g.moveTo(-2, 6); g.lineTo(-8 - sw * 8, 15); g.stroke();
+      g.fillStyle = '#d9561f'; g.beginPath(); g.moveTo(-8, -6); g.quadraticCurveTo(-30, -2 + sw * 3, -52, sw * 5); g.quadraticCurveTo(-30, 2 + sw * 3, -8, 6); g.fill();
+      g.strokeStyle = '#2a1408'; g.lineWidth = 2; g.beginPath(); g.moveTo(-50, sw * 5); g.quadraticCurveTo(-58, sw * 6, -66, sw * 8); g.stroke();
+      g.fillStyle = '#e0602a'; g.beginPath(); g.ellipse(0, 0, 15, 7.5, 0, 0, 7); g.fill();
+      g.strokeStyle = '#e0602a'; g.lineWidth = 5; g.beginPath(); g.moveTo(11, 0); g.lineTo(22, 0); g.stroke();
+      g.fillStyle = '#e0602a'; g.beginPath(); g.ellipse(27, 0, 7.5, 4, 0, 0, 7); g.fill();
+      g.strokeStyle = '#ffb36b'; g.lineWidth = 1.8; g.beginPath(); g.moveTo(22, -2); g.lineTo(30, -5); g.moveTo(22, 2); g.lineTo(30, 5); g.stroke();
+      g.strokeStyle = '#8a2c0e'; g.lineWidth = 1.5; for (let i = -1; i <= 1; i++) { g.beginPath(); g.moveTo(-4 + i * 6, -6); g.lineTo(-2 + i * 6, 6); g.stroke(); }
+      g.lineWidth = 3; g.strokeStyle = '#b8401a'; g.beginPath(); g.moveTo(9, -4); g.lineTo(14, -10); g.moveTo(9, 4); g.lineTo(14, 10); g.stroke(); g.restore(); }
+    // 飞行中的一支:刚射时准星外一圈十字大圈 + 两侧括弧;随后一圈大环从外往落点收;最后从画面下方飞进来一个白色镖
+    for (const f of S.flying) { const q = f.t / C.dartT;
+      if (q < 0.4) { const a = 1 - q / 0.4, r = 114; g.save(); g.globalAlpha = 0.5 + 0.5 * a; g.strokeStyle = '#fff'; g.lineWidth = 4;
+        g.beginPath(); g.arc(f.x, f.y, r, 0, 7); g.stroke();
+        for (let i = 0; i < 4; i++) { const an = i * 1.5708; g.beginPath(); g.moveTo(f.x + Math.cos(an) * r, f.y + Math.sin(an) * r); g.lineTo(f.x + Math.cos(an) * (r - 34), f.y + Math.sin(an) * (r - 34)); g.stroke(); }
+        g.lineWidth = 5; g.beginPath(); g.arc(f.x, f.y, r + 26, -0.3, 0.3); g.stroke(); g.beginPath(); g.arc(f.x, f.y, r + 26, Math.PI - 0.3, Math.PI + 0.3); g.stroke(); g.restore(); }
+      if (q >= 0.3) { const u = (q - 0.3) / 0.7, r = 200 - 150 * u; g.save(); g.globalAlpha = 0.25 + 0.45 * u; g.strokeStyle = '#eaf6ff'; g.lineWidth = 7;
+        g.beginPath(); g.arc(f.x, f.y, r, 0, 7); g.stroke(); g.lineWidth = 3; g.beginPath(); g.arc(f.x, f.y, r + 16, -2.2, -1.5); g.stroke(); g.restore(); }
+      if (q >= 0.55) { const u = (q - 0.55) / 0.45, x0 = f.x + 30, y0 = 760, px = x0 + (f.x - x0) * u, py = y0 + (f.y - y0) * u, sc = 1 - 0.55 * u;
+        g.save(); const gr = g.createLinearGradient(px, py, x0, y0); gr.addColorStop(0, 'rgba(255,255,255,.7)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+        g.strokeStyle = gr; g.lineWidth = 10 * sc; g.beginPath(); g.moveTo(px, py); g.lineTo(x0, y0); g.stroke();
+        g.fillStyle = '#f4f7ff'; g.beginPath(); g.ellipse(px, py, 15 * sc, 26 * sc, -0.1, 0, 7); g.fill(); g.restore(); } }
+    // 命中:白色亮点 + 白圈 + 往右上溅的白芒;正中再套粉色粗圈和外圈
+    for (const e of S.fx) { const q = 1 - e.l / 0.5; g.save(); g.globalAlpha = Math.min(1, 1.6 * (1 - q));
+      const gx = e.x + 34 + 10 * q, gy = e.y - 22 - 8 * q, gl = g.createRadialGradient(gx, gy, 2, gx, gy, 30); gl.addColorStop(0, 'rgba(255,255,255,.95)'); gl.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = gl; g.beginPath(); g.arc(gx, gy, 30, 0, 7); g.fill();
+      g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineCap = 'round'; for (let i = 0; i < 6; i++) { const an = -1.25 + i * 0.26, r0 = 20 + 18 * q, r1 = r0 + 14 + (i % 2) * 12; g.lineWidth = 3 - (i % 2); g.beginPath(); g.moveTo(e.x + Math.cos(an) * r0, e.y + Math.sin(an) * r0); g.lineTo(e.x + Math.cos(an) * r1, e.y + Math.sin(an) * r1); g.stroke(); }
+      if (e.big) { g.strokeStyle = '#ff2fd0'; g.lineWidth = 11; g.beginPath(); g.arc(e.x, e.y, 66 + 6 * q, 0, 7); g.stroke(); g.lineWidth = 3; g.globalAlpha *= 0.7; g.beginPath(); g.arc(e.x, e.y, 84 + 20 * q, 0, 7); g.stroke(); g.globalAlpha = Math.min(1, 1.6 * (1 - q));
+        g.fillStyle = '#ff2fd0'; g.beginPath(); g.arc(e.x, e.y, 15, 0, 7); g.fill(); }
+      else { g.strokeStyle = '#fff'; g.lineWidth = 4; g.beginPath(); g.arc(e.x, e.y, 46, 0, 7); g.stroke(); g.fillStyle = '#fff'; g.beginPath(); g.arc(e.x, e.y, 15, 0, 7); g.fill(); }
       g.restore(); }
-    // 准星:白圈 + 四根向内的刻度 + 两侧括弧 + 小内圈和点
-    const rx = S.rx, ry = S.ry, on = S.ph === 'play' && R.dist(rx, ry, S.x, S.y) <= C.outer;
-    g.strokeStyle = '#fff'; g.lineWidth = 4; g.beginPath(); g.arc(rx, ry, C.outer + 8, 0, 7); g.stroke();
-    g.lineWidth = 3; for (let i = 0; i < 4; i++) { const an = i * 1.5708; g.beginPath(); g.moveTo(rx + Math.cos(an) * (C.outer + 8), ry + Math.sin(an) * (C.outer + 8)); g.lineTo(rx + Math.cos(an) * (C.outer - 10), ry + Math.sin(an) * (C.outer - 10)); g.stroke(); }
-    g.strokeStyle = on ? '#fff' : 'rgba(255,255,255,.55)'; g.lineWidth = 3; g.beginPath(); g.arc(rx, ry, C.outer + 22, -0.35, 0.35); g.stroke(); g.beginPath(); g.arc(rx, ry, C.outer + 22, Math.PI - 0.35, Math.PI + 0.35); g.stroke();
-    g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath(); g.arc(rx, ry, C.inner, 0, 7); g.stroke(); g.fillStyle = '#fff'; g.beginPath(); g.arc(rx, ry, 4, 0, 7); g.fill();
-    // 飞镖:从上方落向准星,越落越小,粉头
-    for (const f of S.flying) { const q = f.t / C.dartT, dy = (1 - q) * 70; g.save(); g.translate(f.x, f.y - dy); g.scale(1.6 - 0.8 * q, 1.6 - 0.8 * q);
-      g.fillStyle = '#ddd'; g.fillRect(-1.5, -14, 3, 14); g.fillStyle = '#ff3fd0'; g.beginPath(); g.moveTo(-4, 0); g.lineTo(4, 0); g.lineTo(0, 7); g.fill();
-      g.fillStyle = '#9ad1ff'; g.beginPath(); g.moveTo(0, -14); g.lineTo(-5, -19); g.lineTo(5, -19); g.fill(); g.restore(); }
-    // 加分字:正中"直接击中!"橙字 + 大号粉色数,外圈只有粉色数
-    for (const p of S.pops) { const yy = p.y - 60 - (0.8 - p.l) * 30;
-      if (p.big) R.label('直接击中!', p.x, yy - 28, 20, '#ff9a3c');
-      R.label(p.s, p.x, yy, p.big ? 30 : 26, p.c); }
-    // 最后 3 秒:正中红色大倒数 + 两侧红刻度
-    const left = this.limit - R.t; if (S.ph === 'play' && left <= 3 && left > 0) { R.label(String(Math.floor(left)), 210, 250, 54, '#e8332a');
-      g.fillStyle = 'rgba(232,51,42,.8)'; for (let y = 150; y < 600; y += 14) { const w = y % 56 < 14 ? 14 : 7; g.fillRect(14, y, w, 2); g.fillRect(406 - w, y, w, 2); } }
-    // 摇杆:深蓝圆盘 + 四个箭头 + 中间白圈
-    g.fillStyle = 'rgba(14,36,70,.85)'; g.beginPath(); g.arc(k[0], k[1], k[2], 0, 7); g.fill();
-    g.strokeStyle = '#fff'; g.lineWidth = 3; for (let i = 0; i < 4; i++) { const an = i * 1.5708, cx = k[0] + Math.cos(an) * (k[2] - 13), cy = k[1] + Math.sin(an) * (k[2] - 13);
+    // 准星:钉在正中,一个小白圈 + 中心白点
+    if (S.ph === 'play') { g.strokeStyle = '#fff'; g.lineWidth = 2.5; g.beginPath(); g.arc(A[0], A[1], 21, 0, 7); g.stroke(); g.fillStyle = '#fff'; g.beginPath(); g.arc(A[0], A[1], 5, 0, 7); g.fill(); }
+    // 最后 3 秒:正中红色大倒数 3、2、1、0 + 两侧红刻度
+    const left = C.round - S.t;
+    if (S.ph === 'play' && left <= 4) { R.label(String(Math.max(0, Math.ceil(left) - 1)), 210, 315, 54, '#e8332a');
+      if (left <= 3) { g.fillStyle = 'rgba(232,51,42,.8)'; for (let y = 215; y < 595; y += 12) { const w = (y - 215) % 48 < 12 ? 14 : 7; g.fillRect(16, y, w, 2); g.fillRect(404 - w, y, w, 2); } } }
+    g.restore();
+    // 摇杆:深蓝圆盘 + 四个小尖角 + 中间白圈
+    g.fillStyle = 'rgba(14,34,64,.82)'; g.beginPath(); g.arc(k[0], k[1], k[2], 0, 7); g.fill();
+    g.strokeStyle = '#fff'; g.lineWidth = 2.5; for (let i = 0; i < 4; i++) { const an = i * 1.5708, cx = k[0] + Math.cos(an) * (k[2] - 14), cy = k[1] + Math.sin(an) * (k[2] - 14);
       g.beginPath(); g.moveTo(cx + Math.cos(an + 2.3) * 7, cy + Math.sin(an + 2.3) * 7); g.lineTo(cx, cy); g.lineTo(cx + Math.cos(an - 2.3) * 7, cy + Math.sin(an - 2.3) * 7); g.stroke(); }
-    const sx = k[0] + (S.sv ? S.sv[0] * k[2] * 0.45 : 0), sy = k[1] + (S.sv ? S.sv[1] * k[2] * 0.45 : 0);
-    g.beginPath(); g.arc(sx, sy, 17, 0, 7); g.stroke();
-    // 顶上:左边飞镖图标 + 剩几支;中间一条暗底,下面粉色累计数
-    g.fillStyle = 'rgba(10,40,90,.6)'; g.beginPath(); g.roundRect(64, 70, 86, 34, 6); g.fill();
-    g.save(); g.translate(82, 87); g.rotate(-0.8); g.fillStyle = '#c9a8ff'; g.fillRect(-3, -12, 6, 18); g.fillStyle = '#ff3fd0'; g.beginPath(); g.moveTo(-4, 6); g.lineTo(4, 6); g.lineTo(0, 13); g.fill(); g.restore();
-    R.label(String(S.darts), 122, 88, 18, '#fff');
-    g.fillStyle = 'rgba(10,40,90,.45)'; g.beginPath(); g.roundRect(165, 74, 90, 22, 11); g.fill();
-    g.fillStyle = '#ff3fd0'; g.beginPath(); g.roundRect(165, 74, 90 * Math.min(1, S.score / C.need), 22, 11); g.fill();
-    R.label('目标 ' + C.need, 210, 85, 12, '#fff');
-    R.label(String(S.score), 210, 116, 26, '#ff4fd8'); },
-  tip(R) { const S = this.S; if (S.ph !== 'play') return ''; return R.dist(S.rx, S.ry, S.x, S.y) <= this.C.outer ? '压住了!点别处射' : '按住右下摇杆,把准星挪到它身上'; },
+    const tx = k[0] + (S.sv ? S.sv[0] * k[2] * 0.45 : 0), ty = k[1] + (S.sv ? S.sv[1] * k[2] * 0.45 : 0);
+    g.lineWidth = 3; g.beginPath(); g.arc(tx, ty, 20, 0, 7); g.stroke();
+    // 顶上一排:左 飞镖瓶 + 剩几支;中 名字 + 暗条 + 粉色累计分;右 电池样剩余时间(蓝→橙→红,从左往右耗)
+    g.save(); g.translate(30, 142); g.rotate(-0.6); g.fillStyle = '#8f6cf0'; g.beginPath(); g.roundRect(-6, -13, 12, 22, 3); g.fill(); g.fillStyle = '#d9ccff'; g.fillRect(-3, -18, 6, 6);
+    g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.beginPath(); g.roundRect(-6, -13, 12, 22, 3); g.stroke(); g.restore();
+    R.label(String(S.darts), 46, 144, 15, '#fff', true, 'left');
+    R.label('它', 210, 140, 13, '#fff');
+    g.fillStyle = 'rgba(10,30,70,.55)'; g.beginPath(); g.roundRect(162, 152, 96, 20, 8); g.fill();
+    R.label(String(S.score), 210, 188, 22, '#ff3fd0');
+    const fr = S.ph === 'play' ? Math.max(0, left / C.round) : 0, bc = fr > 0.55 ? '#1aa8ff' : fr > 0.28 ? '#f5a623' : '#e8332a';
+    g.fillStyle = '#05080f'; g.fillRect(352, 133, 54, 20); g.strokeStyle = 'rgba(220,235,255,.8)'; g.lineWidth = 1.5; g.strokeRect(352, 133, 54, 20);
+    g.fillStyle = bc; g.fillRect(406 - 54 * fr, 133, 54 * fr, 20);
+    // 加分字:统一出在顶上分数下面,往上飘、渐隐;正中多一行橙色"直接击中!"
+    for (const p of S.pops) { const q = 1 - p.l, yy = 256 - q * 14; g.save(); g.globalAlpha = p.l > 0.5 ? 1 : p.l * 2;
+      if (p.big) R.label('直接击中!', 210, yy - 30, 20, '#ff8a2a');
+      R.label(p.s, 210, yy, 30, p.c); g.restore(); }
+    if (S.grade && S.grade.l > 0) { const q = 1 - S.grade.l / 1.4; g.save(); g.globalAlpha = Math.min(1, S.grade.l * 2);
+      g.fillStyle = 'rgba(8,40,100,.45)'; g.beginPath(); g.arc(210, 420, 70 + 30 * Math.min(1, q * 3), 0, 7); g.fill(); g.strokeStyle = '#eaf6ff'; g.lineWidth = 3; g.stroke();
+      R.label(String(S.score), 210, 422, 30 + 18 * Math.min(1, q * 3), '#fff'); R.label(S.grade.s, 210, 290, 40, '#eaf6ff'); g.restore(); }
+  },
+  tip(R) { const S = this.S; if (S.ph !== 'play') return ''; return R.dist(this.AIM[0], this.AIM[1], S.x, S.y) <= this.C.outer ? (S.flying.length ? '飞镖在路上…' : '压住了!点别处射') : '按住右边摇杆,把它挪到准星下'; },
 };
 </script>
 <script src="jar.js"></script>

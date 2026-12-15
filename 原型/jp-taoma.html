@@ -9,123 +9,171 @@ canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*7
 </style></head><body>
 <canvas id="c" width="420" height="740"></canvas>
 <script>
-// 电系 · 荒野大镖客2式·套索驯野马。12-15 用户逐项看实录后选定,照 clips/荒野大镖客2.mp4 做。数都是自拟。
-// 实录(10 秒,看了 8 帧):玩家站在草原上"召唤马来引起它的注意",野马朝人走过来;套索套上它脖子;玩家边走近边"安抚",马抬头立住、慢慢安静。
-//   片里没拍到骑马和上马,这里不做;以片里玩家的操作为准。
-// 这里:点远处的它 = 唤它过来;它走近后从你身上往它拖、松手甩套索;套住后按住它 = 走近安抚,它要扬蹄时松手,安抚满了点它扔罐子。
+// 电系 · 荒野大镖客2式·套索驯野马。12-15 照 clips/荒野大镖客2.mp4 逐 0.5 秒 1V1 复刻(画面全用自画几何图形,数都是自拟)。
+// 实录时间线(10 秒):0~4 秒左上提示"唤它注意",野马从远处朝人走来(人的鞍马从右边跑出画面);
+//   约 3.5 秒人甩套索,4 秒套上脖子、马猛地仰头;4.5~10 秒人伸手"安抚",马被牵着一步步走近、越来越大,
+//   镜头跟着往下压、往右转(地平线升到画面顶、那棵树往左移);8.5~9.5 秒马甩头(左一下右一下)。片里没拍到上马,这里不做。
+// 操作照实录:点它 = 唤它过来;从你身上往它拖、松手甩套索;套住后按住它安抚(它走近一步步变大);甩头时松手;安抚满了点它扔罐子。
 window.GAME = {
-  sys: '电系', name: '荒野大镖客2式·套索驯马', beat: '唤它过来、甩套索、按住安抚,扬蹄时松手', color: '#f2d03b', bg: '#b59a55',
-  limit: 15,      // 时限(秒,自拟)= 正常一局(约 9~10 秒)+ 约 5 秒
+  sys: '电系', name: '荒野大镖客2式·套索驯马', beat: '唤它过来、甩套索、按住安抚,甩头时松手', color: '#f2d03b', bg: '#b59a55',
+  limit: 15,      // 时限(秒,自拟)= 正常一局(约 10 秒)+ 约 5 秒
   flashColor: '#fff27a',
-  me: { x: 210, y: 600 },
-  how: ['点远处的它,唤它过来', '它走近后,从你身上往它拖、松手甩套索', '套住后按住它安抚;它扬蹄时松手,满了点它扔罐子'],
-  C: { far: 190, near: 380, walkT: 1.6, sway: 70, ropeR: 48, minDrag: 50, calmT: 2.4, rearEvery: [1.0, 1.6], warn: 0.5, rear: 0.6, rearLoss: 0.35, hitR: 56 },
-  init(R) { this.S = { ph: 'play', t: 0, mode: 'graze', x: 210, y: this.C.far, mt: 0, rope: null, drag: null, calm: 0, hold: false, rear: 0, warn: 0, nextRear: 1.2, miss: [], fly: null }; },
-  down(x, y, R) { const S = this.S, C = this.C; if (S.ph !== 'play') return;
-    const onHorse = R.dist(x, y, S.x, S.y - 20) <= C.hitR;
-    if (S.mode === 'graze') { if (onHorse) { S.mode = 'come'; S.mt = 0; R.sfx.di(); R.say('它抬头看你,走过来了', '#fff6c8'); } else S.miss.push({ x, y, l: 0.4 }); return; }
-    if (S.mode === 'aim') { if (R.dist(x, y, R.me.x, R.me.y - 26) <= 60) S.drag = { x, y }; else R.say('从你身上往它拖', '#fff6c8'); return; }
-    if (S.mode === 'calm') { if (onHorse) S.hold = true; else S.miss.push({ x, y, l: 0.4 }); return; }
-    if (S.mode === 'tame') { if (!onHorse) { S.miss.push({ x, y, l: 0.4 }); return; }
-      if (!R.throwJar(S.x, S.y - 20)) return; S.ph = 'gone'; R.bump(S.x, S.y - 20, 1.12); R.result([{ x: S.x, y: S.y - 20, ok: true }]); } },
-  move(x, y, R, isDown) { const S = this.S; if (S.drag) { S.drag.x = x; S.drag.y = y; } },
+  me: { x: 150, y: 470 },
+  how: ['点远处的它,唤它过来', '它走近后,从你身上往它拖、松手甩套索', '套住后按住它安抚;它甩头时松手,满了点它扔罐子'],
+  // 照实录逐 0.5 秒量的位置:p = 走过来的进度(0~1,约 3.8 秒),z = 套上后被牵近的程度(0~1,安抚涨 z,甩头时它自己冲近一截)
+  //   每行 [进度, 马蹄高度 f(占游戏区), 马高 h, 地平线高度, 坡顶树的横向位置]
+  TP: [[0, 0.60, 0.15, 0.35, 0.58], [1, 0.68, 0.26, 0.31, 0.56]],
+  TZ: [[0, 0.70, 0.26, 0.30, 0.55], [0.2, 0.75, 0.34, 0.27, 0.52], [0.42, 0.74, 0.40, 0.24, 0.50], [0.64, 0.74, 0.47, 0.20, 0.46], [0.8, 0.80, 0.56, 0.16, 0.42], [0.92, 0.94, 0.76, 0.12, 0.36], [1, 0.97, 0.82, 0.10, 0.33]],
+  lerp(T, v) { for (let i = 1; i < T.length; i++) if (v <= T[i][0] || i === T.length - 1) { const a = T[i - 1], b = T[i], k = Math.max(0, Math.min(1, (v - a[0]) / (b[0] - a[0]))); return a.map((x, j) => x + (b[j] - x) * k); } },
+  C: { x0: 0.52, walkT: 3.8, lunge: 0.12, ropeR: 0.75, minDrag: 50, calmT: 4.7, shakeAt: 0.8, warn: 0.3, rear: 1.0, rearLoss: 0.3, startle: 0.5 },
+  Y(f) { return 64 + f * 604; }, X(f) { return f * 420; },
+  init(R) { const C = this.C; this.S = { ph: 'play', t: 0, mode: 'stand', x: this.X(C.x0), p: 0, z: 0, extra: 0, y: 0, rope: false, drag: null, fly: null, calm: 0, hold: false, warn: 0, rear: 0, shook: false, startle: 0, miss: [] }; this.geo(); },
+  row() { const S = this.S; return S.rope ? this.lerp(this.TZ, S.z) : this.lerp(this.TP, S.p); },
+  geo() { const S = this.S, r = this.row(), u = r[2] * 604 / 3.03, feet = this.Y(r[1]);      // 马高 h(占游戏区),u = 画马的单位
+    S.f = r[1]; S.hz = r[3]; S.tree = r[4]; S.u = u; S.chest = feet - 1.38 * u; S.y = S.chest; S.top = feet - 3.03 * u; S.feet = feet; return u; },
+  onHorse(x, y) { const S = this.S; return Math.abs(x - S.x) <= Math.max(40, 0.75 * S.u) && y >= S.top - 20 && y <= S.feet + 10; },
+  down(x, y, R) { const S = this.S; if (S.ph !== 'play') return;
+    if (S.mode === 'stand') { if (this.onHorse(x, y)) { S.mode = 'come'; R.sfx.di(); } else S.miss.push({ x, y, l: 0.4 }); return; }
+    if (S.mode === 'come') { if (x < 240 && y > this.hatY() - 40) S.drag = { x, y }; else if (this.onHorse(x, y)) R.say('从你身上往它拖', '#fff6c8'); else S.miss.push({ x, y, l: 0.4 }); return; }
+    if (S.mode === 'calm') { if (this.onHorse(x, y)) S.hold = true; else S.miss.push({ x, y, l: 0.4 }); return; }
+    if (S.mode === 'tame') { if (!this.onHorse(x, y)) { S.miss.push({ x, y, l: 0.4 }); return; }
+      if (!R.throwJar(S.x, S.chest)) return; S.ph = 'gone'; R.bump(S.x, S.chest, 1.08); R.result([{ x: S.x, y: S.chest, ok: true }]); } },
+  move(x, y, R) { const S = this.S; if (S.drag) { S.drag.x = x; S.drag.y = y; } },
   up(x, y, R) { const S = this.S, C = this.C; S.hold = false;
-    if (S.mode === 'aim' && S.drag) { const sx = R.me.x, sy = R.me.y - 26, d = R.dist(x, y, sx, sy); S.drag = null;
+    if (S.mode === 'come' && S.drag) { const [sx, sy] = this.hand0(), d = R.dist(x, y, sx, sy); S.drag = null;
       if (d < C.minDrag) { R.say('拖远一点再松手', '#fff6c8'); return; }
-      const k = R.dist(S.x, S.y - 20, sx, sy) / d, tx = sx + (x - sx) * k, ty = sy + (y - sy) * k;      // 套索飞到和它一样远的地方
-      S.fly = { tx, ty, t: 0 }; R.sfx.whoosh(); } },
+      const nx = S.x, ny = S.chest - 0.5 * S.u, k = R.dist(nx, ny, sx, sy) / d;
+      S.fly = { tx: sx + (x - sx) * k, ty: sy + (y - sy) * k, t: 0 }; R.sfx.whoosh(); } },
   update(dt, R) { const S = this.S, C = this.C; S.t += dt;
     for (const m of S.miss) m.l -= dt; S.miss = S.miss.filter(m => m.l > 0);
     if (S.ph !== 'play') return;
-    if (S.mode === 'graze') { S.x = 210 + Math.sin(S.t * 0.8) * 30; return; }
-    if (S.mode === 'come') { S.mt += dt; const k = Math.min(1, S.mt / C.walkT); S.y = C.far + (C.near - C.far) * k; S.x += (210 - S.x) * dt * 2;
-      if (k >= 1) { S.mode = 'aim'; S.mt = 0; R.say('够近了,甩套索', '#fff6c8'); } return; }
-    if (S.mode === 'aim') { S.mt += dt; S.x = 210 + Math.sin(S.mt * 1.6) * C.sway;      // 它在你面前左右踱步
-      if (S.fly) { S.fly.t += dt; if (S.fly.t >= 0.3) { const hit = R.dist(S.fly.tx, S.fly.ty, S.x, S.y - 20) <= C.ropeR; S.fly = null;
-        if (hit) { S.mode = 'calm'; S.rope = true; R.sfx.hit(); R.quake = 0.12; for (let i = 0; i < 14; i++) R.bits.push({ x: S.x, y: S.y - 34, vx: R.rnd(-160, 160), vy: R.rnd(-220, -40), c: i % 2 ? '#e8d49a' : '#d8c08a', l: 0.6, s: 4 }); R.say('套住了!按住它安抚', '#fff27a'); }
-        else { R.sfx.net(); R.say('套空了,再甩', '#ffd0c8'); } } } return; }
+    S.startle = Math.max(0, S.startle - dt);
+    if (S.mode === 'stand') { this.geo(); return; }
+    if (S.mode === 'come') { S.p = Math.min(1, S.p + dt / C.walkT); S.x = this.X(C.x0) + Math.sin(S.t * 1.3) * 4; this.geo();
+      if (S.fly) { S.fly.t += dt; if (S.fly.t >= 0.35) { const hit = R.dist(S.fly.tx, S.fly.ty, S.x, S.chest - 0.5 * S.u) <= Math.max(36, C.ropeR * S.u); S.fly = null;
+        if (hit) { S.mode = 'calm'; S.rope = true; S.startle = C.startle; R.sfx.hit(); R.quake = 0.12;
+          for (let i = 0; i < 12; i++) R.bits.push({ x: S.x, y: S.feet, vx: R.rnd(-140, 140), vy: R.rnd(-160, -30), c: i % 2 ? '#e8d49a' : '#c9ad6e', l: 0.6, s: 4 }); }
+        else { R.sfx.net(); R.say('套空了,再甩', '#ffd0c8'); } } }
+      return; }
     if (S.mode === 'calm') {
-      if (S.rear > 0) { S.rear -= dt; if (S.hold) { S.calm = Math.max(0, S.calm - C.rearLoss * dt / C.rear); R.quake = Math.max(R.quake, 0.06); } if (S.rear <= 0) S.nextRear = R.rnd(C.rearEvery[0], C.rearEvery[1]); }
-      else if (S.warn > 0) { S.warn -= dt; if (S.warn <= 0) { S.rear = C.rear; R.sfx.hum(); R.quake = Math.max(R.quake, 0.1); for (let i = 0; i < 10; i++) R.bits.push({ x: S.x + R.rnd(-30, 30), y: S.y + 30, vx: R.rnd(-120, 120), vy: R.rnd(-160, -40), c: '#cbb27a', l: 0.7, s: 6 }); } }
-      else { S.nextRear -= dt; if (S.nextRear <= 0) { S.warn = C.warn; R.sfx.di(); } }
-      if (S.hold && S.rear <= 0) { S.calm += dt / C.calmT; if (Math.random() < dt * 3) R.sfx.step(); }
-      S.x += (210 - S.x) * dt * 3;
-      if (S.calm >= 1) { S.calm = 1; S.mode = 'tame'; S.hold = false; R.sfx.win(); R.say('它安静了,点它扔罐子', '#fff27a'); } } },
-  // 12-15 照实录画:金黄干草原 + 蓝天白云 + 地平线一棵树;镜头在人背后偏上(过肩);深棕马脸上一道白;UI 左上提示框、左下圆小地图、右下按键提示
-  horse(g, x, y, u, o) {      // 正面朝你的马:y = 胸口,u = 大小;o.down 低头吃草,o.rear 扬蹄,o.walk 走路
-    g.save(); if (o.rear) { g.translate(x, y + 1.4 * u); g.rotate(Math.sin(o.t * 30) * 0.05); g.translate(-x, -y - 1.4 * u - 0.5 * u); }
-    const legC = '#2e1a10', bodyC = '#4a2a18', st = o.walk ? Math.sin(o.t * 12) * 0.12 * u : 0;
-    g.fillStyle = 'rgba(0,0,0,.22)'; g.beginPath(); g.ellipse(x, y + 1.42 * u, 0.7 * u, 0.14 * u, 0, 0, 7); g.fill();
-    g.strokeStyle = legC; g.lineCap = 'round'; g.lineWidth = 0.15 * u;      // 后腿(远)
-    g.beginPath(); g.moveTo(x - 0.22 * u, y + 0.3 * u); g.lineTo(x - 0.24 * u, y + 1.3 * u - st); g.moveTo(x + 0.22 * u, y + 0.3 * u); g.lineTo(x + 0.24 * u, y + 1.3 * u + st); g.stroke();
-    g.fillStyle = bodyC; g.beginPath(); g.ellipse(x, y + 0.15 * u, 0.5 * u, 0.55 * u, 0, 0, 7); g.fill();      // 胸和身子
-    g.strokeStyle = bodyC; g.lineWidth = 0.2 * u; g.beginPath();      // 前腿(近);扬蹄时抬起来
-    if (o.rear) { g.moveTo(x - 0.3 * u, y + 0.4 * u); g.lineTo(x - 0.5 * u, y - 0.1 * u); g.moveTo(x + 0.3 * u, y + 0.4 * u); g.lineTo(x + 0.55 * u, y); }
-    else { g.moveTo(x - 0.32 * u, y + 0.4 * u); g.lineTo(x - 0.34 * u, y + 1.38 * u + st); g.moveTo(x + 0.32 * u, y + 0.4 * u); g.lineTo(x + 0.34 * u, y + 1.38 * u - st); }
-    g.stroke(); g.fillStyle = '#e8e0d0'; if (!o.rear) { g.fillRect(x - 0.42 * u, y + 1.2 * u + st, 0.16 * u, 0.12 * u); }      // 白蹄
-    const hy = o.down ? y + 0.45 * u : y - 1.05 * u;      // 头的中心
-    g.fillStyle = bodyC; g.beginPath(); g.moveTo(x - 0.32 * u, y - 0.25 * u); g.lineTo(x - 0.16 * u, hy - 0.2 * u); g.lineTo(x + 0.16 * u, hy - 0.2 * u); g.lineTo(x + 0.32 * u, y - 0.25 * u); g.fill();      // 脖子
-    g.fillStyle = '#1e120b'; g.beginPath(); g.moveTo(x - 0.05 * u, y - 0.3 * u); g.lineTo(x - 0.08 * u, hy - 0.4 * u); g.lineTo(x + 0.08 * u, hy - 0.4 * u); g.lineTo(x + 0.05 * u, y - 0.3 * u); g.fill();      // 鬃毛
-    g.fillStyle = '#3e2214'; g.beginPath(); g.ellipse(x, hy, 0.2 * u, 0.42 * u, 0, 0, 7); g.fill();      // 长脸
-    g.beginPath(); g.moveTo(x - 0.17 * u, hy - 0.32 * u); g.lineTo(x - 0.12 * u, hy - 0.6 * u); g.lineTo(x - 0.05 * u, hy - 0.36 * u); g.moveTo(x + 0.17 * u, hy - 0.32 * u); g.lineTo(x + 0.12 * u, hy - 0.6 * u); g.lineTo(x + 0.05 * u, hy - 0.36 * u); g.fill();      // 耳朵
-    g.fillStyle = '#f1ece2'; g.beginPath(); g.ellipse(x, hy - 0.02 * u, 0.055 * u, 0.32 * u, 0, 0, 7); g.fill();      // 脸上一道白
-    g.fillStyle = '#111'; g.beginPath(); g.arc(x - 0.17 * u, hy - 0.12 * u, 0.04 * u, 0, 7); g.arc(x + 0.17 * u, hy - 0.12 * u, 0.04 * u, 0, 7); g.fill();
-    g.restore(); return hy;
+      if (S.rear > 0) { S.rear -= dt; S.extra = Math.min(C.lunge, S.extra + C.lunge * dt / C.rear); if (S.hold) { S.calm = Math.max(0, S.calm - C.rearLoss * dt / C.rear); R.quake = Math.max(R.quake, 0.06); } }
+      else if (S.warn > 0) { S.warn -= dt; if (S.warn <= 0) { S.rear = C.rear; R.sfx.hum(); R.quake = Math.max(R.quake, 0.08); for (let i = 0; i < 8; i++) R.bits.push({ x: S.x + R.rnd(-30, 30), y: S.feet, vx: R.rnd(-120, 120), vy: R.rnd(-160, -40), c: '#cbb27a', l: 0.6, s: 5 }); } }
+      else if (!S.shook && S.calm >= C.shakeAt) { S.shook = true; S.warn = C.warn; R.sfx.di(); }
+      if (S.hold && S.rear <= 0 && S.warn <= 0 && S.startle <= 0) { S.calm += dt / C.calmT; if (Math.random() < dt * 3) R.sfx.step(); }
+      S.calm = Math.min(1, S.calm); S.z = Math.min(1, S.calm + S.extra); S.x += (this.X(C.x0) - S.x) * dt * 3; this.geo();
+      if (S.calm >= 1) { S.mode = 'tame'; S.hold = false; R.sfx.win(); R.say('它安静了,点它扔罐子', '#fff27a'); } } },
+  cam() { const S = this.S; return Math.max(0, Math.min(1, (0.35 - S.hz) / 0.25)); },      // 镜头往下压的程度:0 = 开头,1 = 马到跟前
+  hatY() { return this.Y(0.57 + 0.06 * this.cam()); },
+  hand0() { return [168, this.hatY() + 62]; },
+  horse(g, x, chest, u, o) {      // 正面朝你的深棕马:x, chest = 胸口;o.down 低头吃草,o.up 仰头(0~1),o.turn 甩头(-1~1),o.walk 走路
+    g.save();
+    const legC = '#24150d', bodyC = '#3a2216', st = o.walk ? Math.sin(o.t * 9) * 0.1 * u : 0;
+    g.fillStyle = 'rgba(0,0,0,.25)'; g.beginPath(); g.ellipse(x, chest + 1.4 * u, 0.55 * u, 0.1 * u, 0, 0, 7); g.fill();
+    g.strokeStyle = legC; g.lineCap = 'round'; g.lineWidth = 0.13 * u;      // 后腿(远)
+    g.beginPath(); g.moveTo(x - 0.2 * u, chest + 0.3 * u); g.lineTo(x - 0.22 * u, chest + 1.32 * u - st); g.moveTo(x + 0.2 * u, chest + 0.3 * u); g.lineTo(x + 0.22 * u, chest + 1.32 * u + st); g.stroke();
+    g.fillStyle = '#ece6da'; g.fillRect(x + 0.15 * u, chest + 1.1 * u + st, 0.14 * u, 0.2 * u);      // 一只白袜
+    g.fillStyle = bodyC; g.beginPath(); g.ellipse(x, chest + 0.12 * u, 0.42 * u, 0.55 * u, 0, 0, 7); g.fill();      // 胸和身子
+    g.strokeStyle = bodyC; g.lineWidth = 0.17 * u; g.beginPath();      // 前腿(近)
+    g.moveTo(x - 0.24 * u, chest + 0.4 * u); g.lineTo(x - 0.26 * u, chest + 1.38 * u + st); g.moveTo(x + 0.24 * u, chest + 0.4 * u); g.lineTo(x + 0.26 * u, chest + 1.38 * u - st); g.stroke();
+    g.fillStyle = '#e8e0d0'; g.fillRect(x - 0.34 * u, chest + 1.2 * u + st, 0.16 * u, 0.16 * u);      // 白蹄
+    const up = o.up || 0, tn = o.turn || 0, hx = x + tn * 0.28 * u, hy = o.down ? chest + 0.45 * u : chest - 1.15 * u - up * 0.55 * u;      // 头的中心
+    g.fillStyle = bodyC; g.beginPath(); g.moveTo(x - 0.28 * u, chest - 0.2 * u); g.lineTo(hx - 0.15 * u, hy - 0.1 * u); g.lineTo(hx + 0.15 * u, hy - 0.1 * u); g.lineTo(x + 0.28 * u, chest - 0.2 * u); g.fill();      // 脖子
+    g.fillStyle = '#140b06'; g.beginPath(); g.moveTo(x + 0.02 * u, chest - 0.25 * u); g.lineTo(hx - 0.04 * u + tn * 0.1 * u, hy - 0.4 * u); g.lineTo(hx + 0.24 * u, hy - 0.25 * u); g.lineTo(x + 0.3 * u, chest - 0.1 * u); g.fill();      // 鬃毛(甩向一边)
+    g.save(); g.translate(hx, hy); g.rotate(tn * 0.45);
+    g.fillStyle = '#301c11'; g.beginPath(); g.ellipse(0, 0, 0.14 * u, 0.32 * u, 0, 0, 7); g.fill();      // 长脸
+    g.beginPath(); g.moveTo(-0.12 * u, -0.24 * u); g.lineTo(-0.09 * u, -0.46 * u); g.lineTo(-0.03 * u, -0.27 * u); g.moveTo(0.12 * u, -0.24 * u); g.lineTo(0.09 * u, -0.46 * u); g.lineTo(0.03 * u, -0.27 * u); g.fill();      // 耳朵
+    g.fillStyle = '#f1ece2'; g.beginPath(); g.moveTo(-0.05 * u, -0.3 * u); g.lineTo(0.05 * u, -0.3 * u); g.lineTo(0.07 * u, 0.26 * u); g.lineTo(-0.07 * u, 0.26 * u); g.fill();      // 脸上一道白
+    if (o.mouth) { g.fillStyle = '#b06a6a'; g.beginPath(); g.ellipse(0, 0.32 * u, 0.07 * u, 0.045 * u, 0, 0, 7); g.fill(); }
+    g.fillStyle = '#0a0a0a'; g.beginPath(); g.arc(-0.13 * u, -0.08 * u, 0.03 * u, 0, 7); g.arc(0.13 * u, -0.08 * u, 0.03 * u, 0, 7); g.fill();
+    g.restore(); g.restore(); return [x + tn * 0.1 * u, chest - 0.45 * u - up * 0.2 * u];      // 返回脖子上套绳的点
   },
-  cowboy(g, x, y, R, aim, spin) {      // 背后过肩的人:帽子、深色外套、背上一杆枪;手朝 aim 伸,手里一卷绳
-    R.me = { x, y }; R.meDrawn = true; const S = this.S;
-    g.save(); g.strokeStyle = '#3a2a1c'; g.lineWidth = 4; g.beginPath(); g.moveTo(x - 30, y + 4); g.lineTo(x - 12, y - 72); g.stroke();      // 背上的枪
-    g.fillStyle = '#3c4034'; g.beginPath(); g.moveTo(x - 34, y + 40); g.lineTo(x - 30, y - 38); g.quadraticCurveTo(x, y - 52, x + 30, y - 38); g.lineTo(x + 34, y + 40); g.fill();      // 外套
-    g.fillStyle = '#2a2d24'; g.fillRect(x - 3, y - 40, 6, 70);
-    g.fillStyle = '#c9b89a'; g.beginPath(); g.ellipse(x, y - 47, 9, 6, 0, 0, 7); g.fill();      // 后脖子
-    const sx = x + 26, sy = y - 34, to = aim || [x + 40, y - 10], d = R.dist(sx, sy, to[0], to[1]) || 1, hx = sx + (to[0] - sx) / d * 26, hy = sy + (to[1] - sy) / d * 26;
-    g.strokeStyle = '#d9cdb5'; g.lineWidth = 8; g.lineCap = 'round'; g.beginPath(); g.moveTo(sx, sy); g.lineTo(hx, hy); g.stroke();      // 白衬衫袖子
-    g.fillStyle = '#6b4a2c'; g.beginPath(); g.arc(hx, hy, 5, 0, 7); g.fill();      // 手套
-    g.fillStyle = '#5a4630'; g.beginPath(); g.ellipse(x, y - 58, 30, 9, 0, 0, 7); g.fill();      // 帽檐
-    g.fillStyle = '#4a3826'; g.beginPath(); g.ellipse(x, y - 64, 16, 11, 0, Math.PI, 0); g.fill(); g.fillRect(x - 16, y - 64, 32, 4);
-    g.fillStyle = '#2a1e14'; g.fillRect(x - 16, y - 62, 32, 3);
-    g.strokeStyle = '#d8c08a'; g.lineWidth = 2;
-    if (spin) { const a = R.t * 14; g.beginPath(); g.moveTo(hx, hy); g.lineTo(hx + Math.cos(a) * 22, hy - 30 + Math.sin(a) * 7); g.stroke(); g.beginPath(); g.ellipse(hx, hy - 30, 22, 7, 0, 0, 7); g.stroke(); }      // 头顶转圈的绳圈
-    else if (!S.rope && !S.fly) { g.beginPath(); g.arc(hx + 4, hy + 6, 7, 0, 7); g.stroke(); g.beginPath(); g.arc(hx + 4, hy + 6, 4, 0, 7); g.stroke(); }      // 手里一卷绳
-    g.restore(); return [hx, hy];
+  cowboy(g, R, hand, coil, spin) {      // 背后偏左过肩的人:宽檐帽、深绿马甲、白衬衫袖、斜挎皮带、背上一杆枪;hand = 右手位置
+    const x = 118, y = this.hatY(); R.me = { x: 150, y: y + 90 }; R.meDrawn = true;
+    g.save(); g.lineCap = 'round';
+    g.strokeStyle = '#2a1d12'; g.lineWidth = 6; g.beginPath(); g.moveTo(38, 680); g.lineTo(62, y + 6); g.stroke();      // 背上的枪托和枪管
+    g.strokeStyle = '#5b3a20'; g.lineWidth = 9; g.beginPath(); g.moveTo(34, 690); g.lineTo(46, y + 150); g.stroke();
+    g.fillStyle = '#3d463a'; g.beginPath(); g.moveTo(22, 690); g.lineTo(40, y + 60); g.quadraticCurveTo(x, y + 26, 196, y + 58); g.lineTo(212, 690); g.fill();      // 马甲
+    g.strokeStyle = '#4a2e1a'; g.lineWidth = 12; g.beginPath(); g.moveTo(60, y + 52); g.lineTo(196, y + 150); g.stroke();      // 斜挎皮带
+    g.fillStyle = '#b8a07a'; g.beginPath(); g.ellipse(x + 6, y + 28, 15, 9, 0, 0, 7); g.fill();      // 后脖子
+    const sx = 192, sy = y + 66;
+    g.strokeStyle = '#d6d0c2'; g.lineWidth = 22; g.beginPath(); g.moveTo(sx, sy); g.lineTo(hand[0], hand[1]); g.stroke();      // 白衬衫袖子
+    g.fillStyle = '#4a3020'; g.beginPath(); g.arc(hand[0], hand[1], 11, 0, 7); g.fill();      // 皮手套
+    g.fillStyle = '#4f473e'; g.beginPath(); g.ellipse(x, y + 4, 58, 15, -0.08, 0, 7); g.fill();      // 帽檐
+    g.fillStyle = '#5e554a'; g.beginPath(); g.ellipse(x - 2, y - 6, 32, 20, -0.08, Math.PI, 0); g.fill(); g.fillRect(x - 34, y - 8, 64, 8);
+    g.fillStyle = '#2b241d'; g.fillRect(x - 33, y - 3, 62, 5);
+    g.fillStyle = '#b9ab90'; for (let i = 0; i < 6; i++) { g.beginPath(); g.arc(x - 26 + i * 10, y - 1, 1.6, 0, 7); g.fill(); }      // 帽带上的钉
+    g.strokeStyle = '#e4dcc6'; g.lineWidth = 2;
+    if (spin) { const a = R.t * 14; g.beginPath(); g.moveTo(hand[0], hand[1]); g.lineTo(hand[0] + Math.cos(a) * 26, hand[1] - 40 + Math.sin(a) * 8); g.stroke(); g.beginPath(); g.ellipse(hand[0], hand[1] - 40, 26, 8, 0, 0, 7); g.stroke(); }      // 头顶转圈的绳圈
+    else if (coil) { for (const r of [12, 9, 6]) { g.beginPath(); g.arc(hand[0] + 6, hand[1] + 4, r, 0, 7); g.stroke(); } }      // 手里一卷绳
+    g.restore();
   },
-  draw(g, R) { const S = this.S, C = this.C; if (!S) return; const W = R.W, HZ = 168;
-    let gr = g.createLinearGradient(0, 64, 0, HZ); gr.addColorStop(0, '#5f86b8'); gr.addColorStop(1, '#b9cbe0'); g.fillStyle = gr; g.fillRect(-40, 0, W + 80, HZ);      // 天
-    g.fillStyle = 'rgba(255,255,255,.75)'; for (const [cx, cy, r] of [[60, 120, 18], [84, 114, 22], [110, 122, 15], [330, 104, 14], [352, 98, 19], [378, 106, 13]]) { g.beginPath(); g.arc(cx, cy, r, 0, 7); g.fill(); }      // 云
-    g.fillStyle = '#8796a6'; g.beginPath(); g.moveTo(-40, HZ); g.lineTo(-40, 150); g.lineTo(40, 140); g.lineTo(120, 154); g.lineTo(240, 150); g.lineTo(340, 144); g.lineTo(460, 152); g.lineTo(460, HZ); g.fill();      // 远山
-    gr = g.createLinearGradient(0, HZ - 4, 0, R.H); gr.addColorStop(0, '#cdb36c'); gr.addColorStop(0.35, '#d6bb72'); gr.addColorStop(1, '#a98843'); g.fillStyle = gr; g.fillRect(-40, HZ - 6, W + 80, R.H);      // 金黄干草地
-    g.fillStyle = '#2f4a26'; g.beginPath(); g.arc(300, HZ - 16, 15, 0, 7); g.arc(288, HZ - 10, 11, 0, 7); g.arc(314, HZ - 9, 11, 0, 7); g.fill(); g.fillRect(298, HZ - 10, 4, 6);      // 地平线那棵树
+  greyHorse(g, x, y, s, t) {      // 你自己的鞍马(侧面朝右跑、灰白、鞍上驮着包),开头从右边跑出画面
+    g.save(); g.lineCap = 'round'; const k = Math.sin(t * 18) * 16 * s;
+    g.strokeStyle = '#a9a299'; g.lineWidth = 8 * s; g.beginPath(); g.moveTo(x - 36 * s, y + 12 * s); g.lineTo(x - 50 * s - k, y + 60 * s); g.moveTo(x + 36 * s, y + 12 * s); g.lineTo(x + 46 * s + k, y + 60 * s); g.stroke();      // 远侧腿
+    g.fillStyle = '#d4cfc7'; g.beginPath(); g.ellipse(x, y, 56 * s, 24 * s, 0, 0, 7); g.fill();      // 身子
+    g.strokeStyle = '#c9c3b9'; g.lineWidth = 9 * s; g.beginPath(); g.moveTo(x - 30 * s, y + 12 * s); g.lineTo(x - 36 * s + k, y + 62 * s); g.moveTo(x + 30 * s, y + 12 * s); g.lineTo(x + 40 * s - k, y + 62 * s); g.stroke();      // 近侧腿
+    g.fillStyle = '#d4cfc7'; g.beginPath(); g.moveTo(x + 36 * s, y - 16 * s); g.lineTo(x + 66 * s, y - 52 * s); g.lineTo(x + 80 * s, y - 44 * s); g.lineTo(x + 56 * s, y + 4 * s); g.fill();      // 脖子
+    g.beginPath(); g.ellipse(x + 80 * s, y - 42 * s, 18 * s, 9 * s, 0.5, 0, 7); g.fill();      // 头
+    g.fillStyle = '#6d665d'; g.beginPath(); g.moveTo(x + 40 * s, y - 20 * s); g.lineTo(x + 66 * s, y - 54 * s); g.lineTo(x + 60 * s, y - 56 * s); g.lineTo(x + 34 * s, y - 22 * s); g.fill();      // 鬃
+    g.strokeStyle = '#8b847a'; g.lineWidth = 6 * s; g.beginPath(); g.moveTo(x - 54 * s, y - 8 * s); g.quadraticCurveTo(x - 72 * s, y + 6 * s, x - 70 * s, y + 30 * s); g.stroke();      // 尾巴
+    g.fillStyle = '#5a3a22'; g.beginPath(); g.roundRect(x - 30 * s, y - 38 * s, 50 * s, 24 * s, 6 * s); g.fill(); g.fillStyle = '#3e2a1a'; g.beginPath(); g.ellipse(x - 26 * s, y - 14 * s, 14 * s, 18 * s, 0, 0, 7); g.fill();      // 鞍和包
+    g.restore();
+  },
+  draw(g, R) { const S = this.S, C = this.C; if (!S) return; const W = R.W, BOT = 676, c = this.cam(), px = (S.tree - 0.58) * 420, hz = this.Y(S.hz);
+    let gr = g.createLinearGradient(0, 0, 0, hz); gr.addColorStop(0, '#2f4258'); gr.addColorStop(1, '#93a5b5'); g.fillStyle = gr; g.fillRect(-40, 0, W + 80, hz + 2);      // 天:上深下浅的灰蓝
+    g.fillStyle = 'rgba(214,206,194,.8)'; for (const [cx, cy, r] of [[-10, -70, 46], [40, -56, 34], [80, -40, 24], [250, -60, 16], [272, -66, 20], [296, -58, 14], [380, -96, 22], [404, -90, 16]]) { g.beginPath(); g.arc(cx + px * 0.3, hz + cy, r, 0, 7); g.fill(); }      // 云
+    g.fillStyle = '#7f8fa0'; g.beginPath(); g.moveTo(-40, hz); g.lineTo(200 + px, hz - 6); g.lineTo(300 + px, hz - 14); g.lineTo(420, hz - 10); g.lineTo(560, hz - 4); g.lineTo(560, hz + 4); g.lineTo(-40, hz + 4); g.fill();      // 远山
+    g.fillStyle = '#2c3a2e'; g.beginPath(); g.moveTo(-40, hz + 6); for (let i = 0; i <= 10; i++) g.lineTo(-40 + i * 18 + px, hz - 14 - (i % 2) * 6 + i * 1.6); g.lineTo(150 + px, hz + 6); g.fill();      // 左边山上一片深色松林
+    gr = g.createLinearGradient(0, hz - 4, 0, BOT); gr.addColorStop(0, '#d2b46e'); gr.addColorStop(0.3, '#c9a65c'); gr.addColorStop(1, '#9c7a3a'); g.fillStyle = gr;      // 金黄干草坡
+    g.beginPath(); g.moveTo(-40, BOT); g.lineTo(-40, hz + 2); g.quadraticCurveTo(120 + px, hz - 10, 250 + px, hz - 2); g.quadraticCurveTo(380 + px, hz + 4, 560, hz + 8); g.lineTo(560, BOT); g.fill();
+    const tx = 244 + px, ty = hz - 6, tr = 22 + 8 * c;      // 坡顶那棵树
+    g.fillStyle = '#26361f'; g.beginPath(); g.arc(tx, ty - tr, tr * 1.1, 0, 7); g.arc(tx - tr, ty - tr * 0.5, tr * 0.8, 0, 7); g.arc(tx + tr, ty - tr * 0.5, tr * 0.8, 0, 7); g.fill(); g.fillRect(tx - 2, ty - 6, 4, 8);
     g.lineCap = 'round';
-    for (let i = 0; i < 70; i++) { const gy = HZ + 4 + ((i * 131) % 97) / 97 * (R.H - HZ), k = (gy - HZ) / (R.H - HZ), gx = ((i * 263) % 460) - 20, h = 4 + 22 * k;      // 草丛,近大远小
-      g.strokeStyle = i % 3 ? 'rgba(120,90,40,.55)' : 'rgba(240,222,160,.7)'; g.lineWidth = 1 + 1.5 * k; g.beginPath();
-      for (let j = -1; j <= 1; j++) { g.moveTo(gx + j * 3 * (k + .3), gy); g.lineTo(gx + j * 7 * (k + .3), gy - h); } g.stroke(); }
-    for (const [bx, by, br] of [[60, 230, 9], [330, 250, 11], [380, 330, 15], [40, 420, 18], [250, 215, 7], [140, 300, 10]]) { g.fillStyle = '#5c7436'; g.beginPath(); g.arc(bx, by, br, Math.PI, 0); g.arc(bx - br * .7, by, br * .6, Math.PI, 0); g.arc(bx + br * .7, by, br * .6, Math.PI, 0); g.fill(); }      // 绿灌木
-    const sx = R.me.x, sy = R.me.y - 26, hyC = S.y - 20, sc = 0.6 + 0.4 * (S.y - C.far) / (C.near - C.far), u = 40 * sc;
-    if (S.mode === 'aim' && S.drag) { g.strokeStyle = 'rgba(255,255,255,.7)'; g.setLineDash([6, 6]); g.lineWidth = 2; g.beginPath(); g.moveTo(sx, sy); g.lineTo(S.drag.x, S.drag.y); g.stroke(); g.setLineDash([]); }
+    const gy = d => hz + 6 + d * d * (BOT - hz - 6), gx = (bx, d) => bx + px * (0.6 + 0.4 * d);      // 地面上的点:d = 0 远、1 近
+    for (let i = 0; i < 220; i++) { const d = ((i * 131) % 197) / 197, y = gy(d), x = gx(((i * 263) % 560) - 70, d), h = 3 + 30 * d;      // 草丛,近大远小
+      g.strokeStyle = i % 4 === 0 ? 'rgba(238,218,156,.6)' : i % 4 === 1 ? 'rgba(90,64,30,.45)' : 'rgba(160,124,62,.55)'; g.lineWidth = 0.8 + 1.6 * d; g.beginPath();
+      for (let j = -1; j <= 1; j++) { g.moveTo(x + j * 3 * (d + .3), y); g.lineTo(x + j * 7 * (d + .3), y - h); } g.stroke(); }
+    for (const [bx, d, br, col] of [[40, 0.18, 12, '#56603f'], [120, 0.12, 9, '#5c6447'], [262, 0.2, 13, '#56603f'], [330, 0.16, 11, '#5c6447'], [396, 0.22, 12, '#56603f'], [306, 0.34, 15, '#7d9a34'], [150, 0.3, 11, '#5c6447'], [372, 0.42, 16, '#56603f']]) {      // 灌木(一丛亮黄绿)
+      const x = gx(bx, d), y = gy(d), r = br * (0.6 + 1.4 * d + 0.6 * c); g.fillStyle = col; g.beginPath(); g.arc(x, y, r, Math.PI, 0); g.arc(x - r * .7, y, r * .6, Math.PI, 0); g.arc(x + r * .7, y, r * .6, Math.PI, 0); g.fill(); }
+    if (S.t < 2.8) { const fx = 382 + px + S.t * 14, fy = this.Y(0.55); g.fillStyle = '#2e1c12'; g.beginPath(); g.ellipse(fx, fy, 12, 8, 0, 0, 7); g.fill(); g.fillRect(fx - 9, fy, 3, 12); g.fillRect(fx + 6, fy, 3, 12); g.beginPath(); g.ellipse(fx + 12, fy - 6, 5, 4, 0.6, 0, 7); g.fill(); }      // 远处另一匹野马
     let neck = null;
     if (S.ph === 'play') {
-      const jx = S.rear > 0 ? Math.sin(S.t * 50) * 4 : 0;
-      this.horse(g, S.x + jx, hyC + 0.1 * u, u, { down: S.mode === 'graze', rear: S.rear > 0, walk: S.mode === 'come' || S.mode === 'aim', t: S.t });
-      neck = [S.x + jx, hyC + 0.1 * u - (S.rear > 0 ? 0.9 * u : 0.35 * u)];
-      if (S.rope) { g.strokeStyle = '#d8c08a'; g.lineWidth = 2.5; g.beginPath(); g.ellipse(neck[0], neck[1], 0.3 * u, 0.1 * u, 0, 0, 7); g.stroke(); }      // 套在脖子上的绳圈
-      if (S.warn > 0) R.label('!', S.x + 40, hyC - 50, 30, '#ff6b5a');
-      if (S.rear > 0) R.label('扬蹄!', S.x, hyC - 76, 18, '#ff6b5a');
-      if (S.mode === 'aim') { g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 2; g.beginPath(); g.arc(S.x, hyC, C.ropeR, 0, 7); g.stroke(); }
-      if (S.mode === 'calm' || S.mode === 'tame') { g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(S.x - 50, hyC - 66, 100, 8); g.fillStyle = S.mode === 'tame' ? '#7be07b' : '#fff27a'; g.fillRect(S.x - 50, hyC - 66, 100 * S.calm, 8); R.label('安抚', S.x - 66, hyC - 62, 12, '#fff'); } }
-    const hand = this.cowboy(g, sx, R.me.y, R, S.drag ? [S.drag.x, S.drag.y] : (S.rope && neck ? neck : (S.mode === 'graze' || S.mode === 'come' ? [sx + 30, sy - 60] : null)), !!S.drag);
-    if (S.rope && neck && S.ph === 'play') { g.strokeStyle = '#d8c08a'; g.lineWidth = 2.5; g.beginPath(); g.moveTo(hand[0], hand[1]); g.quadraticCurveTo((hand[0] + neck[0]) / 2, (hand[1] + neck[1]) / 2 + (S.hold ? 4 : 24), neck[0], neck[1]); g.stroke(); }      // 牵着的绳:按住时绷紧
-    if (S.fly) { const k = S.fly.t / 0.3, fx = hand[0] + (S.fly.tx - hand[0]) * k, fy = hand[1] + (S.fly.ty - hand[1]) * k - Math.sin(k * 3.14) * 40;
-      g.strokeStyle = '#d8c08a'; g.lineWidth = 2; g.beginPath(); g.moveTo(hand[0], hand[1]); g.quadraticCurveTo((hand[0] + fx) / 2, (hand[1] + fy) / 2 - 30, fx, fy); g.stroke(); g.beginPath(); g.ellipse(fx, fy, 16, 9, k * 2, 0, 7); g.stroke(); }
+      const rear = S.rear > 0 ? 1 - S.rear / C.rear : -1, st = S.startle > 0 ? Math.sin((1 - S.startle / C.startle) * Math.PI) : 0;
+      let turn = 0, up = st;
+      if (rear >= 0) { turn = Math.sin(rear * Math.PI * 2) * -0.9; up = 0.35 * Math.sin(rear * Math.PI); }      // 甩头:先左后右
+      else if (S.warn > 0) turn = -0.2;
+      for (const [a, b, v] of [[2.9, 3.5, -0.5], [5.0, 5.5, -0.4]]) if (S.t >= a && S.t < b) turn = v * Math.sin((S.t - a) / (b - a) * Math.PI);      // 走着偶尔扭一下头
+      neck = this.horse(g, S.x, S.chest, S.u, { down: S.mode === 'stand', up, turn, mouth: rear >= 0, walk: S.mode === 'come' || (S.hold && S.rear <= 0 && S.warn <= 0), t: S.t });
+      if (S.rope) { g.strokeStyle = '#e4dcc6'; g.lineWidth = 1.5; g.beginPath(); g.ellipse(neck[0], neck[1], 0.17 * S.u, 0.05 * S.u, 0.15, 0, 7); g.stroke(); }      // 套在脖子上的绳圈
+    }
+    if (S.t < 1.4) this.greyHorse(g, this.X(0.62) + S.t * 210, this.Y(0.6), 1.2, S.t);
+    for (let i = 0; i < 9; i++) { const x = 190 + ((i * 97) % 200), y = 610 + ((i * 53) % 60), h = 60 + (i * 37) % 70;      // 前景几根枯草秆
+      g.strokeStyle = 'rgba(70,46,26,.75)'; g.lineWidth = 2; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + 4, y - h / 2, x + (i % 2 ? 6 : -4), y - h); g.stroke(); g.fillStyle = '#5a3a20'; g.beginPath(); g.ellipse(x + (i % 2 ? 6 : -4), y - h, 3, 5, 0, 0, 7); g.fill(); }
+    const hy0 = this.hatY(); let hand = this.hand0(), coil = !S.rope && !S.fly;
+    if (S.drag) hand = [168 + (S.drag.x - 168) * 0.15, hy0 + 30];
+    else if (S.rope && neck) hand = [S.hold ? 206 : 196, hy0 + (S.hold ? 54 : 70)];      // 套上后伸手安抚
+    else if (S.mode === 'come' && S.t > 1.4 && S.t < 2.2) hand = [176, hy0 + 40];      // 举起绳卷
+    this.cowboy(g, R, hand, coil, !!S.drag);
+    if (S.drag) { g.strokeStyle = 'rgba(255,255,255,.7)'; g.setLineDash([6, 6]); g.lineWidth = 2; g.beginPath(); g.moveTo(hand[0], hand[1]); g.lineTo(S.drag.x, S.drag.y); g.stroke(); g.setLineDash([]); }
+    if (S.rope && neck && S.ph === 'play') { g.strokeStyle = '#e4dcc6'; g.lineWidth = 2; g.beginPath(); g.moveTo(hand[0], hand[1]); g.quadraticCurveTo((hand[0] + neck[0]) / 2, Math.max(hand[1], neck[1]) + (S.hold ? 6 : 40), neck[0], neck[1]); g.stroke(); }      // 牵着的绳:按住时绷紧
+    if (S.fly) { const [hx, hy] = this.hand0(), k = S.fly.t / 0.35, fx = hx + (S.fly.tx - hx) * k, fy = hy + (S.fly.ty - hy) * k - Math.sin(k * 3.14) * 50;
+      g.strokeStyle = '#e4dcc6'; g.lineWidth = 2; g.beginPath(); g.moveTo(hx, hy); g.quadraticCurveTo((hx + fx) / 2, (hy + fy) / 2 - 30, fx, fy); g.stroke(); g.beginPath(); g.ellipse(fx, fy, 18, 7, 0, 0, 7); g.stroke(); }
     for (const m of S.miss) { g.strokeStyle = 'rgba(255,255,255,' + m.l * 2 + ')'; g.lineWidth = 3; g.beginPath(); g.arc(m.x, m.y, 18 + (0.4 - m.l) * 40, 0, 7); g.stroke(); }
-    // 实录式 UI:左上黑底提示框、左下圆形小地图 + 上面一排小圆、右下"按键 + 动作"提示
-    if (S.ph === 'play' && (S.mode === 'graze' || S.mode === 'come')) { g.fillStyle = 'rgba(0,0,0,.7)'; g.beginPath(); g.roundRect(8, 166, 150, 24, 3); g.fill(); R.label('召唤马来引起它的注意。', 14, 178, 12, '#eee', false, 'left'); }
-    g.fillStyle = 'rgba(0,0,0,.45)'; g.beginPath(); g.arc(44, 598, 32, 0, 7); g.fill(); g.fillStyle = '#c8b88c'; g.beginPath(); g.arc(44, 598, 29, 0, 7); g.fill();
-    g.strokeStyle = '#8a7650'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(20, 610); g.quadraticCurveTo(44, 590, 70, 584); g.stroke(); g.fillStyle = '#fff'; g.beginPath(); g.moveTo(44, 591); g.lineTo(49, 604); g.lineTo(39, 604); g.fill();
-    for (let i = 0; i < 4; i++) { g.strokeStyle = '#ddd'; g.lineWidth = 1.5; g.beginPath(); g.arc(20 + i * 14, 556, 5, 0, 7); g.stroke(); g.fillStyle = '#fff'; g.beginPath(); g.arc(20 + i * 14, 556, 2, 0, 7); g.fill(); }
-    const act = S.ph !== 'play' ? '' : { graze: '召唤', come: '召唤', aim: '甩套索', calm: '安抚', tame: '扔罐子' }[S.mode];
-    if (act) { R.label(act, 386, 612, 12, '#fff', true, 'right'); g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.beginPath(); g.arc(400, 612, 7, 0, 7); g.stroke(); if (S.hold) { g.fillStyle = '#fff'; g.beginPath(); g.arc(400, 612, 4, 0, 7); g.fill(); } } },
+    // 实录式 UI(位置照实录,图形自画):左上黑底提示条;左下圆形小地图 + 上面一排状态小圆;右下"动作 + 按键"两行
+    if (S.ph === 'play' && S.t < 4 && !S.rope) { g.fillStyle = 'rgba(0,0,0,.72)'; g.beginPath(); g.roundRect(8, 152, 158, 24, 4); g.fill(); R.label('吹声口哨,让它注意到你。', 14, 164, 12, '#eee', false, 'left'); }
+    const n = S.t < 2 ? 5 : 3, icons = ['heart', 'bolt', 'eye', 'heart', 'bolt'];
+    for (let i = 0; i < n; i++) { const ix = 18 + i * 17, iy = 512; g.fillStyle = 'rgba(20,20,20,.75)'; g.beginPath(); g.arc(ix, iy, 7, 0, 7); g.fill(); g.strokeStyle = '#eee'; g.lineWidth = 1.2; g.stroke(); g.fillStyle = '#fff';
+      if (icons[i] === 'heart') { g.beginPath(); g.arc(ix - 1.6, iy - 1, 1.8, 0, 7); g.arc(ix + 1.6, iy - 1, 1.8, 0, 7); g.moveTo(ix - 3.4, iy - 0.5); g.lineTo(ix, iy + 3.4); g.lineTo(ix + 3.4, iy - 0.5); g.fill(); }
+      else if (icons[i] === 'bolt') { g.beginPath(); g.moveTo(ix + 1, iy - 4); g.lineTo(ix - 2.5, iy + 0.5); g.lineTo(ix, iy + 0.5); g.lineTo(ix - 1, iy + 4); g.lineTo(ix + 2.5, iy - 0.5); g.lineTo(ix, iy - 0.5); g.fill(); }
+      else { g.beginPath(); g.ellipse(ix, iy, 3.6, 2.2, 0, 0, 7); g.fill(); g.fillStyle = '#222'; g.beginPath(); g.arc(ix, iy, 1.2, 0, 7); g.fill(); } }
+    g.fillStyle = 'rgba(0,0,0,.55)'; g.beginPath(); g.arc(42, 576, 34, 0, 7); g.fill(); g.fillStyle = '#d3c49c'; g.beginPath(); g.arc(42, 576, 31, 0, 7); g.fill();      // 小地图
+    g.strokeStyle = '#9a8660'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(16, 590); g.quadraticCurveTo(40, 572, 66, 560); g.moveTo(30, 552); g.lineTo(48, 600); g.stroke(); g.fillStyle = '#fff'; g.beginPath(); g.moveTo(42, 570); g.lineTo(46, 581); g.lineTo(38, 581); g.fill();
+    const on = (S.mode === 'calm' || S.mode === 'tame') && S.ph === 'play';
+    R.label('安抚', 392, 598, 12, on ? '#fff' : 'rgba(255,255,255,.45)', true, 'right'); g.strokeStyle = on ? '#fff' : 'rgba(255,255,255,.45)'; g.lineWidth = 1.3; g.beginPath(); g.arc(404, 598, 6, 0, 7); g.stroke(); if (S.hold) { g.fillStyle = '#fff'; g.beginPath(); g.arc(404, 598, 3, 0, 7); g.fill(); } if (S.calm > 0) { g.strokeStyle = S.mode === 'tame' ? '#7be07b' : '#fff'; g.lineWidth = 2.5; g.beginPath(); g.arc(404, 598, 9, -Math.PI / 2, -Math.PI / 2 + 6.283 * S.calm); g.stroke(); }      // 安抚进度:按键外一圈
+    g.strokeStyle = 'rgba(255,255,255,.6)'; g.lineWidth = 1; g.beginPath(); g.moveTo(330, 610); g.lineTo(412, 610); g.stroke();
+    R.label(S.rope ? '野马 · 已套住' : '野马', 390, 624, 12, '#fff', true, 'right'); g.fillStyle = 'rgba(255,255,255,.85)'; g.beginPath(); g.arc(404, 624, 7, 0, 7); g.fill(); g.fillStyle = '#333'; g.beginPath(); g.arc(404, 624, 3, 0, 7); g.fill(); },
   tip(R) { const S = this.S; if (S.ph !== 'play') return '';
-    return { graze: '点远处的它,唤它过来', come: '它在走过来…', aim: '从你身上往它拖,松手甩套索', calm: S.rear > 0 || S.warn > 0 ? '它要扬蹄,松手!' : '按住它安抚', tame: '点它扔罐子' }[S.mode] || ''; },
+    return { stand: '点远处的它,唤它过来', come: S.f < 0.63 ? '它在走过来…从你身上往它拖,松手甩套索' : '从你身上往它拖,松手甩套索', calm: S.rear > 0 || S.warn > 0 ? '它在甩头,松手!' : S.startle > 0 ? '套住了!' : '按住它安抚,它会一步步走近', tame: '点它扔罐子' }[S.mode] || ''; },
 };
 </script>
 <script src="jar.js"></script>

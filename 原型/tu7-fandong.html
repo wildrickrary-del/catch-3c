@@ -10,93 +10,150 @@ canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*7
 <canvas id="c" width="420" height="740"></canvas>
 <script>
 // 土系 · 看冒耳翻洞。12-15 用户逐项看实录后选定,照 clips/mini_看冒耳翻洞.mp4 做。数都是自拟。
-// 实录:第 0~1 秒地上土包拱起、它钻出来露个头;第 2~7 秒它在地下拱出一道土痕,角色跟着土痕走;第 8~10 秒在土堆处翻出来。
-// 这里:开局它冒一下耳朵就钻下去,地上留一道土痕;按住拖着沿土痕跟;它停下会拱起一个土堆、露出两只耳朵约 2 秒,
-//   你在土堆跟前时右下出"翻"键,翻到 = 扔罐子;没赶到它就再钻走一段(土痕留 3 秒就淡掉,别跟丢)。
+// 12-15 照实录逐帧复刻(1V1):镜头在人背后、跟着人走,人一直在画面正中;地平线在上方,夜里深绿草地,人头顶后方一株发蓝光的大花。
+// 实录时间线:0~1 秒它在人右脚边炸起一团黄土钻出来;1.5~4 秒它在地面上、贴着人右边往前走;4.5~7 秒它钻进土里(6 秒人身上闪一圈金光),
+//   一团黄土贴着人右边往前拱,人跟着走;7.5 秒土团停下,画面右侧(人胸口高)出一条横的"翻"提示;8 秒点它,提示变金、
+//   土里迸出红光、土团散掉;8.5 秒地上留个黑洞,洞上方浮一个菱形标记。
+// 这里:按住往哪拖人往哪走(往上拖 = 往前);它停下时你在跟前,点右边那条"翻"= 扔罐子;没赶上它约 2 秒后再钻走一段。
 window.GAME = {
-  sys: '土系', name: '看冒耳翻洞', beat: '沿土痕跟住,土堆冒耳朵时赶到跟前翻', color: '#b9875a', bg: '#1e3a24',
-  limit: 15,      // 时限(秒,自拟)= 正常一局(约 8~10 秒,实录 10 秒)+ 约 5 秒;到点算逃走,见 jar.js
+  sys: '土系', name: '看冒耳翻洞', beat: '跟住那团黄土,它停下冒耳朵时赶到跟前翻', color: '#b9875a', bg: '#18301f',
+  limit: 15,      // 时限(秒,自拟)= 正常一局(约 7~10 秒,实录 8 秒翻到)+ 约 5 秒;到点算逃走,见 jar.js
   flashColor: '#ffd54a',
-  how: ['它冒一下耳朵就钻进土里,地上留一道土痕', '按住往哪拖,你就往哪跑,沿土痕跟住它', '土堆冒耳朵时你在跟前,点右下"翻"扔罐子'],
-  C: { run: 200, dig: 105, pop: 1.0, first: [4, 5], again: [2, 3], ears: 2.0, trail: 3.0, near: 70 },
-  BTN: [290, 560, 120, 70],
-  me: { x: 210, y: 600 },
-  init(R) { this.S = { ph: 'play', t: 0, x: R.rnd(120, 300), y: 300, a: Math.random() * 6.28, mode: 'pop', mt: this.C.pop, turn: 0.8, trail: [], tt: 0, px: 210, py: 600, fx: null, mov: 0 }; },
-  near() { const S = this.S; return R.dist(S.px, S.py - 10, S.x, S.y) <= this.C.near; },
-  down(x, y, R) { const S = this.S, b = this.BTN; if (S.ph !== 'play') return;
-    if (S.mode === 'ears' && this.near() && x > b[0] && x < b[0] + b[2] && y > b[1] && y < b[1] + b[3]) {
-      if (!R.throwJar(S.x, S.y)) return; S.ph = 'gone'; S.hole = [S.x, S.y + 6]; R.bump(S.x, S.y, 1.12); R.quake = 0.14; R.sfx.pu();
-      for (let i = 0; i < 16; i++) R.bits.push({ x: S.x + R.rnd(-14, 14), y: S.y, vx: R.rnd(-220, 220), vy: R.rnd(-360, -120), c: i % 3 ? '#8a6236' : '#c49a5e', l: 0.8, s: R.rnd(4, 8) });      /* 翻起的土块 */ R.result([{ x: S.x, y: S.y - 6, ok: true }]); return; }
+  how: ['它从土里钻出来,贴着你走一段,再钻进土里拱着走', '按住往哪拖,你就往哪走(往上拖 = 往前),跟住那团黄土', '土团停下冒耳朵时你在跟前,点右边"翻"扔罐子'],
+  // 镜头:F 焦距、HC 镜头高、DP 镜头在人身后多远、HY 地平线(屏幕 y)
+  V: { F: 400, HC: 2.5, DP: 2.63, HY: 160 },
+  C: { run: 2.4, walk: 0.95, dig: 1.05, emerge: 1.4, walkT: 3.1, first: [3.2, 3.3], again: [2, 3], ears: 2.0, near: 1.5 },
+  PILL: [262, 352, 158, 32],      // 右侧"翻"提示条(屏幕坐标),整条都能点
+  me: { x: 210, y: 430 },
+  init(R) { this.S = { ph: 'play', t: 0, pxw: 0, pzw: 0, cx: 0, wx: 0.62, wz: 0.25, a: Math.PI / 2, mode: 'emerge', mt: this.C.emerge, turn: 0.6,
+    puffs: [], pt: 0, fx: null, mov: 0, hole: null, press: 0, spark: [], seen: false, x: 300, y: 520 }; },
+  // 地面上一点 (wx, wz)、离地 h 米 → 屏幕
+  P(wx, wz, h) { const S = this.S, V = this.V, dz = Math.max(0.4, wz - (S.pzw - V.DP)), k = V.F / dz; return { x: 210 + (wx - S.cx) * k, y: V.HY + (V.HC - (h || 0)) * k, k, dz }; },
+  dW() { const S = this.S; return Math.hypot(S.pxw - S.wx, S.pzw - S.wz); },
+  near() { return this.dW() <= this.C.near; },
+  inPill(x, y) { const b = this.PILL; return x > b[0] - 6 && x < b[0] + b[2] + 6 && y > b[1] - 10 && y < b[1] + b[3] + 10; },
+  down(x, y, R) { const S = this.S; if (S.ph !== 'play') return;
+    if (S.mode === 'ears' && this.near() && this.inPill(x, y)) {
+      const q = this.P(S.wx, S.wz, 0.15); if (!R.throwJar(q.x, q.y)) return;
+      S.ph = 'gone'; S.press = 0.6; S.hole = [S.wx, S.wz]; S.fx = null; R.quake = 0.14; R.sfx.pu();
+      for (let i = 0; i < 18; i++) R.bits.push({ x: q.x + R.rnd(-20, 20), y: q.y, vx: R.rnd(-240, 240), vy: R.rnd(-380, -120), c: i % 3 ? '#8a6236' : '#c49a5e', l: 0.8, s: R.rnd(4, 9) });      // 翻起的土块
+      for (let i = 0; i < 10; i++) S.spark.push({ x: q.x + R.rnd(-18, 18), y: q.y - R.rnd(0, 30), vx: R.rnd(-60, 60), vy: R.rnd(-120, -20), l: 0.7 });      // 土里迸出的红光
+      R.result([{ x: q.x, y: q.y - 10, ok: true }]); return; }
     S.fx = [x, y]; },
   move(x, y, R, d) { if (d && this.S.fx) this.S.fx = [x, y]; },
   up() { this.S.fx = null; },
+  puff(R, big) { const S = this.S; S.puffs.push({ x: S.wx + R.rnd(-0.22, 0.22), z: S.wz + R.rnd(-0.15, 0.15), r: R.rnd(0.18, 0.32) * (big ? 1.5 : 1), l: 1, L: big ? 1.1 : 0.8, h: R.rnd(0.12, 0.42) }); },
   update(dt, R) { const S = this.S, C = this.C; S.t += dt;
-    for (const p of S.trail) p.l -= dt; S.trail = S.trail.filter(p => p.l > 0);
+    for (const p of S.puffs) { p.l -= dt / p.L; p.h += dt * 0.5; p.r += dt * 0.25; } S.puffs = S.puffs.filter(p => p.l > 0);
+    for (const p of S.spark) { p.l -= dt; p.x += p.vx * dt; p.y += p.vy * dt; } S.spark = S.spark.filter(p => p.l > 0);
+    S.press = Math.max(0, S.press - dt);
+    S.cx += (S.pxw - S.cx) * Math.min(1, dt * 4);      // 镜头跟人(略慢半拍)
+    const q = this.P(S.wx, S.wz, 0); S.x = q.x; S.y = q.y;      // 给 jar.js 到点逃走时用的屏幕位置
     if (S.ph !== 'play') return;
     S.mov = Math.max(0, S.mov - dt);
-    if (S.fx) { const d = R.dist(S.px, S.py, S.fx[0], S.fx[1]); if (d > 3) { const st = Math.min(d, C.run * dt); S.px += (S.fx[0] - S.px) / d * st; S.py += (S.fx[1] - S.py) / d * st; S.mov = 0.1;
-      S.px = R.clamp(S.px, 30, 390); S.py = R.clamp(S.py, 170, 630); S.stp = (S.stp || 0) - dt; if (S.stp <= 0) { S.stp = 0.25; R.sfx.step(); } } }
+    if (S.fx) { const dx = S.fx[0] - 210, dy = S.fx[1] - 430, d = Math.hypot(dx, dy); if (d > 14) {      // 摇杆:以人为中心,往上拖 = 往前
+      S.pxw += dx / d * C.run * dt; S.pzw += -dy / d * C.run * dt; S.mov = 0.1; S.pxw = R.clamp(S.pxw, -7, 7);
+      S.stp = (S.stp || 0) - dt; if (S.stp <= 0) { S.stp = 0.3; R.sfx.step(); } } }
     S.mt -= dt;
-    if (S.mode === 'pop') { if (S.mt <= 0) { S.mode = 'dig'; S.mt = R.rnd(C.first[0], C.first[1]); R.sfx.pu(); } }
-    else if (S.mode === 'dig') { S.turn -= dt; if (S.turn <= 0) { S.a += (Math.random() < 0.5 ? -1 : 1) * R.rnd(0.5, 1.3); S.turn = R.rnd(0.7, 1.3); }
-      S.x += Math.cos(S.a) * C.dig * dt; S.y += Math.sin(S.a) * C.dig * dt;
-      if (S.x < 50 || S.x > 370) { S.a = Math.PI - S.a; S.x = R.clamp(S.x, 50, 370); } if (S.y < 190 || S.y > 580) { S.a = -S.a; S.y = R.clamp(S.y, 190, 580); }
-      S.tt -= dt; if (S.tt <= 0) { S.tt = 0.05; S.trail.push({ x: S.x + R.rnd(-3, 3), y: S.y + R.rnd(-3, 3), l: C.trail, ox: R.rnd(-1, 1) }); }
-      if (S.mt <= 0) { S.mode = 'ears'; S.mt = C.ears; R.quake = 0.06; R.sfx.pu(); } }
-    else if (S.mode === 'ears') { if (S.mt <= 0) { S.mode = 'dig'; S.mt = R.rnd(C.again[0], C.again[1]); R.sfx.pu(); R.say('没赶上,它又钻走了', '#ffd0c8'); } } },
-  // 12-15 照实录画:夜里的草地(深绿地面、远处深蓝天和树影、发蓝光的花),背后视角;它在地下拱时扬起一路黄土;冒头是棕色大耳小兽;翻到时土块炸开、留个黑洞
-  deco() { if (this.D) return this.D; let sd = 7; const r = () => (sd = (sd * 16807) % 2147483647) / 2147483647, D = { grass: [], fl: [], tree: [], rock: [] };
-    for (let i = 0; i < 70; i++) D.grass.push([r() * 420, 200 + r() * 460, 4 + r() * 6]);
-    for (let i = 0; i < 9; i++) D.fl.push([r() * 420, 190 + r() * 440, 0.6 + r() * 0.7]);
-    for (let i = 0; i < 9; i++) D.tree.push([i * 52 - 10 + r() * 20, 150 + r() * 22, 30 + r() * 22]);
-    for (let i = 0; i < 5; i++) D.rock.push([r() * 420, 220 + r() * 400, 8 + r() * 10]);
+    const go = sp => { S.turn -= dt; if (S.turn <= 0) { S.a = Math.PI / 2 + R.rnd(-0.9, 0.9); S.turn = R.rnd(0.7, 1.2); }
+      S.wx += Math.cos(S.a) * sp * dt; S.wz += Math.sin(S.a) * sp * dt; if (Math.abs(S.wx) > 6.5) { S.wx = R.clamp(S.wx, -6.5, 6.5); S.a = Math.PI - S.a; } };
+    if (S.mode === 'emerge') { S.pt -= dt; if (S.pt <= 0) { S.pt = 0.06; this.puff(R, true); } if (S.mt <= 0) { S.mode = 'walk'; S.mt = C.walkT; } }
+    else if (S.mode === 'walk') { go(C.walk); if (S.mt <= 0) { S.mode = 'dig'; S.mt = R.rnd(C.first[0], C.first[1]); R.sfx.pu(); for (let i = 0; i < 3; i++) this.puff(R, true); } }
+    else if (S.mode === 'dig') { go(C.dig); S.pt -= dt; if (S.pt <= 0) { S.pt = 0.05; this.puff(R); }
+      S.dt2 = (S.dt2 || 0) + dt; if (!S.seen && this.near() && S.dt2 > 1.6) { S.seen = true; S.glow = 1.0; }      // 跟上了:人身上闪一圈金光(实录 6 秒那下)
+      if (S.mt <= 0) { S.mode = 'ears'; S.mt = C.ears; R.quake = 0.05; R.sfx.pu(); } }
+    else if (S.mode === 'ears') { S.pt -= dt; if (S.pt <= 0) { S.pt = 0.06; this.puff(R); }      // 停下时土团还在翻滚(实录 7.5 秒提示出来时土团还很大)
+      if (S.mt <= 0) { S.mode = 'dig'; S.mt = R.rnd(C.again[0], C.again[1]); R.sfx.pu(); R.say('没赶上,它又钻走了', '#ffd0c8'); } }
+    S.glow = Math.max(0, (S.glow || 0) - dt); },
+  // ---------- 场景(都是自己画的几何形) ----------
+  deco() { if (this.D) return this.D; let sd = 11; const r = () => (sd = (sd * 16807) % 2147483647) / 2147483647, D = { dots: [], tuft: [], patch: [], bush: [], star: [] };
+    for (let i = 0; i < 120; i++) { const c = [[1.5, 6], [-1.2, 8], [3, 4.5], [0.5, 10]][i % 4]; D.dots.push([c[0] + (r() - 0.5) * 3, c[1] + (r() - 0.5) * 3, r()]); }
+    for (let i = 0; i < 30; i++) D.dots.push([r() * 14 - 7, r() * 30 + 2, r()]);      // 地上发蓝光的小花点
+    for (let i = 0; i < 90; i++) D.tuft.push([r() * 16 - 8, r() * 34 - 1]);
+    for (let i = 0; i < 8; i++) D.patch.push([r() * 14 - 7, 2 + r() * 30, 1 + r() * 2]);
+    D.rock = [[-4.8, 6.5, 3], [-6, 12, 4]]; D.mass = [[4.5, 11, 3.5], [7, 13, 4], [-1.5, 15, 3]];
+    for (let i = 0; i < 14; i++) D.bush.push([i * 1.6 - 11 + r(), 26 + r() * 8, 1.2 + r() * 1.4]);
+    for (let i = 0; i < 30; i++) D.star.push([r() * 420, 64 + r() * 90, r()]);
     return (this.D = D); },
-  bgDraw(g, t) { const D = this.deco();
-    let gr = g.createLinearGradient(0, 0, 0, 200); gr.addColorStop(0, '#0d1b3a'); gr.addColorStop(1, '#1f3550'); g.fillStyle = gr; g.fillRect(-60, -60, 540, 260);      // 夜空
-    g.fillStyle = '#0f2418'; for (const [x, y, w] of D.tree) { g.beginPath(); g.ellipse(x, y, w, w * 0.8, 0, 0, 7); g.fill(); }      // 远处树影
-    gr = g.createLinearGradient(0, 170, 0, 760); gr.addColorStop(0, '#1e3a24'); gr.addColorStop(0.5, '#2f5530'); gr.addColorStop(1, '#3d6a38'); g.fillStyle = gr; g.fillRect(-60, 172, 540, 640);      // 草地,近亮远暗
-    g.fillStyle = 'rgba(20,40,25,.5)'; g.beginPath(); g.ellipse(80, 260, 120, 30, 0, 0, 7); g.ellipse(340, 420, 110, 26, 0, 0, 7); g.fill();      // 坑洼暗块
-    for (const [x, y, s] of D.rock) { g.fillStyle = '#4a5048'; g.beginPath(); g.ellipse(x, y, s, s * 0.6, 0, 0, 7); g.fill(); g.fillStyle = '#5f675c'; g.beginPath(); g.ellipse(x - s * 0.2, y - s * 0.2, s * 0.5, s * 0.3, 0, 0, 7); g.fill(); }
-    g.strokeStyle = '#4f8a40'; g.lineWidth = 1.5; for (const [x, y, h] of D.grass) { const k = 0.6 + (y - 200) / 900; g.beginPath(); g.moveTo(x, y); g.lineTo(x - 3, y - h * k); g.moveTo(x, y); g.lineTo(x + 1, y - h * k * 1.2); g.moveTo(x, y); g.lineTo(x + 4, y - h * k); g.stroke(); }
-    for (const [x, y, s] of D.fl) { const a = 0.55 + 0.25 * Math.sin(t * 2 + x); g.fillStyle = 'rgba(90,170,255,' + a * 0.3 + ')'; g.beginPath(); g.arc(x, y - 6 * s, 16 * s, 0, 7); g.fill();      // 发蓝光的花
-      g.fillStyle = 'rgba(120,200,255,' + a + ')'; for (let k = 0; k < 5; k++) { const an = k * 1.257 + 0.3; g.beginPath(); g.ellipse(x + Math.cos(an) * 6 * s, y - 6 * s + Math.sin(an) * 4 * s, 5 * s, 2.5 * s, an, 0, 7); g.fill(); }
-      g.fillStyle = '#e8f6ff'; g.beginPath(); g.arc(x, y - 6 * s, 2 * s, 0, 7); g.fill(); } },
-  critter(g, x, y, k, t, look) {      // 棕色大耳小兽,从土里冒出 k(0~1)
-    const h = 22 * k, bob = Math.sin(t * 9) * 1.2;
-    g.save(); g.beginPath(); g.rect(x - 40, y - 60, 80, 60 + 4); g.clip();      // 土堆以下藏住
-    g.fillStyle = '#8a5a32'; g.beginPath(); g.ellipse(x - 12, y - h - 14 + bob, 6, 16, -0.45, 0, 7); g.ellipse(x + 12, y - h - 14 + bob, 6, 16, 0.45, 0, 7); g.fill();      // 两只长耳
-    g.fillStyle = '#d99a6c'; g.beginPath(); g.ellipse(x - 12, y - h - 14 + bob, 3, 11, -0.45, 0, 7); g.ellipse(x + 12, y - h - 14 + bob, 3, 11, 0.45, 0, 7); g.fill();
-    g.fillStyle = '#9b6638'; g.beginPath(); g.ellipse(x, y - h + 6 + bob, 17, 16, 0, 0, 7); g.fill();      // 圆脑袋
-    g.fillStyle = '#e8c79a'; g.beginPath(); g.ellipse(x, y - h + 12 + bob, 10, 7, 0, 0, 7); g.fill();      // 浅色嘴边
-    if (k > 0.5) { g.fillStyle = '#1a1208'; g.beginPath(); g.arc(x - 6 + look, y - h + 3 + bob, 2.6, 0, 7); g.arc(x + 6 + look, y - h + 3 + bob, 2.6, 0, 7); g.fill(); g.fillStyle = '#fff'; g.fillRect(x - 6 + look, y - h + 1 + bob, 1.2, 1.2); g.fillRect(x + 6 + look, y - h + 1 + bob, 1.2, 1.2);
-      g.fillStyle = '#3a2410'; g.beginPath(); g.arc(x + look * 0.5, y - h + 9 + bob, 2, 0, 7); g.fill(); }
-    g.restore(); },
-  mound(g, x, y, sh) { g.fillStyle = '#5a3c1f'; g.beginPath(); g.ellipse(x + sh, y + 4, 34, 13, 0, 0, 7); g.fill();      // 土堆
-    g.fillStyle = '#8a6236'; g.beginPath(); g.ellipse(x + sh, y, 30, 10, 0, Math.PI, 0); g.fill();
-    g.fillStyle = '#a67c48'; for (let i = 0; i < 6; i++) { g.beginPath(); g.arc(x + sh - 22 + i * 9, y - 2 + (i % 2) * 4, 3, 0, 7); g.fill(); } },
+  bigFlower(g, x, y, u, t) {      // 人头顶后方那株发蓝光的大花(自己画的:一根茎、上下两朵尖瓣花),u = 每单位多少像素
+    g.strokeStyle = '#1d4f66'; g.lineWidth = Math.max(3, 0.07 * u); g.beginPath(); g.moveTo(x + 0.1 * u, y); g.quadraticCurveTo(x - 0.15 * u, y - 1.0 * u, x + 0.05 * u, y - 1.9 * u); g.stroke();
+    const gl = 0.5 + 0.15 * Math.sin(t * 2); g.fillStyle = 'rgba(60,140,255,' + 0.16 * gl + ')'; g.beginPath(); g.arc(x, y - 1.5 * u, 1.1 * u, 0, 7); g.fill();
+    const bloom = (cx, cy, r, n, rot) => { for (let i = 0; i < n; i++) { const an = rot + i * 6.283 / n, px = cx + Math.cos(an) * r * 0.55, py = cy + Math.sin(an) * r * 0.4;
+        const gr = g.createLinearGradient(cx, cy, cx + Math.cos(an) * r, cy + Math.sin(an) * r * 0.7); gr.addColorStop(0, '#1f5fc8'); gr.addColorStop(1, '#6fc0ff');
+        g.fillStyle = gr; g.beginPath(); g.ellipse(px, py, r * 0.55, r * 0.17, an, 0, 7); g.fill(); }
+      g.fillStyle = '#bfe6ff'; g.beginPath(); g.arc(cx, cy, r * 0.09, 0, 7); g.fill(); g.strokeStyle = 'rgba(190,230,255,.8)'; g.lineWidth = 1.5;
+      for (let i = 0; i < 4; i++) { g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + (i - 1.5) * r * 0.08, cy - r * 0.35); g.stroke(); } };
+    bloom(x - 0.05 * u, y - 0.95 * u, 0.75 * u, 5, 0.4); bloom(x + 0.05 * u, y - 1.85 * u, 0.9 * u, 6, -0.2); },
+  bgDraw(g, t) { const D = this.deco(), S = this.S, V = this.V;
+    let gr = g.createLinearGradient(0, 64, 0, V.HY); gr.addColorStop(0, '#0b1830'); gr.addColorStop(1, '#1d3a4a'); g.fillStyle = gr; g.fillRect(-60, 0, 540, V.HY + 2);      // 夜空
+    for (const [x, y, a] of D.star) { g.fillStyle = 'rgba(220,235,255,' + (0.3 + 0.4 * a) + ')'; g.fillRect(x, y, 1.5, 1.5); }
+    g.fillStyle = '#102a22'; g.beginPath(); g.moveTo(-60, V.HY); for (let i = 0; i <= 12; i++) { const x = -60 + i * 45 - (S.cx * 6) % 45; g.lineTo(x, V.HY - 14 - 10 * Math.sin(i * 1.7)); } g.lineTo(480, V.HY); g.fill();      // 远处丘影
+    gr = g.createLinearGradient(0, V.HY, 0, 680); gr.addColorStop(0, '#263f30'); gr.addColorStop(0.3, '#2f421f'); gr.addColorStop(1, '#262f12'); g.fillStyle = gr; g.fillRect(-60, V.HY, 540, 700);      // 草地,近处偏黄绿
+    for (const [x, z, s] of D.bush) { const q = this.P(x, z); if (q.dz < 1) continue; g.fillStyle = '#163a26'; g.beginPath(); g.ellipse(q.x, q.y, s * q.k, s * 0.55 * q.k, 0, Math.PI, 0); g.fill(); }
+    for (const [x, z, s] of D.rock) { const q = this.P(x, z); if (q.dz < 1) continue; g.fillStyle = 'rgba(96,112,112,.6)'; g.beginPath(); g.ellipse(q.x, q.y, s * q.k, s * 0.35 * q.k, 0, 0, 7); g.fill(); }      // 左边灰白的石板地
+    for (const [x, z, s] of D.mass) { const q = this.P(x, z); if (q.dz < 1) continue; g.fillStyle = '#0f2a1a'; g.beginPath(); g.ellipse(q.x, q.y, s * q.k, s * 1.0 * q.k, 0, Math.PI, 0); g.fill(); g.fillStyle = '#1c4426'; g.beginPath(); g.ellipse(q.x - s * 0.2 * q.k, q.y - s * 0.4 * q.k, s * 0.5 * q.k, s * 0.25 * q.k, 0, 0, 7); g.fill(); }      // 右后方深色草丛
+    for (const [x, z, s] of D.patch) { const q = this.P(x, z); if (q.dz < 1) continue; g.fillStyle = 'rgba(20,34,24,.45)'; g.beginPath(); g.ellipse(q.x, q.y, s * q.k, s * 0.25 * q.k, 0, 0, 7); g.fill(); }
+    g.strokeStyle = 'rgba(80,120,50,.8)'; g.lineWidth = 1.2; for (const [x, z] of D.tuft) { const q = this.P(x, z); if (q.dz < 0.8 || q.y > 680) continue; const h = 0.12 * q.k; g.beginPath(); g.moveTo(q.x, q.y); g.lineTo(q.x - h * 0.3, q.y - h); g.moveTo(q.x, q.y); g.lineTo(q.x + h * 0.25, q.y - h * 1.1); g.stroke(); }
+    for (const [x, z, a] of D.dots) { const q = this.P(x, z); if (q.dz < 4.2 || q.y > 680) continue; const s = Math.max(1, 0.05 * q.k), gl = 0.6 + 0.3 * Math.sin(t * 2 + a * 9);
+      g.fillStyle = 'rgba(80,150,255,' + 0.25 * gl + ')'; g.beginPath(); g.arc(q.x, q.y - s, s * 2.4, 0, 7); g.fill(); g.fillStyle = 'rgba(130,190,255,' + gl + ')'; g.beginPath(); g.arc(q.x, q.y - s, s, 0, 7); g.fill(); } },
+  // ---------- 人(背后视角,自己画的:深色斗篷 + 浅色头发 + 斜背一根长杖) ----------
+  hero(g, x, y, k, walk, R) { const h = 1.6 * k, sw = walk ? Math.sin(this.S.t * 11) * 0.06 * k : 0;
+    g.fillStyle = 'rgba(0,0,0,.3)'; g.beginPath(); g.ellipse(x, y, 0.32 * k, 0.07 * k, 0, 0, 7); g.fill();
+    g.strokeStyle = '#d8d2c4'; g.lineWidth = 0.09 * k; g.lineCap = 'round'; g.beginPath(); g.moveTo(x - 0.09 * k, y - 0.45 * h); g.lineTo(x - 0.1 * k + sw, y - 0.02 * k); g.moveTo(x + 0.09 * k, y - 0.45 * h); g.lineTo(x + 0.1 * k - sw, y - 0.02 * k); g.stroke();      // 腿
+    g.fillStyle = '#e9dcc0'; g.beginPath(); g.moveTo(x - 0.17 * k, y - 0.82 * h); g.lineTo(x + 0.17 * k, y - 0.82 * h); g.lineTo(x + 0.3 * k, y - 0.22 * h); g.lineTo(x - 0.3 * k, y - 0.22 * h); g.fill();      // 浅色长外套
+    g.fillStyle = '#4a2a1c'; g.beginPath(); g.moveTo(x - 0.17 * k, y - 0.82 * h); g.lineTo(x - 0.3 * k, y - 0.22 * h); g.lineTo(x - 0.2 * k, y - 0.22 * h); g.lineTo(x - 0.08 * k, y - 0.78 * h); g.fill();
+    g.beginPath(); g.moveTo(x + 0.17 * k, y - 0.82 * h); g.lineTo(x + 0.3 * k, y - 0.22 * h); g.lineTo(x + 0.2 * k, y - 0.22 * h); g.lineTo(x + 0.08 * k, y - 0.78 * h); g.fill();      // 两侧深色镶边
+    g.fillStyle = '#c9a24a'; g.fillRect(x - 0.2 * k, y - 0.6 * h, 0.4 * k, 0.03 * h); g.fillStyle = '#2a1c14'; g.beginPath(); g.ellipse(x, y - 0.8 * h, 0.2 * k, 0.07 * k, 0, 0, 7); g.fill();      // 金腰带 + 深色毛领
+    const up = R.arm > 0; g.strokeStyle = '#e9dcc0'; g.lineWidth = 0.08 * k; g.beginPath(); g.moveTo(x - 0.17 * k, y - 0.78 * h); g.lineTo(x - 0.26 * k, y - 0.55 * h);
+    g.moveTo(x + 0.17 * k, y - 0.78 * h); if (up) g.lineTo(x + 0.4 * k, y - 0.92 * h); else g.lineTo(x + 0.27 * k, y - 0.56 * h); g.stroke();
+    g.strokeStyle = '#b8c4cc'; g.lineWidth = 0.035 * k; g.beginPath(); g.moveTo(x - 0.55 * k, y - 0.52 * h); g.lineTo(x + 0.35 * k, y - 0.78 * h); g.stroke();      // 斜背的长杖
+    g.fillStyle = '#e8a040'; g.beginPath(); g.ellipse(x, y - 0.88 * h, 0.15 * k, 0.16 * k, 0, 0, 7); g.fill(); g.beginPath(); g.moveTo(x - 0.15 * k, y - 0.88 * h); g.lineTo(x - 0.12 * k, y - 0.74 * h); g.lineTo(x + 0.12 * k, y - 0.74 * h); g.lineTo(x + 0.15 * k, y - 0.88 * h); g.fill();
+    g.fillStyle = '#ece6da'; g.beginPath(); g.ellipse(x - 0.03 * k, y - 0.95 * h, 0.12 * k, 0.07 * k, -0.3, 0, 7); g.fill(); g.beginPath(); g.ellipse(x + 0.09 * k, y - 0.93 * h, 0.05 * k, 0.08 * k, 0.6, 0, 7); g.fill();      // 后脑勺:上浅下橙的头发
+    R.me = { x, y: y - 0.55 * h }; R.meDrawn = true; },
+  // ---------- 它(自己画的:棕色圆滚滚、两只大圆耳、短尾) ----------
+  critter(g, x, y, k, rise, t, side) { const b = Math.sin(t * 10) * 0.02 * k, s = side ? 1 : 0;
+    g.save(); g.beginPath(); g.rect(x - 1 * k, y - 1.2 * k, 2 * k, 1.2 * k + 0.02 * k); g.clip(); const dy = (1 - rise) * 0.55 * k;
+    g.fillStyle = '#58261c'; g.beginPath(); g.ellipse(x, y - 0.24 * k + dy + b, 0.3 * k, 0.26 * k, 0, 0, 7); g.fill();      // 身子(半立着,暗红棕)
+    g.fillStyle = '#683022'; g.beginPath(); g.ellipse(x + 0.2 * k * s, y - 0.36 * k + dy + b, 0.18 * k, 0.17 * k, 0, 0, 7); g.fill();      // 头
+    g.fillStyle = '#5a321e'; g.beginPath(); g.ellipse(x + 0.1 * k * s - 0.06 * k, y - 0.5 * k + dy + b, 0.07 * k, 0.12 * k, -0.3, 0, 7); g.ellipse(x + 0.26 * k * s + 0.06 * k, y - 0.5 * k + dy + b, 0.07 * k, 0.12 * k, 0.3, 0, 7); g.fill();      // 两只大耳
+    g.fillStyle = '#b5784a'; g.beginPath(); g.ellipse(x + 0.1 * k * s - 0.06 * k, y - 0.5 * k + dy + b, 0.035 * k, 0.08 * k, -0.3, 0, 7); g.ellipse(x + 0.26 * k * s + 0.06 * k, y - 0.5 * k + dy + b, 0.035 * k, 0.08 * k, 0.3, 0, 7); g.fill();
+    g.fillStyle = '#4a2a18'; g.beginPath(); g.arc(x - 0.3 * k, y - 0.2 * k + dy + b, 0.05 * k, 0, 7); g.fill(); g.restore(); },
+  dust(g, R) { const S = this.S;      // 一团团黄土(按远近排好再画)
+    const ps = S.puffs.slice().sort((a, b) => b.z - a.z);
+    for (const p of ps) { const q = this.P(p.x, p.z, p.h + p.r * 0.6); if (q.dz < 0.5) continue; const a = Math.min(1, p.l * 1.6);
+      g.fillStyle = 'rgba(150,118,74,' + 0.3 * a + ')'; g.beginPath(); g.ellipse(q.x, q.y, p.r * 1.4 * q.k, p.r * 0.8 * q.k, 0, 0, 7); g.fill();
+      g.fillStyle = 'rgba(196,160,104,' + 0.2 * a + ')'; g.beginPath(); g.ellipse(q.x - p.r * 0.3 * q.k, q.y - p.r * 0.3 * q.k, p.r * 0.8 * q.k, p.r * 0.45 * q.k, 0, 0, 7); g.fill();
+      g.fillStyle = 'rgba(120,92,58,' + 0.5 * a + ')'; for (let i = 0; i < 3; i++) { const an = p.x * 37 + i * 2.1; g.fillRect(q.x + Math.cos(an) * p.r * 1.3 * q.k, q.y + Math.sin(an) * p.r * 0.7 * q.k, 2, 2); } } },
   draw(g, R) { const S = this.S; if (!S) return;
     this.bgDraw(g, S.t);
-    if (S.hole) { g.fillStyle = '#1a1209'; g.beginPath(); g.ellipse(S.hole[0], S.hole[1] + 4, 22, 9, 0, 0, 7); g.fill(); g.strokeStyle = '#6b4a26'; g.lineWidth = 4; g.beginPath(); g.ellipse(S.hole[0], S.hole[1] + 4, 25, 11, 0, 0, 7); g.stroke(); }      // 翻开的洞
-    for (const p of S.trail) { const k = Math.min(1, p.l / this.C.trail), up = (this.C.trail - p.l) * 14;      // 黄土扬尘:地上一道土痕 + 往上飘的土雾
-      g.fillStyle = 'rgba(95,68,36,' + 0.8 * k + ')'; g.beginPath(); g.ellipse(p.x, p.y, 9, 5, 0, 0, 7); g.fill();
-      if (p.l > this.C.trail - 1.2) { const a = (p.l - (this.C.trail - 1.2)) / 1.2; g.fillStyle = 'rgba(214,170,105,' + 0.45 * a + ')'; g.beginPath(); g.arc(p.x + (p.ox || 0) * up * 0.2, p.y - up, 7 + up * 0.5, 0, 7); g.fill(); } }
-    if (S.ph === 'play') {
-      if (S.mode === 'dig') { const sh = Math.sin(S.t * 40) * 2;      // 正在拱的土头,土块往外蹦
-        g.fillStyle = '#7a5a30'; g.beginPath(); g.ellipse(S.x + sh, S.y, 15, 8, 0, Math.PI, 0); g.fill(); g.fillStyle = '#a67c48';
-        for (let i = 0; i < 4; i++) { const ph = (S.t * 3 + i / 4) % 1; g.globalAlpha = 1 - ph; g.beginPath(); g.arc(S.x + Math.cos(i * 1.7 + S.a) * 14 * ph, S.y - 22 * ph * (1 - ph) * 3, 2.5, 0, 7); g.fill(); } g.globalAlpha = 1; }
-      else { const k = S.mode === 'pop' ? Math.min(1, (this.C.pop - S.mt) / 0.2) : 1, sh = Math.sin(S.t * 30) * 1.5;
-        this.mound(g, S.x, S.y + 6, sh); this.critter(g, S.x, S.y + 4, k, S.t, R.clamp((S.px - S.x) / 60, -2, 2));
-        if (S.mode === 'ears') { g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(S.x - 26, S.y + 26, 52, 5); g.fillStyle = '#ffe066'; g.fillRect(S.x - 26, S.y + 26, 52 * S.mt / this.C.ears, 5);
-          if (this.near()) {      // 实录那样:目标旁边出一个菱形互动提示"翻"
-            const bx = S.x + (S.x > 300 ? -78 : 40), by = S.y - 30; g.fillStyle = 'rgba(0,0,0,.55)'; g.beginPath(); g.roundRect(bx, by - 13, 58, 26, 6); g.fill();
-            g.save(); g.translate(bx + 13, by); g.rotate(Math.PI / 4); g.strokeStyle = '#fff'; g.lineWidth = 2; g.strokeRect(-6, -6, 12, 12); g.restore(); R.label('翻', bx + 40, by + 1, 15, '#fff', false); }
-          else { g.strokeStyle = 'rgba(255,255,255,.35)'; g.setLineDash([5, 6]); g.lineWidth = 2; g.beginPath(); g.arc(S.x, S.y, this.C.near, 0, 7); g.stroke(); g.setLineDash([]); } } } }
-    R.person(S.px, S.py, { walk: S.mov > 0 });
-    if (S.ph === 'play' && S.mode === 'ears' && this.near()) { const b = this.BTN, p = 1 + 0.06 * Math.sin(S.t * 20);
-      g.fillStyle = 'rgba(20,20,20,.6)'; g.beginPath(); g.roundRect(b[0] - (p - 1) * 50, b[1] - (p - 1) * 30, b[2] * p, b[3] * p, 20); g.fill();
-      g.strokeStyle = '#ffd54a'; g.lineWidth = 3; g.stroke(); R.label('◇ 翻!', b[0] + b[2] / 2, b[1] + b[3] / 2, 26, '#ffd54a', false); } },
-  tip(R) { const S = this.S; if (S.ph !== 'play') return ''; if (S.mode === 'pop') return '它冒耳朵了,看它往哪钻';
-    if (S.mode === 'ears') return this.near() ? '点右下角"翻"' : '土堆冒耳朵了!快过去'; return '按住拖着跑,沿土痕跟住'; },
+    const fl = this.P(S.cx - 2.2, S.pzw + 14); this.bigFlower(g, fl.x, fl.y + 95, fl.k * 5.2, S.t);      // 远处的大花:像实录那样一直在人头顶左后方、大小不变(远景,跟镜头走)
+    if (S.hole) { const q = this.P(S.hole[0], S.hole[1]); g.fillStyle = '#140d07'; g.beginPath(); g.ellipse(q.x, q.y, 0.34 * q.k, 0.08 * q.k, 0, 0, 7); g.fill(); g.strokeStyle = '#5a3c1f'; g.lineWidth = 0.05 * q.k; g.beginPath(); g.ellipse(q.x, q.y, 0.4 * q.k, 0.1 * q.k, 0, 0, 7); g.stroke(); }      // 翻开的洞
+    const pl = this.P(S.pxw, S.pzw), cr = this.P(S.wx, S.wz);
+    const drawCr = () => { if (S.ph === 'play') {
+        if (S.mode === 'emerge') this.critter(g, cr.x, cr.y, cr.k, Math.max(0, (this.C.emerge - S.mt - 0.5) / 0.5), S.t, true);
+        else if (S.mode === 'walk') this.critter(g, cr.x, cr.y, cr.k, 1, S.t, Math.cos(S.a) >= 0);
+        else if (S.mode === 'ears') { this.critter(g, cr.x, cr.y, cr.k, 0.25 + 0.05 * Math.sin(S.t * 8), S.t, true);      // 冒出两只耳朵
+          g.fillStyle = '#6a4a26'; g.beginPath(); g.ellipse(cr.x, cr.y, 0.42 * cr.k, 0.12 * cr.k, 0, Math.PI, 0); g.fill(); }      // 拱起的土堆
+        else { g.fillStyle = '#6a4a26'; g.beginPath(); g.ellipse(cr.x + Math.sin(S.t * 40) * 2, cr.y, 0.3 * cr.k, 0.09 * cr.k, 0, Math.PI, 0); g.fill(); } }
+      this.dust(g, R); };
+    if (S.wz > S.pzw) { drawCr(); this.hero(g, pl.x, pl.y, pl.k, S.mov > 0, R); } else { this.hero(g, pl.x, pl.y, pl.k, S.mov > 0, R); drawCr(); }
+    if (S.glow > 0) { const a = Math.min(1, S.glow / 0.6); for (let i = 0; i < 26; i++) { const an = i * 0.75 + S.t * 3, r = (0.22 + 0.1 * (i % 3)) * pl.k * (1.2 - a * 0.3); g.fillStyle = 'rgba(255,214,90,' + a + ')'; g.beginPath(); g.arc(pl.x + Math.cos(an) * r, pl.y - 1.05 * pl.k + Math.sin(an) * r * 1.3, 2 + (i % 3), 0, 7); g.fill(); } }
+    for (const p of S.spark) { g.fillStyle = 'rgba(255,80,60,' + Math.min(1, p.l * 2) + ')'; g.beginPath(); g.arc(p.x, p.y, 3, 0, 7); g.fill(); }
+    if (S.hole && S.ph !== 'play' && S.press <= 0) { const q = this.P(S.hole[0], S.hole[1], 1.2 + 0.05 * Math.sin(S.t * 3)), s = 0.14 * q.k;      // 洞上方浮的菱形标记
+      g.save(); g.translate(q.x, q.y); g.rotate(Math.PI / 4); g.strokeStyle = 'rgba(220,235,255,.9)'; g.lineWidth = 2; g.strokeRect(-s, -s, 2 * s, 2 * s); g.strokeRect(-s * 0.35, -s * 0.35, s * 0.7, s * 0.7); g.restore(); }
+    // 右侧横条"翻"提示:它停下、你在跟前时出;点了变金
+    const showP = (S.ph === 'play' && S.mode === 'ears' && this.near()) || S.press > 0;
+    if (showP) { const b = this.PILL, on = S.press > 0, gr = g.createLinearGradient(b[0], 0, b[0] + b[2], 0);
+      gr.addColorStop(0, on ? 'rgba(240,210,90,.95)' : 'rgba(20,24,30,.8)'); gr.addColorStop(1, on ? 'rgba(240,210,90,0)' : 'rgba(20,24,30,0)');
+      g.fillStyle = gr; g.beginPath(); g.roundRect(b[0], b[1], b[2], b[3], 17); g.fill(); g.strokeStyle = on ? 'rgba(255,240,170,.7)' : 'rgba(200,200,200,.35)'; g.lineWidth = 1; g.stroke();
+      g.fillStyle = on ? '#fff6c8' : '#e8e8e8'; g.beginPath(); g.roundRect(b[0] + 6, b[1] + 7, 20, 20, 4); g.fill();      // 小键帽
+      g.strokeStyle = on ? '#8a6a10' : '#333'; g.lineWidth = 2; g.beginPath(); g.moveTo(b[0] + 11, b[1] + 22); g.lineTo(b[0] + 16, b[1] + 12); g.lineTo(b[0] + 21, b[1] + 22); g.stroke();      // 铲子样的小图标
+      R.label('翻', b[0] + 44, b[1] + b[3] / 2 + 1, 17, on ? '#5a4200' : '#fff', false, 'left'); } },
+  tip(R) { const S = this.S; if (S.ph !== 'play') return '';
+    if (S.mode === 'emerge') return '它从土里钻出来了!';
+    if (S.mode === 'walk') return '按住往前拖,跟在它旁边走';
+    if (S.mode === 'ears') return this.near() ? '点右边"翻"' : '土团停下冒耳朵了!快过去';
+    return '它钻进土里了,跟住那团黄土'; },
 };
 </script>
 <script src="jar.js"></script>

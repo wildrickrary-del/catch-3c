@@ -9,79 +9,154 @@ canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*7
 </style></head><body>
 <canvas id="c" width="420" height="740"></canvas>
 <script>
-// 电系 · Temtem式·扔卡绕圈。12-15 用户逐项看实录后选定,照 clips/Temtem.mp4 做(竞品,无补片 json)。
-// 实录(抽 8 帧看):选好卡 → 野生的在原地打盹(头顶 Z)→ 卡扔过去,绕着它转一圈画出白色光圈 → 白光炸开 → 出"抓到"字。
-// 手机上:从下往上划一下 = 扔卡(扣一个罐子);卡飞到它那一排时离它够近、它又在打盹,卡就绕圈、白光、进摇罐;
-//   它醒着就跳开躲掉(罐子照扣,这一只还在);打偏也扣。睡/醒时长、命中半径、绕圈 0.9 秒都是自拟。
+// 电系 · Temtem式·扔卡绕圈。12-15 用户逐项看实录后选定;12-15 照 clips/Temtem.mp4 逐 0.5 秒对帧复刻(竞品,无补片 json)。
+// 实录时间线(10 秒):0~1 秒 选卡面板(左列表、右大卡 ×数量)→ 1~2 秒 远景:沙路尽头一只黄色鹿形帕萌站着睡(头顶 z)
+//   → 2 秒 切近景,它占画面中间偏右、侧身朝左;卡贴地飞到它脚前,绕它转圈、拖白尾巴 → 3.5 秒 头上冒白光
+//   → 4 秒 地上出一个大白圈(快占满画面宽)、屏幕边缘白色速度线,卡沿大圈继续转 → 4.5~8 秒 白光从头往下把它整个吞掉、只剩腿
+//   → 8.5~9 秒 全屏白 → 揭晓(揭晓由罐子层管)。整段没有醒着躲开,它一直站着睡。
+// 手机上:近景出来后,从下往上朝它脚下划一下 = 扔卡(扣一个罐子);落点离它够近就绕圈收进去,偏了扣罐、再扔。
+//   命中半径、绕圈 6.8 秒(照实录 2→8.5 秒全白)、限时 14 秒(正常一局约 9 秒 + 5 秒)都是自拟。
 window.GAME = {
-  sys: '电系', name: 'Temtem式·扔卡绕圈', beat: '等它打盹(头顶冒 Z),往它身上划一下扔卡', color: '#f2d64b', bg: '#f2d8b8',
-  limit: 12,      // 时限(秒,自拟)= 正常一局(约 6~7 秒)+ 约 5 秒
+  sys: '电系', name: 'Temtem式·扔卡绕圈', beat: '卡绕它转一圈,白光一点点把它吞掉', color: '#f6e04a', bg: '#f0cdb0',
+  limit: 14, noMe: true, me: { x: 210, y: 700 },
   flashColor: '#ffffff', flashBig: true,
-  how: ['它在原地时睡时醒,睡着时头顶冒 Z', '从下往上朝它划一下,扔出一张卡', '卡碰到睡着的它会绕一圈,白光一闪就进罐;醒着会躲开'],
-  C: { sleep: [2.0, 3.0], wake: [1.0, 1.6], fly: 0.35, hitR: 55, orbit: 0.9, minSwipe: 50 },
-  init(R) { const C = this.C; this.S = { ph: 'play', t: 0, x: 210, y: 300, asleep: false, mt: R.rnd(C.wake[0], C.wake[1]), wx: R.rnd(80, 340), card: null, sx: null, orb: 0, ring: 0, miss: [] }; },
+  how: ['先选卡,镜头推到睡着的它跟前', '从下往上朝它脚下划一下,扔出一张卡', '卡绕它转圈、地上出白圈,白光吞掉它就进罐'],
+  C: { pick: 0.9, far: 0.85, fly: 0.35, hitR: 85, orbit: 6.8, minSwipe: 50 },
+  init(R) { this.S = { ph: 'intro', t: 0, x: 255, y: 540, card: null, sx: null, o: 0, miss: [], trail: [], wf: 0 }; },
+  shot() { const S = this.S, C = this.C; return S.t < C.pick ? 'pick' : S.t < C.pick + C.far ? 'far' : 'near'; },
   down(x, y, R) { const S = this.S; if (S.ph !== 'play' || S.card) return; S.sx = [x, y]; },
   move(x, y, R, d) {},
   up(x, y, R) { const S = this.S, C = this.C; if (S.ph !== 'play' || !S.sx || S.card) return;
     const [sx, sy] = S.sx; S.sx = null; const dx = x - sx, dy = y - sy;
-    if (dy > -C.minSwipe) { R.say('往上划,朝它扔', '#ffd0c8'); return; }
-    // 沿划的方向从你手里飞到它那一排
-    const fx = 210, fy = 600, k = (S.y - fy) / dy, tx = R.clamp(fx + dx * k, 20, 400);
+    if (dy > -C.minSwipe) { R.say('往上划,朝它脚下扔', '#ffd0c8'); return; }
+    const fx = 210, fy = 668, k = (S.y - fy) / dy, tx = R.clamp(fx + dx * k, 10, 410);
     if (!R.throwJar(tx, S.y)) return;
-    S.card = { x0: fx, y0: fy, x1: tx, y1: S.y, t: 0 }; },
-  update(dt, R) { const S = this.S, C = this.C; S.t += dt;
-    for (const m of S.miss) m.l -= dt; S.miss = S.miss.filter(m => m.l > 0);
-    if (S.ph === 'orbit') { S.orb += dt; S.ring = Math.min(1, S.orb / 0.5);
-      if (S.orb >= C.orbit) { S.ph = 'gone'; R.bump(S.x, S.y, 1.15); R.quake = 0.12; R.sfx.hit(); R.result([{ x: S.x, y: S.y, ok: true }]); } return; }
-    if (S.ph !== 'play') return;
-    S.mt -= dt; if (S.mt <= 0) { S.asleep = !S.asleep; S.mt = S.asleep ? R.rnd(C.sleep[0], C.sleep[1]) : R.rnd(C.wake[0], C.wake[1]); if (!S.asleep) { S.wx = R.rnd(80, 340); R.sfx.pop(); } }
-    if (!S.asleep) S.x += R.clamp(S.wx - S.x, -90 * dt, 90 * dt);      // 醒着慢慢挪
-    if (S.card) { const c = S.card; c.t += dt;
+    S.card = { x0: fx, y0: fy, x1: tx, y1: S.y + 8, t: 0 }; S.trail = []; },
+  cardPos() { const S = this.S, o = S.o;      // 绕圈:先贴着脚转小圈(前→右→后→左),2 秒后换到地上大白圈
+    const big = R0(o - 2, 0.4), rx = 95 + 110 * big, ry = 26 + 58 * big, a = Math.PI / 2 - (o < 2 ? o * Math.PI : 2 * Math.PI + (o - 2) * Math.PI * 1.25);
+    return [S.x - 20 + Math.cos(a) * rx, S.y + 4 + Math.sin(a) * ry, a]; },
+  update(dt, R) { const S = this.S, C = this.C; S.t += dt; S.wf = Math.max(0, S.wf - dt * 2.2);
+    for (const m of S.miss) { m.l -= dt; m.x += m.vx * dt; } S.miss = S.miss.filter(m => m.l > 0);
+    if (S.ph === 'intro' && S.t >= C.pick + C.far) S.ph = 'play';
+    if (S.ph === 'orbit') { S.o += dt; const p = this.cardPos(); S.trail.push([p[0], p[1]]); if (S.trail.length > 16) S.trail.shift();
+      if (S.o >= C.orbit) { S.ph = 'gone'; S.wf = 1; R.sfx.hit(); R.result([{ x: S.x - 20, y: 330, ok: true }]); } return; }
+    if (S.card) { const c = S.card; c.t += dt; const k = Math.min(1, c.t / C.fly);
+      S.trail.push([c.x0 + (c.x1 - c.x0) * k, c.y0 + (c.y1 - c.y0) * k]); if (S.trail.length > 8) S.trail.shift();
       if (c.t >= C.fly) { S.card = null;
-        if (R.dist(c.x1, c.y1, S.x, S.y) > C.hitR) { R.say('扔偏了', '#ffd0c8'); S.miss.push({ x: c.x1, y: c.y1, l: 0.5 }); }
-        else if (!S.asleep) { R.say('它醒着,跳开躲掉了', '#ffd0c8'); S.x = R.clamp(S.x + (Math.random() < 0.5 ? -90 : 90), 60, 360); S.wx = S.x; }
-        else { S.ph = 'orbit'; S.orb = 0; R.sfx.zap(); } } } },
-  scene(g, R) { const t = this.S.t;      // 实录:淡青天 + 青绿海带 + 远处红岩台地 + 沙滩地面,低机位从背后看
-    let gr = g.createLinearGradient(0, 0, 0, 190); gr.addColorStop(0, '#9fe3ee'); gr.addColorStop(1, '#d8f4f2'); g.fillStyle = gr; g.fillRect(-60, -60, 540, 250);
-    g.fillStyle = '#3cc6c0'; g.fillRect(-60, 172, 540, 22); g.fillStyle = 'rgba(255,255,255,.55)'; for (let i = 0; i < 6; i++) g.fillRect(((i * 83 + t * 12) % 520) - 50, 180 + (i % 2) * 6, 34, 2);
-    g.fillStyle = '#c9614a'; for (const [x, w, h] of [[-20, 120, 46], [70, 70, 30], [300, 140, 52], [380, 90, 34]]) { g.beginPath(); g.moveTo(x, 176); g.lineTo(x + w * 0.15, 176 - h); g.lineTo(x + w * 0.85, 176 - h); g.lineTo(x + w, 176); g.fill(); }
-    gr = g.createLinearGradient(0, 192, 0, 800); gr.addColorStop(0, '#f2d8b8'); gr.addColorStop(1, '#e7b99a'); g.fillStyle = gr; g.fillRect(-60, 192, 540, 620);
-    g.fillStyle = '#5b7a3a'; for (const [x, y, s] of [[40, 210, 1], [130, 204, 0.7], [350, 214, 1.1]]) { g.beginPath(); g.ellipse(x, y, 26 * s, 9 * s, 0, 0, 7); g.fill(); }
-    g.fillStyle = '#e0457a'; for (const [x, y] of [[255, 210], [20, 430], [395, 380]]) for (let k = -1; k <= 1; k++) { g.beginPath(); g.moveTo(x + k * 7 - 3, y); g.lineTo(x + k * 9, y - 24 + Math.abs(k) * 8); g.lineTo(x + k * 7 + 3, y); g.fill(); }
-    for (const [x, y, s] of [[360, 430, 1], [60, 250, 0.6]]) { g.fillStyle = '#c99a62'; g.fillRect(x, y, 40 * s, 22 * s); g.fillStyle = '#e2b77d'; g.beginPath(); g.moveTo(x, y); g.lineTo(x + 10 * s, y - 8 * s); g.lineTo(x + 50 * s, y - 8 * s); g.lineTo(x + 40 * s, y); g.fill(); }
-    // 实录左侧名字条:深色底 + ">>" + 名字
-    g.fillStyle = 'rgba(30,30,30,.78)'; g.beginPath(); g.roundRect(8, 236, 150, 22, 4); g.fill(); R.label('»', 22, 247, 16, '#3fd0c9', false); R.label('野生 · 电系', 80, 247, 13, '#f2d64b', false); },
-  beast(g, x, y, awake, col) {      // 实录目标:黄色鹿形四足,头上分叉角,侧身站
-    g.fillStyle = col; g.strokeStyle = '#b8901a'; g.lineWidth = 2; const s = awake ? Math.sin(this.S.t * 6) * 2 : 0;
-    for (const lx of [-18, -8, 10, 20]) { g.beginPath(); g.moveTo(x + lx - 3, y + 2); g.lineTo(x + lx + 3, y + 2); g.lineTo(x + lx + 2 + (lx % 2 ? s : -s), y + 26); g.lineTo(x + lx - 2, y + 26); g.fill(); g.stroke(); }
-    g.beginPath(); g.ellipse(x, y - 2, 26, 13, 0, 0, 7); g.fill(); g.stroke();
-    const hy = awake ? -36 : -18; g.beginPath(); g.moveTo(x + 14, y - 6); g.lineTo(x + 22, y + hy + 6); g.lineTo(x + 30, y + hy + 8); g.lineTo(x + 24, y - 6); g.fill(); g.stroke();
-    g.beginPath(); g.ellipse(x + 28, y + hy + 4, 9, 6, 0.3, 0, 7); g.fill(); g.stroke();
-    g.strokeStyle = '#e0457a'; g.lineWidth = 3; g.beginPath(); g.moveTo(x + 25, y + hy); g.lineTo(x + 20, y + hy - 14); g.lineTo(x + 14, y + hy - 18); g.moveTo(x + 20, y + hy - 14); g.lineTo(x + 24, y + hy - 22); g.moveTo(x + 30, y + hy); g.lineTo(x + 36, y + hy - 14); g.stroke();
-    g.strokeStyle = '#222'; g.lineWidth = 2; g.beginPath(); if (awake) g.arc(x + 31, y + hy + 2, 1.6, 0, 7); else { g.moveTo(x + 28, y + hy + 2); g.lineTo(x + 34, y + hy + 2); } g.stroke();
-    g.fillStyle = col; g.beginPath(); g.moveTo(x - 24, y - 6); g.lineTo(x - 36, y - 16 - s); g.lineTo(x - 26, y); g.fill(); },
-  card(g, x, y, r) { g.save(); g.translate(x, y); g.rotate(r); g.fillStyle = '#eafffb'; g.fillRect(-11, -7, 22, 14); g.fillStyle = '#3fd0c9'; g.fillRect(-9, -5, 18, 10); g.strokeStyle = '#fff'; g.lineWidth = 1.5; g.beginPath(); g.arc(0, 0, 3, 0, 5); g.stroke(); g.restore(); },
-  draw(g, R) { const S = this.S, C = this.C; if (!S) return; this.scene(g, R);
-    g.fillStyle = 'rgba(120,70,40,.2)'; g.beginPath(); g.ellipse(S.x, S.y + 28, 40, 9, 0, 0, 7); g.fill();
-    if (S.ph === 'orbit') {      // 实录:卡贴地绕一圈拖出白色光环,环内逐渐填满成发光的盘
-      const ring = S.ring, a = S.orb / C.orbit * 6.28 * 1.2, rx = 110 * ring + 20, ry = 34 * ring + 8, cy = S.y + 26;
-      g.fillStyle = 'rgba(255,250,235,' + (0.15 + 0.55 * Math.max(0, (S.orb - 0.3) / 0.6)) + ')'; g.beginPath(); g.ellipse(S.x, cy, rx, ry, 0, 0, 7); g.fill();
-      g.strokeStyle = 'rgba(255,255,255,.9)'; g.lineWidth = 5; g.beginPath(); g.ellipse(S.x, cy, rx, ry, 0, Math.max(0, a - 5), a); g.stroke();
-      g.lineWidth = 2; g.strokeStyle = 'rgba(255,255,255,.5)'; g.beginPath(); g.ellipse(S.x, cy, rx + 6, ry + 3, 0, 0, 7); g.stroke(); }
-    if (S.ph === 'play' || S.ph === 'orbit') { this.beast(g, S.x, S.y, !S.asleep && S.ph === 'play', this.color);
-      if (S.asleep) { const z = (S.t * 0.8) % 1; R.label('Z', S.x + 36 + z * 14, S.y - 46 - z * 26, 14 + z * 8, 'rgba(60,60,90,' + (1 - z) + ')'); } }
-    if (S.ph === 'orbit') { const a = S.orb / C.orbit * 6.28 * 1.2, rx = 110 * S.ring + 20, ry = 34 * S.ring + 8;
-      this.card(g, S.x + Math.cos(a) * rx, S.y + 26 + Math.sin(a) * ry, a);
-      const w = Math.max(0, (S.orb - 0.45) / 0.45); if (w > 0) {      // 实录:中间冲起白色光柱、把它整个盖住,周围飘光点
-        const gr = g.createRadialGradient(S.x, S.y - 10, 4, S.x, S.y - 10, 40 + w * 80); gr.addColorStop(0, 'rgba(255,255,255,' + Math.min(1, w * 1.3) + ')'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.beginPath(); g.arc(S.x, S.y - 10, 40 + w * 80, 0, 7); g.fill();
-        g.fillStyle = 'rgba(255,255,255,' + Math.min(0.85, w) + ')'; g.fillRect(S.x - 16 - w * 10, -60, 32 + w * 20, S.y + 86);
-        for (let i = 0; i < 10; i++) { const q = (i * 0.37 + S.orb * 1.5) % 1; g.fillRect(S.x + Math.cos(i * 2.4) * (40 + q * 90), S.y + 20 - q * 120, 4, 4); } } }
-    if (S.card) { const c = S.card, k = c.t / C.fly; this.card(g, c.x0 + (c.x1 - c.x0) * k, c.y0 + (c.y1 - c.y0) * k - Math.sin(k * Math.PI) * 40, S.t * 20); }
-    for (const m of S.miss) { g.strokeStyle = 'rgba(255,255,255,' + m.l * 2 + ')'; g.lineWidth = 3; g.beginPath(); g.ellipse(m.x, m.y + 20, 18 + (0.5 - m.l) * 50, 6 + (0.5 - m.l) * 14, 0, 0, 7); g.stroke(); }
-    if (S.sx) { g.strokeStyle = 'rgba(255,255,255,.7)'; g.setLineDash([6, 6]); g.lineWidth = 2; g.beginPath(); g.moveTo(S.sx[0], S.sx[1]); g.lineTo(S.sx[0], S.sx[1] - 60); g.stroke(); g.setLineDash([]); this.card(g, S.sx[0], S.sx[1] - 8, 0); }
-    R.person(210, 630, { aim: S.card ? [S.card.x1, S.card.y1] : null }); },
-  tip(R) { const S = this.S; if (S.ph === 'orbit') return '卡绕着它转…'; if (S.ph !== 'play') return ''; return S.asleep ? '它睡着了!朝它往上划' : '它醒着,等它打盹'; },
+        if (Math.abs(c.x1 - S.x) > C.hitR) { R.say('扔偏了', '#ffd0c8'); S.trail = []; S.miss.push({ x: c.x1, y: c.y1, vx: c.x1 < S.x ? -160 : 160, l: 0.5 }); }
+        else { S.ph = 'orbit'; S.o = 0; R.sfx.zap(); } } } },
+  // ---------- 场景:实录 = 淡青天、远处红粉色台地(顶上一层绿)、青绿海带、近处大片粉沙地 ----------
+  near(g, t) {
+    let gr = g.createLinearGradient(0, 0, 0, 160); gr.addColorStop(0, '#a6ecf3'); gr.addColorStop(1, '#d8f6f4'); g.fillStyle = gr; g.fillRect(-80, -80, 580, 260);
+    for (const [x, y, w, h, c] of [[-40, 150, 170, 110, '#cf6d63'], [60, 150, 120, 60, '#e39a86'], [150, 150, 130, 88, '#d27a6a'], [250, 150, 110, 52, '#e8a48c'], [330, 150, 150, 100, '#c9615a']]) {
+      g.fillStyle = c; g.beginPath(); g.moveTo(x, y); g.lineTo(x + w * 0.12, y - h); g.lineTo(x + w * 0.88, y - h * 0.92); g.lineTo(x + w, y); g.fill();
+      g.fillStyle = '#9cc45e'; g.fillRect(x + w * 0.14, y - h - 5, w * 0.7, 7); }
+    gr = g.createLinearGradient(0, 148, 0, 215); gr.addColorStop(0, '#5fd8cf'); gr.addColorStop(1, '#3cc0b6'); g.fillStyle = gr; g.fillRect(-80, 148, 580, 70);
+    g.fillStyle = 'rgba(255,255,255,.55)'; for (let i = 0; i < 7; i++) g.fillRect(((i * 79 + t * 10) % 560) - 60, 165 + (i % 3) * 13, 36, 2);
+    gr = g.createLinearGradient(0, 200, 0, 800); gr.addColorStop(0, '#f2d3b8'); gr.addColorStop(1, '#eab79d'); g.fillStyle = gr;
+    g.beginPath(); g.moveTo(-80, 230); g.quadraticCurveTo(150, 196, 330, 200); g.lineTo(500, 190); g.lineTo(500, 820); g.lineTo(-80, 820); g.fill();
+    g.fillStyle = 'rgba(255,240,225,.45)'; g.beginPath(); g.moveTo(240, 205); g.lineTo(330, 205); g.lineTo(480, 760); g.lineTo(130, 760); g.fill();      // 浅色沙路
+    g.fillStyle = 'rgba(200,140,110,.18)'; g.beginPath(); g.moveTo(330, 205); g.quadraticCurveTo(420, 330, 500, 360); g.lineTo(500, 210); g.fill();      // 右侧沙丘
+    g.fillStyle = '#6f6236'; g.beginPath(); g.ellipse(40, 214, 44, 15, 0, 0, 7); g.fill(); g.fillStyle = '#c89a3c'; g.beginPath(); g.ellipse(52, 208, 26, 9, 0, 0, 7); g.fill();
+    g.fillStyle = '#e0457a'; for (const [x, y] of [[150, 205], [372, 160]]) for (let k = -1; k <= 1; k++) { g.beginPath(); g.moveTo(x + k * 6 - 3, y); g.lineTo(x + k * 8, y - 34 + Math.abs(k) * 10); g.lineTo(x + k * 6 + 3, y); g.fill(); }
+    g.fillStyle = '#6b2f2a'; g.beginPath(); g.moveTo(398, 210); g.lineTo(412, 110); g.lineTo(420, 112); g.lineTo(410, 212); g.fill();
+    for (const [x, y, s] of [[340, 395, 1.1], [100, 200, 0.55]]) { g.fillStyle = '#d68456'; g.fillRect(x, y, 46 * s, 22 * s); g.fillStyle = '#eab07a'; g.beginPath(); g.moveTo(x, y); g.lineTo(x + 12 * s, y - 10 * s); g.lineTo(x + 58 * s, y - 10 * s); g.lineTo(x + 46 * s, y); g.fill(); }
+  },
+  far(g, t) {      // 远景:天占上半,海和台地压在 0.38 高的地平线上,沙路往远处收
+    let gr = g.createLinearGradient(0, 0, 0, 280); gr.addColorStop(0, '#8fe3f0'); gr.addColorStop(1, '#d6f6f6'); g.fillStyle = gr; g.fillRect(-80, -80, 580, 370);
+    g.fillStyle = 'rgba(255,255,255,.8)'; g.beginPath(); g.ellipse(110, 190, 46, 10, 0, 0, 7); g.ellipse(140, 184, 26, 9, 0, 0, 7); g.fill();
+    g.fillStyle = '#d98c7a'; for (const [x, w, h] of [[-10, 50, 12], [175, 30, 16], [235, 24, 12], [330, 100, 26]]) g.fillRect(x, 282 - h, w, h);
+    g.fillStyle = '#3cc6bc'; g.fillRect(-80, 280, 580, 24);
+    gr = g.createLinearGradient(0, 290, 0, 760); gr.addColorStop(0, '#f2d3b8'); gr.addColorStop(1, '#e8b496'); g.fillStyle = gr;
+    g.beginPath(); g.moveTo(-80, 330); g.lineTo(150, 290); g.lineTo(270, 290); g.lineTo(500, 340); g.lineTo(500, 820); g.lineTo(-80, 820); g.fill();
+    g.fillStyle = 'rgba(255,240,225,.5)'; g.beginPath(); g.moveTo(195, 290); g.lineTo(235, 290); g.lineTo(330, 760); g.lineTo(90, 760); g.fill();
+    g.fillStyle = '#e0457a'; for (let k = -1; k <= 1; k++) { g.beginPath(); g.moveTo(70 + k * 5 - 2, 410); g.lineTo(70 + k * 6, 386 + Math.abs(k) * 7); g.lineTo(70 + k * 5 + 2, 410); g.fill(); }
+    g.fillStyle = '#b9c25a'; g.beginPath(); g.ellipse(330, 402, 26, 13, 0, 0, 7); g.fill(); g.fillStyle = '#e0457a'; g.fillRect(300, 372, 4, 30); g.fillStyle = '#d68456'; g.fillRect(250, 384, 10, 6);
+  },
+  // 目标:自己画的黄色细腿鹿形,侧身朝左站着睡;glow = 白光吞没程度(0~1),ghost = 腿变成灰影
+  deer(g, x, y, s, t, glow) {
+    g.save(); g.translate(x, y); g.scale(s, s);
+    const Y = '#f6e04a', D = '#ddb51c', O = '#c09412', br = Math.sin(t * 2.2) * 2;
+    g.fillStyle = 'rgba(150,90,60,.22)'; g.beginPath(); g.ellipse(-5, 4, 110, 14, 0, 0, 7); g.fill();
+    const leg = (lx, c, bend) => { g.fillStyle = c; g.beginPath(); g.moveTo(lx - 13, -200); g.lineTo(lx + 13, -200); g.lineTo(lx + 7 + bend, -95); g.lineTo(lx + 5, 0); g.lineTo(lx - 5, 0); g.lineTo(lx - 7 + bend, -95); g.fill();
+      g.fillStyle = '#b88a10'; g.fillRect(lx - 5, -8, 10, 8); };
+    leg(-48, D, 4); leg(52, D, -5); leg(-72, Y, -3); leg(30, Y, 6);
+    g.fillStyle = Y; g.strokeStyle = O; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(70, -250 + br); g.quadraticCurveTo(110, -300, 96, -330); g.quadraticCurveTo(122, -290, 88, -228); g.fill();      // 尾巴一撮往上翘
+    g.beginPath(); g.ellipse(-5, -230 + br, 92, 50, -0.06, 0, 7); g.fill(); g.stroke();
+    g.fillStyle = '#fff3a0'; g.beginPath(); g.moveTo(-80, -250); g.quadraticCurveTo(-104, -200, -78, -160); g.quadraticCurveTo(-70, -205, -50, -215); g.fill(); g.fillStyle = Y;      // 胸前一撮浅色毛
+    g.fillStyle = '#fff5a8'; for (const [ax, ay] of [[-30, -262], [5, -266], [40, -258]]) { g.beginPath(); g.moveTo(ax - 14, ay + br); g.quadraticCurveTo(ax, ay - 26, ax + 16, ay + br); g.fill(); }      // 背上浅色鬃
+    g.fillStyle = Y; g.beginPath(); g.moveTo(-70, -250 + br); g.quadraticCurveTo(-100, -300, -98, -346); g.lineTo(-58, -352); g.quadraticCurveTo(-56, -300, -20, -250); g.fill(); g.stroke();      // 长脖子
+    g.beginPath(); g.ellipse(-104, -362, 32, 17, 0.35, 0, 7); g.fill(); g.stroke();      // 头,嘴朝左下
+    g.fillStyle = D; g.beginPath(); g.moveTo(-76, -372); g.lineTo(-58, -392); g.lineTo(-70, -362); g.fill();      // 耳朵
+    g.strokeStyle = '#222'; g.lineWidth = 2.5; g.beginPath(); g.arc(-100, -368, 5, 0.2, Math.PI - 0.2); g.stroke();      // 闭着的眼
+    g.lineCap = 'round'; g.strokeStyle = Y; g.lineWidth = 7;      // 分叉角,尖上带粉红
+    g.beginPath(); g.moveTo(-92, -376); g.lineTo(-104, -420); g.lineTo(-96, -452); g.moveTo(-104, -420); g.lineTo(-124, -440); g.moveTo(-80, -378); g.lineTo(-74, -428); g.lineTo(-58, -448); g.stroke();
+    g.strokeStyle = '#e8507e'; g.lineWidth = 6; g.beginPath(); g.moveTo(-97, -446); g.lineTo(-96, -458); g.moveTo(-121, -437); g.lineTo(-128, -446); g.moveTo(-61, -444); g.lineTo(-54, -454); g.stroke(); g.lineCap = 'butt';
+    if (glow > 0) {      // 白光从头往下盖:头 → 脖子 → 身子,腿最后只剩灰影
+      const cy = -390 + 190 * Math.min(1, glow * 1.2), r = 25 + 210 * Math.pow(glow, 1.4);
+      const gr2 = g.createRadialGradient(-50, cy, 8, -50, cy, r); gr2.addColorStop(0, 'rgba(255,255,255,1)'); gr2.addColorStop(0.55, 'rgba(255,255,255,' + Math.min(1, 0.4 + glow) + ')'); gr2.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = gr2; g.beginPath(); g.arc(-50, cy, r, 0, 7); g.fill();
+      const hr = 20 + 110 * Math.min(1, glow * 1.6), gh = g.createRadialGradient(-95, -400, 4, -95, -400, hr); gh.addColorStop(0, 'rgba(255,255,255,1)'); gh.addColorStop(0.6, 'rgba(255,255,255,.95)'); gh.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gh; g.beginPath(); g.arc(-95, -400, hr, 0, 7); g.fill();      // 头上先冒白光
+      if (glow > 0.5) { const k = (glow - 0.5) * 2; g.fillStyle = 'rgba(255,255,255,' + 0.5 * k + ')'; g.fillRect(-130, -520, 190, 400 + 40 * k);
+        g.fillStyle = 'rgba(150,150,150,' + 0.35 * k + ')'; for (const lx of [-72, -48, 30, 52]) g.fillRect(lx - 5, -95, 10, 92);
+        g.strokeStyle = 'rgba(255,220,90,' + k + ')'; g.lineWidth = 3; for (const lx of [-72, 30]) { g.beginPath(); g.ellipse(lx, -6, 8, 4, 0, 0, 7); g.stroke(); } } }
+    g.restore(); },
+  card(g, x, y, r, s) { g.save(); g.translate(x, y); g.rotate(r); g.scale(s || 1, s || 1);      // 自己画的卡:细长青色片,两头深绿
+    g.fillStyle = '#3fd6c2'; g.fillRect(-15, -5, 30, 10); g.fillStyle = '#1d6b4f'; g.fillRect(-17, -6, 7, 12); g.fillRect(10, -6, 7, 12); g.fillStyle = '#e8fffb'; g.fillRect(-8, -2, 16, 3); g.restore(); },
+  trail(g) { const T = this.S.trail; if (T.length < 2) return; g.lineCap = 'round';
+    for (let i = 1; i < T.length; i++) { g.strokeStyle = 'rgba(255,255,255,' + (i / T.length) * 0.9 + ')'; g.lineWidth = 2 + 5 * i / T.length; g.beginPath(); g.moveTo(...T[i - 1]); g.lineTo(...T[i]); g.stroke(); } g.lineCap = 'butt'; },
+  ui(g, R) {      // 实录 UI:左边中部深色名字条(青色圆里 >>),右下青色小三角
+    g.fillStyle = 'rgba(28,28,30,.85)'; g.beginPath(); g.moveTo(0, 336); g.lineTo(150, 336); g.lineTo(162, 348); g.lineTo(150, 360); g.lineTo(0, 360); g.fill();
+    g.fillStyle = '#1b3b3a'; g.beginPath(); g.arc(20, 348, 13, 0, 7); g.fill(); g.strokeStyle = '#3fd0c9'; g.lineWidth = 2; g.stroke(); R.label('»', 20, 347, 16, '#3fd0c9', false);
+    R.label('睡着的', 40, 348, 12, '#9be07a', false, 'left'); R.label('电系帕萌', 80, 348, 12, '#f2e04b', false, 'left');
+    g.fillStyle = '#1fb5a6'; g.beginPath(); g.moveTo(382, 612); g.lineTo(398, 618); g.lineTo(386, 626); g.fill(); },
+  pick(g, R) {      // 选卡面板:左边一列卡(第一行选中),右边大卡 + 数量 + 一句说明
+    g.fillStyle = 'rgba(240,220,200,.55)'; g.fillRect(-80, -80, 580, 900);
+    g.fillStyle = 'rgba(70,64,58,.92)'; g.beginPath(); g.roundRect(10, 150, 196, 420, 14); g.fill(); g.beginPath(); g.roundRect(214, 150, 196, 420, 14); g.fill();
+    g.fillStyle = '#30302e'; g.beginPath(); g.roundRect(40, 76 + 64, 340, 6, 3); g.fill();
+    for (let i = 0; i < 7; i++) { const y = 178 + i * 50; g.fillStyle = i ? '#2f6f66' : '#bff3ec'; g.beginPath(); g.roundRect(34, y, 146, 30, 5); g.fill(); g.fillStyle = '#1c1c1c'; g.fillRect(150, y, 30, 30);
+      g.fillStyle = '#ddd'; g.beginPath(); g.arc(24, y + 15, 3, 0, 7); g.fill(); }
+    this.card(g, 60, 193, 0, 0.8); R.label('捕宠卡', 108, 193, 12, '#1d4a44', false); R.label('×' + R.n, 165, 193, 11, '#fff', false);
+    g.save(); g.translate(312, 250); g.strokeStyle = '#e8fffb'; g.lineWidth = 4; for (let i = 0; i < 3; i++) { g.beginPath(); g.arc(0, 0, 18 + i * 14, i, i + 4.5); g.stroke(); } g.restore();
+    g.fillStyle = '#1c1c1c'; g.beginPath(); g.arc(386, 182, 14, 0, 7); g.fill(); R.label('×' + R.n, 386, 182, 11, '#fff', false);
+    g.strokeStyle = '#3fd0c9'; g.lineWidth = 2; g.beginPath(); g.moveTo(232, 330); g.lineTo(392, 330); g.stroke(); R.label('捕宠卡', 312, 318, 12, '#e8fffb', false);
+    g.fillStyle = '#1e1e1e'; g.beginPath(); g.roundRect(232, 350, 160, 100, 8); g.fill();
+    ['扔出去绕它一圈,', '把它收进卡里。', '只能抓睡着的。'].forEach((s, i) => R.label(s, 312, 376 + i * 24, 12, '#eee', false)); },
+  draw(g, R) { const S = this.S, C = this.C; if (!S) return; const shot = this.shot();
+    if (shot === 'far') { this.far(g, S.t); this.deer(g, 212, 437, 0.3, S.t, 0); R.label('z', 182, 305 - ((S.t * 0.8) % 1) * 10, 12, 'rgba(90,90,110,.8)', false); this.ui(g, R); return; }
+    if (shot === 'pick') { this.near(g, S.t); this.pick(g, R); return; }
+    const o = S.ph === 'orbit' ? S.o : 0, z = 1 + 0.14 * R0(o - 2, 3);      // 白圈出来后镜头慢慢往它身上压
+    g.save(); g.translate(S.x - 20, S.y - 160); g.scale(z, z); g.translate(-(S.x - 20), -(S.y - 160));
+    this.near(g, S.t);
+    const ring = R0(o - 2, 0.4);
+    if (ring > 0) {      // 地上的大白圈:越来越亮、里面越来越白
+      const rx = 95 + 110 * ring, ry = 26 + 58 * ring, cx = S.x - 20, cy = S.y + 4;
+      g.fillStyle = 'rgba(255,250,240,' + (0.18 + 0.4 * R0(o - 2.5, 3.5)) + ')'; g.beginPath(); g.ellipse(cx, cy, rx, ry, 0, 0, 7); g.fill();
+      g.strokeStyle = 'rgba(255,255,255,.95)'; g.lineWidth = 7; g.beginPath(); g.ellipse(cx, cy, rx, ry, 0, 0, 7); g.stroke();
+      g.strokeStyle = 'rgba(255,255,255,.4)'; g.lineWidth = 3; g.beginPath(); g.ellipse(cx, cy, rx + 10, ry + 5, 0, 0, 7); g.stroke(); }
+    let cp = null; if (S.ph === 'orbit') { cp = this.cardPos(); if (Math.sin(cp[2]) < 0) { this.trail(g); this.card(g, cp[0], cp[1], -cp[2] - Math.PI / 2 + 1.6, 1.1); } }      // 转到身后时画在它后面
+    if (S.ph !== 'gone') { this.deer(g, S.x, S.y, 0.95, S.t, S.ph === 'orbit' ? R0(o - 1.3, 3) : 0);
+      if (R0(o - 1.3, 3) < 0.6) { const q = (S.t * 0.7) % 1; R.label('z', S.x - 130 - q * 8, S.y - 410 - q * 22, 13 + q * 5, 'rgba(90,90,110,' + (1 - q) + ')', false); R.label('z', S.x - 112, S.y - 378 - q * 8, 10, 'rgba(90,90,110,.6)', false); } }
+    if (cp && Math.sin(cp[2]) >= 0) { this.trail(g); this.card(g, cp[0], cp[1], -cp[2] - Math.PI / 2 + 1.6, 1.1); }
+    if (S.card) { const c = S.card, k = Math.min(1, c.t / C.fly); this.trail(g); this.card(g, c.x0 + (c.x1 - c.x0) * k, c.y0 + (c.y1 - c.y0) * k, 0.2, 1.2 - 0.3 * k); }
+    for (const m of S.miss) { g.globalAlpha = m.l * 2; this.card(g, m.x, m.y, m.x, 1); g.globalAlpha = 1; }
+    if (o > 0) {      // 白光粒子往上飘
+      g.fillStyle = 'rgba(255,255,255,.85)'; for (let i = 0; i < 14; i++) { const q = (i * 0.29 + o * 0.5) % 1; g.fillRect(S.x - 20 + Math.cos(i * 2.4) * (60 + i * 11), S.y + 30 - q * 360, 5, 5); } }
+    g.restore();
+    if (S.ph === 'play' || S.ph === 'intro') this.ui(g, R); else if (S.ph === 'orbit' && o < 2.2) { g.globalAlpha = 1 - R0(o - 1.8, 0.4); this.ui(g, R); g.globalAlpha = 1; }
+    if (ring > 0) {      // 屏幕边缘的白色速度线
+      g.fillStyle = 'rgba(255,255,255,.75)'; for (let i = 0; i < 18; i++) { const side = i % 3, f = ((i * 37 + Math.floor(o * 12) * 13) % 100) / 100, L = 40 + f * 70;
+        if (side === 0) { const y = 140 + f * 500; g.beginPath(); g.moveTo(0, y - 3); g.lineTo(L, y + L * 0.15); g.lineTo(0, y + 3); g.fill(); }
+        else if (side === 1) { const y = 140 + ((f * 1.7) % 1) * 500; g.beginPath(); g.moveTo(420, y - 3); g.lineTo(420 - L, y + L * 0.15); g.lineTo(420, y + 3); g.fill(); }
+        else { const x = 20 + f * 380; g.beginPath(); g.moveTo(x - 3, 668); g.lineTo(x + (210 - x) * 0.1, 668 - L); g.lineTo(x + 3, 668); g.fill(); } } }
+    const wa = S.ph === 'orbit' ? R0(o - (C.orbit - 0.35), 0.35) : S.wf;      // 收尾全屏白
+    if (wa > 0) { g.fillStyle = 'rgba(255,255,255,' + wa + ')'; g.fillRect(0, 0, 420, 740); }
+    if (S.sx) { g.strokeStyle = 'rgba(255,255,255,.75)'; g.setLineDash([6, 6]); g.lineWidth = 2; g.beginPath(); g.moveTo(S.sx[0], S.sx[1]); g.lineTo(S.sx[0], S.sx[1] - 60); g.stroke(); g.setLineDash([]); this.card(g, S.sx[0], S.sx[1] - 8, -1.57, 1); } },
+  tip(R) { const S = this.S; if (S.ph === 'intro') return this.shot() === 'pick' ? '选好卡…' : '它在那边睡觉'; if (S.ph === 'orbit') return S.o < 2 ? '卡绕着它转…' : '白光在吞它…';
+    if (S.ph !== 'play') return ''; return S.card ? '' : '从下往上朝它脚下划,扔卡'; },
 };
+function R0(v, d) { return Math.max(0, Math.min(1, v / d)); }
 </script>
 <script src="jar.js"></script>
 </body></html>

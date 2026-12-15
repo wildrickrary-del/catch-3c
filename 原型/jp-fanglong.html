@@ -10,89 +10,188 @@ canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*7
 <canvas id="c" width="420" height="740"></canvas>
 <script>
 // 电系 · Dinkum式·扣笼送站。12-15 用户逐项看实录后选定,照 clips/Dinkum.mp4 做(竞品,无补片 json)。
-// 实录(抽 8 帧看,字幕"走近它们,直接将陷阱放他们身上""在他们挣脱之前放进中转站"):走到小动物跟前 → 把笼子直接扣它身上 → 扛着笼子走到中转站放进去。
-// 手机上:按住往哪拖就往哪走;走到它跟前出"扣笼"键,点 = 扣笼(扣一个罐子);之后笼子在你手上一直挣,挣扎条满了它就跑;
-//   挣脱前走进左上角中转站 = 收下,进摇罐。挣脱 4 秒、扛笼时走慢到 0.6 倍、走速、站的位置都是自拟。
+// 12-15 按实录逐秒复刻(0.5 秒一帧):斜后上方跟拍镜头,人一直在画面中间偏下;左边水 + 灰石岸,右边橙红台地上有斜着的沟坎,
+//   上方一排绿丛和棕榈,收集站(开口木箱)在左上。人手里端着空笼 → 追上那只条纹甲壳兽 → 放笼(笼子扣下去、土块飞)
+//   → 笼子落地关住它 → 拎起举过头顶 → 走到收集站放进去。实录 0~6 秒在追、6.5 扣下、7.5 拎起、8~9 扛着走、9.5 放进站。
+// 手机上:按住往哪拖就往哪走;右下键按当前这一步变:"放笼" → "拎起" → "放进去"。挣脱 4 秒、走速、站的位置是自拟。
 window.GAME = {
-  sys: '电系', name: 'Dinkum式·扣笼送站', beat: '走过去扣上笼子,赶在它挣脱前扛进中转站', color: '#f2d64b', bg: '#d4703a',
-  limit: 14,      // 时限(秒,自拟)= 正常一局(约 8~9 秒)+ 约 5 秒
+  sys: '电系', name: 'Dinkum式·扣笼送站', beat: '走过去把笼子扣它身上,拎起来,赶在它挣脱前放进收集站', color: '#f2d64b', bg: '#2f7f86',
+  limit: 15,      // 时限(秒,自拟)= 正常一局(约 9.5 秒,照实录)+ 约 5 秒
   flashColor: '#ffe066',
-  how: ['按住往哪拖,你就往哪走', '走到它跟前,点右下"扣笼"把笼子扣它身上', '它在笼里挣,挣脱前扛进左上角中转站'],
-  C: { run: 190, carry: 0.6, near: 70, free: 4.0, wander: 45 },
-  ST: [40, 150, 110, 90],      // 中转站 x,y,w,h
-  BTN: [290, 570, 110, 64],
-  init(R) { this.S = { ph: 'play', t: 0, x: R.rnd(160, 340), y: R.rnd(330, 460), a: Math.random() * 6.28, turn: 1, px: 210, py: 620, fx: null, mov: 0, caged: false, sg: 0 }; },
-  near() { const S = this.S; return Math.hypot(S.px - S.x, S.py - 20 - S.y) <= this.C.near; },
-  inSt() { const S = this.S, b = this.ST; return S.px > b[0] && S.px < b[0] + b[2] && S.py - 20 > b[1] && S.py - 20 < b[1] + b[3] + 30; },
-  down(x, y, R) { const S = this.S, b = this.BTN; if (S.ph !== 'play') return;
-    if (!S.caged && this.near() && x > b[0] && x < b[0] + b[2] && y > b[1] && y < b[1] + b[3]) {
-      if (!R.throwJar(S.x, S.y)) return; S.caged = true; S.sg = 0; R.sfx.click(); R.sfx.thump(); R.quake = 0.12; for (let i = 0; i < 14; i++) R.bits.push({ x: S.x + R.rnd(-26, 26), y: S.y + 14, vx: R.rnd(-140, 140), vy: R.rnd(-220, -60), l: 0.5, s: R.rnd(3, 6), c: i % 2 ? '#c98a52' : '#e9a070' }); R.say('扣住了!扛去中转站', '#ffe066'); return; }
-    S.fx = [x, y]; },
-  move(x, y, R, d) { if (d && this.S.fx) this.S.fx = [x, y]; },
-  up() { this.S.fx = null; },
-  update(dt, R) { const S = this.S, C = this.C; S.t += dt; if (S.ph !== 'play') return;
+  how: ['按住往哪拖,你就往哪走', '走到它跟前点"放笼",笼子扣它身上;再点"拎起"举过头顶', '它在笼里挣,挣脱前走到左上收集站点"放进去"'],
+  C: { run: 150, carry: 1, near: 72, free: 4.0, wander: 30, drop: 0.35, lift: 0.35, put: 0.4 },
+  ST: [128, 214, 74, 40],      // 收集站(开口木箱)x,y,w,h,场景坐标
+  ACT: [298, 520, 112, 58],     // 右下动作键(屏幕坐标)
+  edge(y) { return y < 350 ? 65 - (350 - y) * 0.25 : 65 + (y - 350) * 0.55; },      // 台地左边沿(实录:往右下斜),再往左是灰石岸和水
+  init(R) { this.S = { ph: 'play', st: 'free', t: 0, x: 130, y: 360, a: 0, turn: R.rnd(1.2, 2.2), px: 195, py: 430, dx: 0, dy: -1, fs: null, mov: 0, sg: 0, k: 0, cx: 0, cy: 0, dust: 0 };
+    R.cam = { x: 210, y: 370, z: 1 }; R.camTo = { x: 210, y: 370, z: 1 }; },
+  scr(R, x, y) { return [(x - R.cam.x) * R.cam.z + 210, (y - R.cam.y) * R.cam.z + 370]; },
+  wld(R, x, y) { return [(x - 210) / R.cam.z + R.cam.x, (y - 370) / R.cam.z + R.cam.y]; },
+  near() { const S = this.S; return Math.hypot(S.px - S.x, S.py - 10 - S.y) <= this.C.near; },
+  nearCage() { const S = this.S; return Math.hypot(S.px - S.cx, S.py - 10 - S.cy) <= this.C.near + 10; },
+  nearSt() { const S = this.S, b = this.ST; return Math.hypot(S.px - (b[0] + b[2] / 2), S.py - (b[1] + b[3] + 15)) <= 70; },
+  act() { const S = this.S; if (S.ph !== 'play') return ''; if (S.st === 'free') return this.near() ? '放笼' : '';
+    if (S.st === 'ground') return this.nearCage() ? '拎起' : ''; if (S.st === 'carry') return this.nearSt() ? '放进去' : ''; return ''; },
+  down(x, y, R) { const S = this.S; if (S.ph !== 'play') return; const [sx, sy] = this.scr(R, x, y), b = this.ACT, a = this.act();
+    if (a && sx > b[0] && sx < b[0] + b[2] && sy > b[1] && sy < b[1] + b[3]) {
+      if (a === '放笼') { if (!R.throwJar(S.x, S.y)) return; S.st = 'drop'; S.k = 0; S.cx = S.x; S.cy = S.y; R.sfx.click(); }
+      else if (a === '拎起') { S.st = 'lift'; S.k = 0; R.sfx.click(); }
+      else { S.st = 'put'; S.k = 0; R.sfx.click(); }
+      S.fs = null; return; }
+    S.fs = [sx, sy]; },
+  move(x, y, R, d) { if (d && this.S.fs) this.S.fs = this.scr(R, x, y); },
+  up() { this.S.fs = null; },
+  update(dt, R) { const S = this.S, C = this.C; S.t += dt;
+    R.camTo = { x: 210 + (S.px - 195), y: 370 + 0.65 * (S.py - 430), z: 1 };      // 跟拍:人一直在画面中间偏下
+    if (S.ph !== 'play') return;
     S.mov = Math.max(0, S.mov - dt);
-    if (S.fx) { const d = R.dist(S.px, S.py, S.fx[0], S.fx[1]); if (d > 3) { const st = Math.min(d, C.run * (S.caged ? C.carry : 1) * dt); S.px += (S.fx[0] - S.px) / d * st; S.py += (S.fx[1] - S.py) / d * st; S.mov = 0.1;
-      S.py = R.clamp(S.py, 170, 650); S.stp = (S.stp || 0) - dt; if (S.stp <= 0) { S.stp = 0.25; R.sfx.step(); } } }
-    if (!S.caged) { S.turn -= dt; if (S.turn <= 0) { S.a += R.rnd(-1.5, 1.5); S.turn = R.rnd(0.8, 1.6); }
+    const walk = S.st === 'free' || S.st === 'ground' || S.st === 'carry';
+    if (S.fs && walk) { const [tx, ty] = this.wld(R, S.fs[0], S.fs[1]), d = R.dist(S.px, S.py, tx, ty);
+      if (d > 4) { const st = Math.min(d, C.run * (S.st === 'carry' ? C.carry : 1) * dt); S.dx = (tx - S.px) / d; S.dy = (ty - S.py) / d; S.px += S.dx * st; S.py += S.dy * st; S.mov = 0.1;
+        S.py = R.clamp(S.py, 262, 900); S.px = R.clamp(S.px, this.edge(S.py) + 14, 620);
+        S.stp = (S.stp || 0) - dt; if (S.stp <= 0) { S.stp = 0.25; R.sfx.step(); }
+        S.dust -= dt; if (S.dust <= 0) { S.dust = 0.14; R.bits.push({ x: S.px - S.dx * 10 + R.rnd(-5, 5), y: S.py - 2, vx: -S.dx * 40 + R.rnd(-20, 20), vy: R.rnd(-90, -50), l: 0.45, s: R.rnd(10, 14), c: '#f4efe6' }); } } }
+    if (S.st === 'free') { S.turn -= dt; if (S.turn <= 0) { S.a += R.rnd(-1.2, 1.2); S.turn = R.rnd(1.2, 2.2); }
       S.x += Math.cos(S.a) * C.wander * dt; S.y += Math.sin(S.a) * C.wander * dt;
-      if (S.x < 180 || S.x > 380) S.a = Math.PI - S.a; if (S.y < 280 || S.y > 520) S.a = -S.a; S.x = R.clamp(S.x, 180, 380); S.y = R.clamp(S.y, 280, 520); return; }
-    S.x = S.px; S.y = S.py - 60; S.sg += dt / C.free;
-    S.kt = (S.kt || 0) - dt; if (S.kt <= 0) { S.kt = 0.6 - S.sg * 0.4; R.sfx.thump(); R.quake = 0.03 + S.sg * 0.05; }
-    if (this.inSt()) { S.ph = 'gone'; const b = this.ST; R.bump(b[0] + b[2] / 2, b[1] + b[3] / 2, 1.12); R.result([{ x: b[0] + b[2] / 2, y: b[1] + b[3] / 2, ok: true }]); return; }
-    if (S.sg >= 1) { S.ph = 'gone'; R.result([{ x: S.x, y: S.y, ok: false, why: '在笼里挣脱了' }]); } },
-  // 12-15 照实录画:斜后上方看;橙红台地 + 左边青绿水 + 远处棕榈和绿丛;木条笼;条纹甲壳小兽;右上小地图圈;扣笼时木屑尘土
-  bgDraw(g, R) { const S = this.S;
-    const sk = g.createLinearGradient(0, 0, 0, 200); sk.addColorStop(0, '#8fd3f0'); sk.addColorStop(1, '#d9f2f7'); g.fillStyle = sk; g.fillRect(0, 0, 420, 200);
-    g.fillStyle = '#3f8f6a'; g.fillRect(0, 168, 420, 30);      // 远处绿岸
-    for (let i = 0; i < 9; i++) { const x = 20 + i * 52 + (i % 2) * 14, h = 34 + (i % 3) * 10;      // 棕榈
-      g.strokeStyle = '#7a5a36'; g.lineWidth = 4; g.beginPath(); g.moveTo(x, 196); g.quadraticCurveTo(x + 6, 196 - h / 2, x + 3, 196 - h); g.stroke();
-      g.fillStyle = '#2f9a3e'; for (let k = 0; k < 5; k++) { const a = -2.6 + k * 0.55; g.beginPath(); g.ellipse(x + 3 + Math.cos(a) * 11, 196 - h + Math.sin(a) * 6 + 4, 13, 4, a, 0, 7); g.fill(); } }
-    const gd = g.createLinearGradient(0, 196, 0, 740); gd.addColorStop(0, '#e98a4c'); gd.addColorStop(1, '#d4613a'); g.fillStyle = gd; g.fillRect(0, 196, 420, 544);      // 橙红台地
-    g.fillStyle = '#2c8a86'; g.beginPath(); g.moveTo(0, 230); g.lineTo(30, 230); g.lineTo(30, 300); g.lineTo(52, 300); g.lineTo(52, 420); g.lineTo(70, 420); g.lineTo(70, 560); g.lineTo(88, 560); g.lineTo(88, 740); g.lineTo(0, 740); g.fill();      // 左边水(台阶状岸)
-    g.strokeStyle = 'rgba(200,245,240,.35)'; g.lineWidth = 2; for (let i = 0; i < 10; i++) { const y = 250 + i * 50, o = Math.sin(S.t * 2 + i) * 6; g.beginPath(); g.moveTo(6 + o, y); g.lineTo(22 + o, y); g.stroke(); }
-    g.fillStyle = '#b44e2c'; [[30, 230, 6, 70], [52, 300, 6, 120], [70, 420, 6, 140], [88, 560, 6, 180]].forEach(r => g.fillRect(...r));      // 岸边侧面
-    g.fillStyle = '#c4572f'; [[150, 300, 230, 10], [110, 470, 270, 10], [200, 600, 200, 10]].forEach(r => g.fillRect(...r));      // 台地挖出的沟
-    g.fillStyle = '#f2a06a'; [[150, 296, 230, 4], [110, 466, 270, 4], [200, 596, 200, 4]].forEach(r => g.fillRect(...r));
-    for (const [x, y] of [[100, 210], [180, 205], [260, 212], [340, 206], [395, 230], [60, 330]]) { g.fillStyle = '#3c9a4a'; g.beginPath(); g.arc(x, y, 12, 0, 7); g.arc(x + 12, y + 3, 10, 0, 7); g.arc(x - 11, y + 4, 9, 0, 7); g.fill(); }      // 绿丛
-  },
-  crate(g, x, y, w, h, c) { g.fillStyle = c || '#8a5a32'; g.fillRect(x, y, w, h); g.fillStyle = 'rgba(255,255,255,.15)'; g.fillRect(x, y, w, 4);
-    g.strokeStyle = '#4a2e18'; g.lineWidth = 3; g.strokeRect(x, y, w, h); g.beginPath(); for (let k = 1; k < 4; k++) { g.moveTo(x + w * k / 4, y); g.lineTo(x + w * k / 4, y + h); } g.stroke(); },
-  beast(g, x, y, s, R, dir) { const S = this.S; g.save(); g.translate(x, y); g.scale(dir < 0 ? -s : s, s);      // 条纹甲壳小兽
-    g.fillStyle = 'rgba(0,0,0,.25)'; g.beginPath(); g.ellipse(0, 12, 20, 5, 0, 0, 7); g.fill();
-    const lg = Math.sin(S.t * 16) * 2; g.fillStyle = '#5a4a40'; [-11, -4, 5, 12].forEach((lx, i) => g.fillRect(lx, 6 + (i % 2 ? lg : -lg), 4, 6));
-    g.fillStyle = '#9a8a7a'; g.beginPath(); g.ellipse(0, 0, 20, 12, 0, Math.PI, 0); g.lineTo(20, 6); g.lineTo(-20, 6); g.fill();
-    g.strokeStyle = '#6a5a4c'; g.lineWidth = 2; for (let k = -2; k <= 2; k++) { g.beginPath(); g.moveTo(k * 7, 6); g.quadraticCurveTo(k * 8, -10, k * 6, -11); g.stroke(); }
-    g.fillStyle = '#b8a48e'; g.beginPath(); g.ellipse(22, 2, 7, 5, 0.2, 0, 7); g.fill(); g.fillStyle = '#222'; g.beginPath(); g.arc(25, 0, 1.4, 0, 7); g.fill();
-    g.strokeStyle = '#6a5a4c'; g.beginPath(); g.moveTo(-20, 3); g.lineTo(-27, 6); g.stroke(); g.restore(); },
+      const lx = this.edge(S.y) + 30; if (S.x < lx || S.x > 560) S.a = Math.PI - S.a; if (S.y < 290 || S.y > 700) S.a = -S.a; S.x = R.clamp(S.x, lx, 560); S.y = R.clamp(S.y, 290, 700); return; }
+    if (S.st === 'drop') { S.k += dt; if (S.k >= C.drop) { S.st = 'ground'; S.k = 0; R.sfx.thump(); R.quake = 0.12;
+      for (let i = 0; i < 16; i++) R.bits.push({ x: S.cx + R.rnd(-30, 30), y: S.cy + 12, vx: R.rnd(-150, 150), vy: R.rnd(-230, -60), l: 0.6, s: R.rnd(4, 8), c: i % 3 ? '#a8582e' : '#d98a5a' });
+      R.say('关住了!点"拎起"', '#ffe066'); } return; }
+    S.sg += dt / C.free;
+    S.kt = (S.kt || 0) - dt; if (S.kt <= 0) { S.kt = 0.6 - S.sg * 0.4; R.sfx.thump(); R.quake = Math.max(R.quake, 0.02 + S.sg * 0.04); }
+    if (S.st === 'lift') { S.k += dt; if (S.k >= C.lift) { S.st = 'carry'; S.k = 0; R.say('扛去左上收集站!', '#ffe066'); } }
+    if (S.st === 'put') { S.k += dt; if (S.k >= C.put) { S.ph = 'gone'; S.st = 'in'; const b = this.ST; R.sfx.thump(); R.bump(b[0] + b[2] / 2, b[1] + b[3] / 2, 1.08); R.result([{ x: b[0] + b[2] / 2, y: b[1] + b[3] - (b[3] - 6) * (this.stS || 1), ok: true }]); return; } }
+    const [cx, cy] = this.cagePos(); S.x = cx; S.y = cy;
+    if (S.sg >= 1) { S.ph = 'gone'; S.st = 'broke'; R.result([{ x: cx, y: cy, ok: false, why: '在笼里挣脱了' }]); } },
+  cagePos() { const S = this.S, b = this.ST, ox = S.px, oy = S.py - 120;
+    if (S.st === 'drop') { const k = Math.min(1, S.k / this.C.drop), sx = S.px + S.dx * 18, sy = S.py - 30; return [sx + (S.cx - sx) * k, sy + (S.cy - sy) * k - Math.sin(k * Math.PI) * 30]; }
+    if (S.st === 'ground' || S.st === 'broke' && !S.up) return [S.cx, S.cy];
+    if (S.st === 'lift') { const k = Math.min(1, S.k / this.C.lift); S.up = 1; return [S.cx + (ox - S.cx) * k, S.cy + (oy - S.cy) * k]; }
+    if (S.st === 'put' || S.st === 'in') { const k = S.st === 'in' ? 1 : Math.min(1, S.k / this.C.put), tx = b[0] + b[2] / 2, ty = b[1] + b[3] - (b[3] - 14) * (this.stS || 1); return [ox + (tx - ox) * k, oy + (ty - oy) * k]; }
+    return [ox, oy]; },
+  // ---------- 画 ----------
+  bgDraw(g, R) { const S = this.S, E = y => this.edge(y);
+    g.fillStyle = '#2f7f86'; g.fillRect(-500, -700, 1500, 2000);      // 水
+    const sk = g.createLinearGradient(0, -300, 0, 150); sk.addColorStop(0, '#6fc6ee'); sk.addColorStop(1, '#d6f1f6'); g.fillStyle = sk; g.fillRect(-500, -700, 1500, 850);
+    g.fillStyle = '#3d8f93'; g.fillRect(-500, 140, 1500, 24);      // 远处水面
+    g.fillStyle = '#d86a3c'; g.fillRect(70, 146, 900, 12); g.fillStyle = '#e9b23a'; for (let x = 90; x < 900; x += 26) { g.beginPath(); g.arc(x, 146, 9, 0, 7); g.fill(); }      // 远岸 + 黄树
+    // 台地(左沿斜下去),沿外是灰石岸
+    const ys = []; for (let y = 150; y <= 1000; y += 10) ys.push(y);
+    const poly = (f1, f2, c) => { g.fillStyle = c; g.beginPath(); ys.forEach((y, i) => i ? g.lineTo(f1(y), y) : g.moveTo(f1(y), y)); for (let i = ys.length - 1; i >= 0; i--) g.lineTo(f2(ys[i]), ys[i]); g.fill(); };
+    poly(y => E(y) - 100, y => E(y), '#7d8e8c');      // 灰石岸(低一层)
+    g.fillStyle = 'rgba(255,255,255,.2)'; for (let i = 0; i < 40; i++) { const y = 170 + i * 21, x = E(y) - 96 + ((i * 37) % 88); g.fillRect(x, y, 7, 4); }
+    poly(y => E(y), y => 1000, '#e86d3e');
+    poly(y => E(y), y => E(y) + 12, '#b4502c');      // 台地侧面
+    // 水里的草丛
+    for (const [x, y] of [[-30, 300], [0, 380], [-60, 450], [-20, 560], [10, 640], [-70, 700], [40, 220], [-90, 260]]) { if (x > E(y) - 60) continue; g.fillStyle = '#4f9a80';
+      for (let k = 0; k < 6; k++) { g.beginPath(); g.ellipse(x + k * 6 - 15, y - 6, 3, 14, -0.4 + k * 0.16, 0, 7); g.fill(); } }
+    // 上方一排绿丛 + 棕榈(在台地后沿)
+    for (let i = 0; i < 12; i++) { const x = 120 + i * 48 + (i % 2) * 12, h = 50 + (i % 3) * 14, by = 196;
+      g.strokeStyle = '#8a6a44'; g.lineWidth = 5; g.beginPath(); g.moveTo(x, by); g.quadraticCurveTo(x + 8, by - h / 2, x + 4, by - h); g.stroke();
+      g.fillStyle = i % 2 ? '#2f9a3e' : '#3aa848'; for (let k = 0; k < 6; k++) { const a = -2.9 + k * 0.6; g.beginPath(); g.ellipse(x + 4 + Math.cos(a) * 15, by - h + Math.sin(a) * 7 + 5, 17, 5, a, 0, 7); g.fill(); } }
+    for (let i = 0; i < 16; i++) { const x = 118 + i * 34, y = 200 + (i % 3) * 10; g.fillStyle = i % 3 ? '#3c9a4a' : '#57b04f';
+      g.beginPath(); g.arc(x, y, 16, 0, 7); g.arc(x + 15, y + 4, 13, 0, 7); g.arc(x - 13, y + 6, 12, 0, 7); g.fill(); g.fillStyle = '#e8c54a'; g.fillRect(x - 4, y - 4, 5, 5); }
+    // 沟坎:斜着往右下(和实录一样的方向),朝镜头一面深色
+    const band = (x1, y1, x2, y2, w) => { g.fillStyle = '#a8401f'; g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.lineTo(x2, y2 + w); g.lineTo(x1, y1 + w); g.fill();
+      g.fillStyle = '#f59a66'; g.beginPath(); g.moveTo(x1, y1 - 3); g.lineTo(x2, y2 - 3); g.lineTo(x2, y2); g.lineTo(x1, y1); g.fill(); };
+    band(120, 200, 340, 352, 16); band(265, 375, 440, 580, 22);
+      },
+  cage(g, x, y, s, fill) { g.save(); g.translate(x, y); g.scale(s, s);      // 笼子:深色方笼,脚在 y
+    g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(-28, -4, 60, 8);
+    g.fillStyle = '#3d2f25'; g.beginPath(); g.moveTo(-28, -46); g.lineTo(-18, -56); g.lineTo(34, -56); g.lineTo(28, -46); g.fill();      // 顶
+    if (fill) fill();
+    g.strokeStyle = '#3d2f25'; g.lineWidth = 3; g.strokeRect(-28, -46, 56, 46); g.lineWidth = 2.5; g.beginPath(); for (let k = 1; k < 6; k++) { g.moveTo(-28 + k * 9.3, -46); g.lineTo(-28 + k * 9.3, 0); } g.stroke();
+    g.strokeStyle = '#6a5442'; g.lineWidth = 4; g.beginPath(); g.moveTo(-28, -46); g.lineTo(28, -46); g.moveTo(-28, 0); g.lineTo(28, 0); g.moveTo(28, -46); g.lineTo(34, -56); g.stroke(); g.restore(); },
+  station(g, b, full) { const [x, y, w, h] = b;      // 收集站:开口木箱
+    g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(x + 6, y + h - 2, w, 8);
+    g.fillStyle = '#d9bf95'; g.beginPath(); g.moveTo(x, y + 16); g.lineTo(x + 10, y); g.lineTo(x + w + 6, y); g.lineTo(x + w, y + 16); g.fill();      // 箱底(看得见里面)
+    g.fillStyle = '#6a4a2c'; g.beginPath(); g.moveTo(x + 10, y); g.lineTo(x + w + 6, y); g.lineTo(x + w + 6, y - 10); g.lineTo(x + 10, y - 10); g.fill();      // 后板
+    if (full) full();
+    g.fillStyle = '#7a5634'; g.fillRect(x, y + 16, w, h - 16); g.strokeStyle = '#4a3220'; g.lineWidth = 2; g.strokeRect(x, y + 16, w, h - 16);
+    g.beginPath(); for (let k = 1; k < 3; k++) { g.moveTo(x, y + 16 + (h - 16) * k / 3); g.lineTo(x + w, y + 16 + (h - 16) * k / 3); } g.stroke();
+    g.fillStyle = '#9a7048'; g.fillRect(x - 2, y + 13, w + 4, 5); g.fillStyle = '#5a3d22'; g.beginPath(); g.moveTo(x + w, y + 16); g.lineTo(x + w + 6, y); g.lineTo(x + w + 6, y + h - 16); g.lineTo(x + w, y + h); g.fill(); },
+  beast(g, x, y, s, dir) { const S = this.S; g.save(); g.translate(x, y); g.scale(dir < 0 ? -s : s, s);      // 条纹甲壳小兽(脚在 y)
+    g.fillStyle = 'rgba(0,0,0,.25)'; g.beginPath(); g.ellipse(0, 0, 20, 5, 0, 0, 7); g.fill();
+    const lg = Math.sin(S.t * 16) * 2; g.fillStyle = '#4a3c34'; [-11, -4, 5, 12].forEach((lx, i) => g.fillRect(lx, -6 + (i % 2 ? lg : -lg), 4, 6));
+    g.fillStyle = '#6e6058'; g.beginPath(); g.ellipse(0, -10, 20, 14, 0, Math.PI, 0); g.lineTo(20, -4); g.lineTo(-20, -4); g.fill();
+    g.strokeStyle = '#efe6d6'; g.lineWidth = 2; for (let k = -2; k <= 2; k++) { g.beginPath(); g.moveTo(k * 7, -4); g.quadraticCurveTo(k * 8, -20, k * 6, -23); g.stroke(); }
+    g.fillStyle = '#b8a48e'; g.beginPath(); g.ellipse(22, -8, 7, 5, 0.2, 0, 7); g.fill(); g.fillStyle = '#222'; g.beginPath(); g.arc(25, -10, 1.4, 0, 7); g.fill(); g.restore(); },
+  cactus(g, x, y) { const sw = Math.sin(this.S.t * 3) * 0.08; g.save(); g.translate(x, y); g.rotate(sw);      // 仙人掌小怪(背景里站着)
+    g.fillStyle = 'rgba(0,0,0,.2)'; g.beginPath(); g.ellipse(0, 0, 14, 4, 0, 0, 7); g.fill();
+    g.fillStyle = '#6dbb5a'; g.beginPath(); g.ellipse(0, -18, 12, 18, 0, 0, 7); g.fill(); g.beginPath(); g.ellipse(-13, -30, 5, 11, -0.4, 0, 7); g.ellipse(12, -38, 5, 12, 0.3, 0, 7); g.fill();
+    g.fillStyle = '#ff5a7a'; g.beginPath(); g.arc(13, -50, 4, 0, 7); g.fill(); g.fillStyle = '#222'; g.beginPath(); g.arc(-4, -22, 1.5, 0, 7); g.arc(4, -22, 1.5, 0, 7); g.fill(); g.restore(); },
+  me(g, R) { const S = this.S, x = S.px, y = S.py, up = S.st === 'lift' || S.st === 'carry' || S.st === 'put', back = S.dy < 0;
+    const hold = () => { if (S.st !== 'free') return; const hx = x - 18 + S.dx * 10, hy = y + 4; g.save(); g.translate(hx, hy); g.scale(1.3, 0.75); this.cage(g, 0, 0, 1); g.restore(); };      // 空笼端在身前偏左、贴近地面(实录 0~5 秒)
+    R.me = { x, y }; R.meDrawn = true;
+    g.save(); g.fillStyle = 'rgba(0,0,0,.28)'; g.beginPath(); g.ellipse(x, y, 22, 6, 0, 0, 7); g.fill();
+    const st = S.mov > 0 ? Math.sin(R.t * 14) * 6 : 0; g.lineCap = 'round';
+    g.strokeStyle = '#6b6f78'; g.lineWidth = 9; g.beginPath(); g.moveTo(x - 7, y - 34); g.lineTo(x - 8 + st, y - 4); g.moveTo(x + 7, y - 34); g.lineTo(x + 8 - st, y - 4); g.stroke();
+    g.fillStyle = '#e8e4dc'; g.fillRect(x - 13 + st, y - 6, 10, 6); g.fillRect(x + 3 - st, y - 6, 10, 6);
+    g.fillStyle = '#2b3142'; g.beginPath(); g.roundRect(x - 17, y - 74, 34, 42, 9); g.fill();
+    g.strokeStyle = '#2b3142'; g.lineWidth = 9; g.beginPath();
+    if (up) { g.moveTo(x - 14, y - 68); g.lineTo(x - 16, y - 104); g.moveTo(x + 14, y - 68); g.lineTo(x + 16, y - 104); }
+    else { g.moveTo(x - 15, y - 68); g.lineTo(x - 13 + S.dx * 8, y - 40); g.moveTo(x + 15, y - 68); g.lineTo(x + 13 + S.dx * 8, y - 40); }
+    g.stroke(); g.fillStyle = '#f0c8a0'; g.beginPath(); g.arc(x, y - 88, 15, 0, 7); g.fill();
+    g.fillStyle = '#3fb89a'; g.beginPath(); if (back) g.arc(x, y - 90, 16, 0, 7); else g.arc(x, y - 92, 16, Math.PI, 0); g.fill();      // 青绿刺头
+    for (let k = -2; k <= 2; k++) { g.beginPath(); g.moveTo(x + k * 6 - 5, y - 100); g.lineTo(x + k * 6, y - 112 + Math.abs(k) * 2); g.lineTo(x + k * 6 + 5, y - 100); g.fill(); }
+    if (!back) { g.fillStyle = '#222'; g.beginPath(); g.arc(x - 5, y - 86, 2, 0, 7); g.arc(x + 5, y - 86, 2, 0, 7); g.fill(); }
+    g.restore(); hold(); },
   draw(g, R) { const S = this.S; if (!S) return; const b = this.ST;
     this.bgDraw(g, R);
-    // 中转站:木条箱子(照实录的方木箱)
-    g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(b[0] + 6, b[1] + b[3] - 4, b[2], 10);
-    this.crate(g, b[0], b[1] + 18, b[2], b[3] - 18, '#7a4e2a'); g.fillStyle = '#5a3820'; g.fillRect(b[0] - 4, b[1] + 10, b[2] + 8, 12);
-    R.label('中转站', b[0] + b[2] / 2, b[1] + b[3] / 2 + 10, 15, '#fff', true);
-    if (S.ph === 'play' && !S.caged) this.beast(g, S.x, S.y, 1, R, Math.cos(S.a));
-    R.person(S.px, S.py, { walk: S.mov > 0, aim: S.caged ? [S.px, S.py - 80] : null });
-    if (!S.caged && S.ph === 'play') this.crate(g, S.px + 8, S.py - 28, 18, 16);      // 手里拎着空笼
-    if (S.ph === 'play' && S.caged) { const j = Math.sin(S.t * 30) * (2 + S.sg * 6), cx = S.x + j;
-      this.beast(g, cx, S.y + 2, 0.75, R, 1);
-      g.strokeStyle = '#5a3820'; g.lineWidth = 4; g.strokeRect(cx - 26, S.y - 24, 52, 40);      // 木条笼框
-      g.lineWidth = 3; g.beginPath(); for (let k = 1; k < 5; k++) { g.moveTo(cx - 26 + k * 10.4, S.y - 24); g.lineTo(cx - 26 + k * 10.4, S.y + 16); } g.stroke();
-      g.fillStyle = '#7a4e2a'; g.fillRect(cx - 28, S.y - 28, 56, 7); g.fillRect(cx - 28, S.y + 14, 56, 5);
-      if (S.sg > 0.5 && Math.random() < 0.3) R.bits.push({ x: cx + R.rnd(-24, 24), y: S.y + 10, vx: R.rnd(-60, 60), vy: R.rnd(-120, -40), l: 0.4, s: 4, c: '#c98a52' });      // 挣得木屑乱飞
-      g.fillStyle = 'rgba(0,0,0,.45)'; g.fillRect(S.x - 30, S.y - 42, 60, 7); g.fillStyle = S.sg > 0.7 ? '#ff6b5b' : '#ffd54a'; g.fillRect(S.x - 30, S.y - 42, 60 * S.sg, 7);
-      g.strokeStyle = 'rgba(255,224,102,.6)'; g.setLineDash([6, 6]); g.lineWidth = 2; g.beginPath(); g.moveTo(S.px, S.py - 40); g.lineTo(b[0] + b[2] / 2, b[1] + b[3] / 2); g.stroke(); g.setLineDash([]); }
-    // 右上小地图圈(实录右上角)
-    const mx = 376, my = 196, mr = 28; g.fillStyle = 'rgba(240,200,120,.9)'; g.beginPath(); g.arc(mx, my, mr, 0, 7); g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 3; g.stroke();
-    g.fillStyle = '#2c8a86'; g.fillRect(mx - mr + 4, my - 8, 8, 30); const m = (x, y) => [mx - mr + x / 420 * mr * 2, my - mr + (y - 150) / 520 * mr * 2];
-    let q = m(b[0] + b[2] / 2, b[1] + b[3] / 2); g.fillStyle = '#7a4e2a'; g.fillRect(q[0] - 4, q[1] - 4, 8, 8);
-    if (S.ph === 'play') { q = m(S.x, S.y); g.fillStyle = '#ff5252'; g.beginPath(); g.arc(q[0], q[1], 3, 0, 7); g.fill(); }
-    q = m(S.px, S.py); g.fillStyle = '#fff'; g.beginPath(); g.moveTo(q[0], q[1] - 5); g.lineTo(q[0] + 4, q[1] + 4); g.lineTo(q[0] - 4, q[1] + 4); g.fill();
-    // 扣笼键:做成实录底部物品栏那种方格,格里画笼子
-    if (S.ph === 'play' && !S.caged && this.near()) { const bb = this.BTN, p = 1 + 0.06 * Math.sin(S.t * 20), w = bb[2] * p, h = bb[3] * p, x0 = bb[0] - (p - 1) * 50, y0 = bb[1] - (p - 1) * 30;
-      g.fillStyle = 'rgba(40,30,20,.75)'; g.beginPath(); g.roundRect(x0, y0, w, h, 10); g.fill(); g.strokeStyle = '#ffd54a'; g.lineWidth = 3; g.stroke();
-      this.crate(g, x0 + 10, y0 + h / 2 - 14, 30, 28); R.label('扣笼', x0 + w / 2 + 18, y0 + h / 2, 24, '#ffe066', false); } },
-  tip(R) { const S = this.S; if (S.ph !== 'play') return ''; if (S.caged) return S.sg > 0.7 ? '快!它要挣脱了' : '扛去左上角中转站'; return this.near() ? '点右下"扣笼"' : '按住拖着走到它跟前'; },
+    const inside = S.st === 'in', items = [];
+    const sy = this.scr(R, 0, b[1] + b[3])[1]; this.stS = R.clamp(1 + (sy - 260) / 110, 1, 1.9); const bx = b[0] + b[2] / 2, bb = b[1] + b[3];
+    items.push([b[1] + b[3], () => { g.save(); g.translate(bx, bb); g.scale(this.stS, this.stS); g.translate(-bx, -bb); this.station(g, b, inside ? () => this.cage(g, b[0] + b[2] / 2, b[1] + 18, 0.9, () => this.beast(g, b[0] + b[2] / 2 + 2, b[1] + 14, 0.9, 1)) : null); g.restore(); }]);
+    items.push([305, () => this.cactus(g, 195, 305)]);
+    const caged = S.st !== 'free' && !inside;
+    if (S.ph === 'play' && S.st === 'free') items.push([S.y + 10, () => this.beast(g, S.x, S.y + 10, 1.3, Math.cos(S.a))]);
+    items.push([S.py, () => this.me(g, R)]);
+    if (caged && S.ph === 'play') { const [cx, cy] = this.cagePos(), j = S.st === 'drop' ? 0 : Math.sin(S.t * 30) * (1.5 + S.sg * 5), over = S.st !== 'ground' && S.st !== 'drop';
+      items.push([over ? S.py + 1 : cy + 10, () => { this.cage(g, cx + j, cy + 10, 1.25, S.st === 'drop' ? null : () => this.beast(g, cx + j, cy + 6, 1.15, 1));
+        if (S.st === 'drop') this.beast(g, S.cx, S.cy + 10, 1.3, 1);
+        if (S.sg > 0.5 && Math.random() < 0.3) R.bits.push({ x: cx + R.rnd(-24, 24), y: cy, vx: R.rnd(-60, 60), vy: R.rnd(-120, -40), l: 0.4, s: 4, c: '#c98a52' });
+        if (S.st !== 'drop') { g.fillStyle = 'rgba(0,0,0,.45)'; g.fillRect(cx - 30, cy - 72, 60, 7); g.fillStyle = S.sg > 0.7 ? '#ff6b5b' : '#ffd54a'; g.fillRect(cx - 30, cy - 72, 60 * S.sg, 7); }
+        if (S.st === 'carry' && S.mov > 0) { g.strokeStyle = 'rgba(255,255,255,.7)'; g.lineWidth = 2; for (let k = 0; k < 3; k++) { const o = (S.t * 300 + k * 30) % 60; g.beginPath(); g.moveTo(S.px + 26 + k * 6, S.py - 70 + o); g.lineTo(S.px + 22 + k * 6, S.py - 50 + o); g.stroke(); } } }]); }
+    items.sort((p, q) => p[0] - q[0]).forEach(p => p[1]());
+    // 落点框:白色四角,扣在它身上(实录 3 秒、6.5 秒)
+    if (S.ph === 'play' && S.st === 'free') { const n = this.near(), fx = n ? S.x : S.px + S.dx * 46, fy = n ? S.y + 6 : S.py + S.dy * 30 - 4, r = 24;
+      g.strokeStyle = n ? '#ffffff' : 'rgba(255,255,255,.55)'; g.lineWidth = 3; g.beginPath();
+      for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { g.moveTo(fx + sx * r, fy + sy * r * 0.5 - sy * 8 * 0); g.lineTo(fx + sx * r - sx * 9, fy + sy * r * 0.5); g.moveTo(fx + sx * r, fy + sy * r * 0.5); g.lineTo(fx + sx * r, fy + sy * r * 0.5 - sy * 6); } g.stroke(); }
+    this.ui(g, R); },
+  ui(g, R) { const S = this.S; g.save(); g.setTransform(1, 0, 0, 1, 0, 0);
+    // 左上:血条、体力条(实录左上)
+    g.fillStyle = 'rgba(0,0,0,.35)'; g.beginPath(); g.roundRect(8, 158, 78, 26, 6); g.fill();
+    g.fillStyle = '#e84a4a'; g.fillRect(14, 163, 62, 6); g.fillStyle = '#f2b23a'; g.fillRect(14, 174, 50, 6); g.fillStyle = '#fff'; g.beginPath(); g.arc(80, 177, 4, 0, 7); g.fill();
+    // 右上小地图圈:白路斜穿、黄绿色块、中间白箭头
+    const mx = 372, my = 180, mr = 34; g.save(); g.beginPath(); g.arc(mx, my, mr, 0, 7); g.clip(); g.fillStyle = '#e98a5a'; g.fillRect(mx - mr, my - mr, mr * 2, mr * 2);
+    g.fillStyle = '#f2c94a'; for (const [x, y, r] of [[18, -14, 10], [24, 8, 9], [12, 22, 8]]) { g.beginPath(); g.arc(mx + x, my + y, r, 0, 7); g.fill(); }
+    g.fillStyle = '#8fd06a'; g.beginPath(); g.arc(mx + 6, my - 22, 10, 0, 7); g.fill();
+    g.strokeStyle = '#f4f4f4'; g.lineWidth = 9; g.beginPath(); g.moveTo(mx - 22, my - 40); g.lineTo(mx + 2, my + 40); g.stroke(); g.restore();
+    g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.arc(mx, my, mr, 0, 7); g.stroke();
+    const ang = Math.atan2(S.dy, S.dx) + Math.PI / 2; g.save(); g.translate(mx, my); g.rotate(ang); g.fillStyle = '#f2a83a'; g.strokeStyle = '#222'; g.lineWidth = 1;
+    g.beginPath(); g.moveTo(0, -7); g.lineTo(5, 5); g.lineTo(0, 2); g.lineTo(-5, 5); g.closePath(); g.fill(); g.stroke(); g.restore();
+    g.fillStyle = '#fff'; g.beginPath(); g.roundRect(mx - 20, my + 40, 40, 16, 5); g.fill(); g.fillStyle = '#555'; g.fillRect(mx - 15, my + 46, 9, 3); g.fillRect(mx - 12, my + 43, 3, 9); g.fillStyle = '#4aa8c8'; g.fillRect(mx + 2, my + 43, 12, 10);
+    // 右边:手上拿的东西提示(实录右边的小条)
+    if (S.ph === 'play' && S.st === 'free') { g.fillStyle = 'rgba(255,255,255,.9)'; g.beginPath(); g.roundRect(344, 262, 70, 18, 4); g.fill(); g.fillStyle = '#333'; g.fillRect(328, 264, 12, 13); R.label('捕兽笼', 379, 271, 11, '#333', false); }
+    // 底部物品栏:一排方格,笼子那格亮黄
+    const n = 11, w = 30, x0 = 210 - (n * (w + 3)) / 2, y0 = 600;
+    for (let i = 0; i < n; i++) { const x = x0 + i * (w + 3), sel = i === 8; g.fillStyle = sel ? '#f2d23a' : '#f3ece0'; g.beginPath(); g.roundRect(x, y0, w, w + 4, 4); g.fill();
+      g.strokeStyle = sel ? '#fff' : 'rgba(0,0,0,.2)'; g.lineWidth = sel ? 2 : 1; g.stroke();
+      const c = ['#c97b3a', '#d0604a', '#b84a3a', '#e0a83a', '#8a8a8a', '#d8b23a', '#7a5a3a', '#4aa8c8', '#f2d23a', '#3d2f25', '#3d2f25'][i];
+      g.fillStyle = c; if (i >= 8) { if (i > 8) { g.fillRect(x + 7, y0 + 9, 16, 14); g.fillStyle = sel ? '#f2d23a' : '#f3ece0'; g.fillRect(x + 10, y0 + 12, 3, 11); g.fillRect(x + 16, y0 + 12, 3, 11); } }
+      else { g.beginPath(); g.ellipse(x + 15, y0 + 16, 6 + (i % 3), 9 - (i % 3), 0.6, 0, 7); g.fill(); }
+      g.fillStyle = '#6ac05a'; if (i < 8) g.fillRect(x + 4, y0 + w, w - 8, 2); }
+    // 右下动作键:按当前这一步变
+    const a = this.act(), b = this.ACT;
+    if (a) { const p = 1 + 0.05 * Math.sin(S.t * 18), cx = b[0] + b[2] / 2, cy = b[1] + b[3] / 2, w2 = b[2] * p / 2, h2 = b[3] * p / 2;
+      g.fillStyle = 'rgba(30,24,18,.8)'; g.beginPath(); g.roundRect(cx - w2, cy - h2, w2 * 2, h2 * 2, 12); g.fill(); g.strokeStyle = '#ffd54a'; g.lineWidth = 3; g.stroke();
+      this.cage(g, cx - w2 + 24, cy + 12, 0.42); R.label(a, cx + 14, cy, a.length > 2 ? 20 : 22, '#ffe066', false); }
+    g.restore(); },
+  tip(R) { const S = this.S; if (S.ph !== 'play') return '';
+    if (S.st === 'free') return this.near() ? '点右下"放笼",把笼子扣它身上' : '按住拖着走到它跟前';
+    if (S.st === 'drop') return '扣下去了…';
+    if (S.st === 'ground') return this.nearCage() ? '点"拎起",举过头顶' : '回到笼子边上';
+    if (S.st === 'carry') return this.nearSt() ? '点"放进去"' : S.sg > 0.7 ? '快!它要挣脱了' : '扛去左上收集站';
+    return ''; },
 };
 </script>
 <script src="jar.js"></script>

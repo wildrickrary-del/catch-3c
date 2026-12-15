@@ -11,94 +11,142 @@ canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*7
 <script>
 // 电系 · 投网罩鱼群(借自 touwang-yuqun 投网罩鱼群)。一网扔一个罐子,网里的逐只开奖,没罩到的逃走。数都是自拟。
 // 12-15 照 数据/结果/小样差距_新抓法.md 补共有四条:画出"你"站在哪、罐子从你身上飞出、打中闪光(jar.js)、动作加声音。
+// 12-15 1V1 复刻实录(clips/mini_原神追渔.mp4,竖屏取中间一段):
+//   镜头 = 站在池边栈桥上、从身后高处往下看池塘,水铺满画面,栈桥压在最下沿,人在下方偏左背对镜头、举手拿着发光的饵;
+//   金色扁圆瞄准圈一直钉在画面中上(不跟手),拖动画面 = 转镜头,池子绕着你转、圈落到池里别处;往上拖看得更远、圈变小;
+//   点一下(或右下的网键)撒网:手上白光一闪 → 金线直直射到圈里 → 圈心金色炸开 → 网铺满整个圈 → 约 0.8 秒后开奖、网淡出;
+//   鱼是成群的小鱼(3~5 条一群),从栈桥边往池中间游;右下网键撒完有约 1 秒冷却读秒。
 window.GAME = {
-  sys: '电系', name: '投网罩鱼群', beat: '一网下去逐只开奖', color: '#f2d03b', bg: '#1f5f86', flashColor: '#ffe9a0',
-  me: { x: 150, y: 640 },   // 12-15 像实录:你站在左下木栈桥上,往池里撒网
+  sys: '电系', name: '投网罩鱼群', beat: '一网下去逐只开奖', color: '#f2a640', bg: '#1d5f8a', flashColor: '#ffe9a0',
+  me: { x: 160, y: 552 },   // "你"举着的手在 (160,522):罐子从这里飞出(jar.js 取 me.y-30)
   limit: 7,      // 时限(秒,自拟)= 正常一局 + 约 5 秒;到点算逃走,见 jar.js
-  timeout(R) { const S = this.S; if (S.ph === 'gone') return; S.ph = 'gone'; R.result(S.f.map(f => ({ x: f.x, y: f.y, ok: false, why: '时间到,鱼群游走了', jar: false }))); },
-  how: ['一群帕萌在水里游,按住拖动瞄网', '松手扔出一个罐子,罐子张开成网罩下去', '网里的逐只开奖,网外的全吓跑'],
-  C: { netR: 62, n: 5, speed: 70 },
-  init(R) { const n = this.C.n; this.S = { ph: 'swim', t: 0, cx: 210, cy: 300, ca: Math.random() * 6.28, aim: null, land: 0,
-    f: Array.from({ length: n }, (_, i) => ({ ox: Math.cos(i / n * 6.28) * 45, oy: Math.sin(i / n * 6.28) * 30, w: Math.random() * 6, x: 210, y: 300 })) }; },
-  down(x, y) { if (this.S.ph === 'swim') this.S.aim = [x, y]; },
-  move(x, y, R, d) { if (d && this.S.aim) this.S.aim = [x, y]; },
-  up(x, y, R) { const S = this.S; if (S.ph !== 'swim' || !S.aim) return; if (!R.throwJar(x, y)) { S.aim = null; return; } S.aim = [x, y]; S.ph = 'net'; S.land = 0.35; R.sfx.net(); },
-  update(dt, R) { const S = this.S, C = this.C; S.t += dt;
-    if (S.ph === 'swim' || S.ph === 'net') { S.ca += (Math.random() - 0.5) * 2 * dt; S.cx += Math.cos(S.ca) * C.speed * dt; S.cy += Math.sin(S.ca) * C.speed * dt;
-      if (S.cx < 90 || S.cx > 330) { S.ca = Math.PI - S.ca; S.cx = R.clamp(S.cx, 90, 330); } if (S.cy < 180 || S.cy > 480) { S.ca = -S.ca; S.cy = R.clamp(S.cy, 180, 480); }
-      for (const f of S.f) { f.x = S.cx + f.ox + Math.sin(S.t * 2 + f.w) * 12; f.y = S.cy + f.oy + Math.cos(S.t * 1.6 + f.w) * 8; } }
-    if (S.ph === 'net') { S.land -= dt; if (S.land <= 0) { S.ph = 'gone'; this.splash(R);
-      const items = S.f.map(f => R.dist(f.x, f.y, S.aim[0], S.aim[1]) <= C.netR ? { x: f.x, y: f.y, ok: true } : { x: f.x, y: f.y, ok: false, why: '没罩到,吓跑了', jar: false });
-      items.sort((a, b) => b.ok - a.ok); R.result(items); } } },
-  // ---- 12-15 像实录(原神 追渔):高处背后视角看蓝色池塘,左下红木栈桥站人;金色瞄准圈;蛛网状渔网带金线飞出;落网金光+水花 ----
-  splash(R) { const S = this.S; R.sfx.splash(); R.bump(S.aim[0], S.aim[1], 1.08);
-    for (let i = 0; i < 26; i++) { const a = Math.random() * 6.28, v = R.rnd(80, 260); R.bits.push({ x: S.aim[0] + Math.cos(a) * 20, y: S.aim[1] + Math.sin(a) * 14, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.6 - 160, c: i % 3 ? '#ffe27a' : '#fff6cf', l: 0.7, s: 4 }); }
-    S.rip = { x: S.aim[0], y: S.aim[1], t: 0 }; },
-  bgDraw(g, R) { const W = 420, t = R.t || 0;
-    const gr = g.createLinearGradient(0, 0, 0, 740); gr.addColorStop(0, '#1d6a93'); gr.addColorStop(0.55, '#1a5c86'); gr.addColorStop(1, '#123f63');
-    g.fillStyle = gr; g.fillRect(-60, -60, 540, 860);
-    // 水下的深色荷叶(远小近大)
-    g.fillStyle = 'rgba(10,40,60,.45)';
-    for (const [x, y, r] of [[60, 140, 26], [130, 110, 18], [330, 150, 30], [380, 260, 34], [40, 330, 30], [300, 420, 38], [90, 500, 40], [250, 540, 44]]) {
-      g.beginPath(); g.moveTo(x, y); g.ellipse(x, y, r, r * 0.62, 0, 0.3, 6.0); g.closePath(); g.fill(); }
-    // 水纹圈
-    g.strokeStyle = 'rgba(190,230,255,.12)'; g.lineWidth = 1.5;
-    for (let i = 0; i < 6; i++) { const k = ((t * 0.25 + i / 6) % 1), x = [100, 300, 200, 360, 60, 250][i], y = [220, 300, 420, 470, 400, 160][i];
-      g.beginPath(); g.ellipse(x, y, 20 + 50 * k, (20 + 50 * k) * 0.5, 0, 0, 7); g.globalAlpha = 1 - k; g.stroke(); } g.globalAlpha = 1;
-    // 右侧红栏杆
-    g.fillStyle = '#7a2e1c'; g.fillRect(398, -60, 30, 800); g.fillStyle = '#b5482c'; g.fillRect(396, -60, 8, 800);
-    for (let y = 0; y < 700; y += 46) { g.fillStyle = '#c8603a'; g.fillRect(392, y, 18, 8); }
-    // 左下红木栈桥(斜着伸进来)
-    g.save(); g.beginPath(); g.moveTo(-60, 520); g.lineTo(260, 600); g.lineTo(300, 760); g.lineTo(-60, 760); g.closePath(); g.clip();
-    g.fillStyle = '#a4462a'; g.fillRect(-60, 500, 400, 300);
-    g.strokeStyle = '#7d311b'; g.lineWidth = 2; for (let i = -10; i < 20; i++) { g.beginPath(); g.moveTo(i * 26, 500); g.lineTo(i * 26 - 60, 760); g.stroke(); }
-    g.restore();
-    g.strokeStyle = '#d06a3c'; g.lineWidth = 6; g.beginPath(); g.moveTo(-60, 520); g.lineTo(260, 600); g.stroke();
-    g.fillStyle = '#5e2414'; for (let i = 0; i < 6; i++) { const x = -20 + i * 56; g.fillRect(x - 4, 520 + (x + 60) * 0.25 - 26, 8, 28); }
-    g.strokeStyle = '#c0552f'; g.lineWidth = 4; g.beginPath(); g.moveTo(-60, 494); g.lineTo(260, 574); g.stroke();
-    // 灯笼
-    g.fillStyle = '#ffcf6a'; g.globalAlpha = 0.5 + 0.2 * Math.sin(t * 4); g.beginPath(); g.arc(120, 540, 10, 0, 7); g.fill(); g.globalAlpha = 1;
-    g.fillStyle = '#ffe9a8'; g.beginPath(); g.arc(120, 540, 4, 0, 7); g.fill(); },
+  noMe: true,
+  timeout(R) { const S = this.S; if (S.ph === 'gone') return; S.ph = 'gone'; R.result(S.f.map(f => { const p = this.scr(f.x, f.y); return { x: p[0], y: p[1], ok: false, why: '时间到,鱼群游走了', jar: false }; })); },
+  how: ['一群帕萌鱼在池里游,金圈一直在画面中上', '拖动画面转镜头,让金圈罩到鱼群上;点一下撒网', '网铺满金圈,圈里的逐只开奖,圈外的全吓跑'],
+  C: { rx: 90, ry: 58, n: 5, A: [215, 327], P: [150, 640], land: 0.8 },
+  init(R) { const n = this.C.n, x0 = 300 + R.rnd(-12, 12), y0 = 630 + R.rnd(-8, 8), T = 3.5 + R.rnd(-0.15, 0.15);
+    // 目标鱼群:前排三条橙鱼一字排开,后排两条白鱼(实录 2.5 秒时的样子)
+    const off = [[-28, 0], [0, -5], [28, 1], [-14, 22], [14, 24]];
+    this.S = { ph: 'swim', t: 0, yaw: 0, reach: 0, drag: null, nt: 0, cd: 0, flash: 0, web: 0, burst: 0,
+      sc: { x: x0, y: y0, vx: (214 - x0) / T, vy: (345 - y0) / T },
+      f: Array.from({ length: n }, (_, i) => ({ ox: off[i][0], oy: off[i][1], w: Math.random() * 6, x: x0, y: y0, a: -1.57, c: i < 3 ? ['#f5a23c', '#ffc45a', '#f08a34'][i] : '#dcefff' })),
+      amb: [[330, 470, 0.5, 26], [80, 300, -0.3, 22], [300, 170, 2.7, 18], [380, 330, 2.0, 20]].map(([x, y, a, v], k) => ({ x, y, a, v, k, n: k % 2 ? 3 : 4 })),
+      weed: Array.from({ length: 260 }, () => { const b = Math.random() < 0.6; return [b ? R.rnd(-80, 190) : R.rnd(220, 470), b ? R.rnd(360, 600) : R.rnd(140, 320), R.rnd(1, 2.6)]; }) }; },
+  // 池子坐标 → 画面坐标(绕着"你"的脚转 yaw,往远看时整片池子往下挪)
+  scr(x, y) { const S = this.S, P = this.C.P, c = Math.cos(S.yaw), s = Math.sin(S.yaw), dx = x - P[0], dy = y - P[1] + S.reach * 0.8; return [P[0] + dx * c - dy * s, P[1] + dx * s + dy * c]; },
+  k() { return 1 - this.S.reach * 0.0045; },      // 瞄准圈大小:看得越远越小
+  onBtn(x, y) { return Math.hypot(x - 388, y - 622) < 24; },
+  down(x, y) { const S = this.S; if (S.ph !== 'swim') return; S.drag = { lx: x, ly: y, t: S.t, moved: 0, btn: this.onBtn(x, y) }; },
+  move(x, y, R, d) { const S = this.S, D = S.drag; if (!d || !D || S.ph !== 'swim' || D.btn) return;
+    const dx = x - D.lx, dy = y - D.ly; D.lx = x; D.ly = y; D.moved += Math.abs(dx) + Math.abs(dy);
+    S.yaw = R.clamp(S.yaw + dx * 0.004, -0.9, 0.9); S.reach = R.clamp(S.reach - dy, -40, 110); },
+  up(x, y, R) { const S = this.S, D = S.drag; S.drag = null; if (S.ph !== 'swim' || !D) return;
+    if (D.btn || (D.moved < 10 && S.t - D.t < 0.4)) this.cast(R); },
+  cast(R) { const S = this.S, A = this.C.A; if (!R.throwJar(A[0], A[1])) return; S.ph = 'net'; S.nt = 0; S.cd = 1.0; S.flash = 0.12; },
+  update(dt, R) { const S = this.S, C = this.C; S.t += dt; S.cd = Math.max(0, S.cd - dt); S.flash = Math.max(0, S.flash - dt);
+    // 目标鱼群:直直往池中间游,过了以后慢慢拐弯,碰边折回
+    const sc = S.sc; sc.x += sc.vx * dt; sc.y += sc.vy * dt;
+    if (S.t > 3.6) { const a = Math.atan2(sc.vy, sc.vx) + 0.35 * dt, v = Math.hypot(sc.vx, sc.vy); sc.vx = Math.cos(a) * v; sc.vy = Math.sin(a) * v; }
+    if (sc.x < 60 || sc.x > 360) { sc.vx = -sc.vx; sc.x = R.clamp(sc.x, 60, 360); } if (sc.y < 150 || sc.y > 650) { sc.vy = -sc.vy; sc.y = R.clamp(sc.y, 150, 650); }
+    const ha = Math.atan2(sc.vy, sc.vx), ca = Math.cos(ha + 1.57), sa = Math.sin(ha + 1.57);
+    for (const f of S.f) { const wx = f.ox + Math.sin(S.t * 2.2 + f.w) * 4, wy = f.oy + Math.cos(S.t * 1.7 + f.w) * 3;
+      f.x = sc.x + wx * ca - wy * sa; f.y = sc.y + wx * sa + wy * ca; f.a = ha + Math.sin(S.t * 6 + f.w) * 0.12; }
+    for (const m of S.amb) { m.a += Math.sin(S.t * 0.7 + m.k) * 0.25 * dt; m.x += Math.cos(m.a) * m.v * dt; m.y += Math.sin(m.a) * m.v * dt;
+      if (m.x < -20 || m.x > 440) m.a = Math.PI - m.a; if (m.y < 120 || m.y > 590) m.a = -m.a; }
+    if (S.ph === 'net') { S.nt += dt;
+      if (S.nt >= 0.3 && !S.burst) { S.burst = 1; this.splash(R); }
+      if (S.nt >= C.land) { S.ph = 'gone'; S.web = 0.5; const k = this.k(), A = C.A;
+        const items = S.f.map(f => { const [x, y] = this.scr(f.x, f.y), inn = ((x - A[0]) / (C.rx * k)) ** 2 + ((y - A[1]) / (C.ry * k)) ** 2 <= 1;
+          return inn ? { x, y, ok: true } : { x, y, ok: false, why: '没罩到,吓跑了', jar: false }; });
+        items.sort((a, b) => b.ok - a.ok); R.result(items); } }
+    if (S.web > 0 && S.ph === 'gone') S.web = Math.max(0, S.web - dt); },
+  splash(R) { const A = this.C.A; R.sfx.net(); R.sfx.splash();
+    for (let i = 0; i < 22; i++) { const a = Math.random() * 6.28, v = R.rnd(60, 200); R.bits.push({ x: A[0] + Math.cos(a) * 10, y: A[1] + Math.sin(a) * 6, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.55 - 120, c: i % 3 ? '#ffe27a' : '#fff6cf', l: 0.6, s: 3 }); } },
+  // ---- 画 ----
+  world(g, R) { const S = this.S, t = R.t || 0;
+    // 池水:上亮下暗,整片铺满
+    const gr = g.createLinearGradient(0, 0, 0, 740); gr.addColorStop(0, '#2b6f98'); gr.addColorStop(0.5, '#1f5f8a'); gr.addColorStop(1, '#174f76');
+    g.fillStyle = gr; g.fillRect(-400, -300, 1300, 1300);
+    // 水底深色水草斑(左下一大片、右上一小片),细点
+    for (const [x, y, r] of [[30, 470, 170], [150, 420, 90], [350, 230, 90]]) { const rg = g.createRadialGradient(x, y, 0, x, y, r); rg.addColorStop(0, 'rgba(12,52,70,.45)'); rg.addColorStop(1, 'rgba(12,52,70,0)'); g.fillStyle = rg; g.fillRect(x - r, y - r, r * 2, r * 2); }
+    g.fillStyle = 'rgba(70,130,120,.35)'; for (const [x, y, r] of S.weed) g.fillRect(x, y, r, r);
+    // 远处(上沿)红木栏杆
+    g.fillStyle = '#16384f'; g.fillRect(-400, -300, 1300, 380);
+    g.fillStyle = '#7a2e1c'; g.fillRect(-400, 70, 1300, 16); g.fillStyle = '#c0583a'; g.fillRect(-400, 66, 1300, 6);
+    for (const x of [-120, 60, 250, 440]) { g.fillStyle = '#8f3a22'; g.fillRect(x, -60, 14, 140); }
+    // 小鱼群(不是目标,只是池里的鱼)
+    for (const m of S.amb) for (let i = 0; i < m.n; i++) { const ox = (i - (m.n - 1) / 2) * 16, oy = (i % 2) * 12, c = Math.cos(m.a + 1.57), s = Math.sin(m.a + 1.57);
+      this.fish(g, m.x + ox * c - oy * s, m.y + ox * s + oy * c, m.a + Math.sin(t * 6 + i) * 0.15, i % 2 ? 'rgba(200,228,245,.75)' : 'rgba(240,200,120,.7)', 0.5); }
+    // 目标鱼群
+    if (S.ph !== 'gone') for (const f of S.f) this.fish(g, f.x, f.y, f.a, f.c, 0.62);
+    // 近处(下沿)栈桥:橙棕木板 + 边梁
+    g.fillStyle = '#a5532b'; g.beginPath(); g.moveTo(-400, 520); g.lineTo(800, 760); g.lineTo(800, 1100); g.lineTo(-400, 1100); g.closePath(); g.fill();
+    g.strokeStyle = '#7e3a1c'; g.lineWidth = 2; for (let i = -12; i < 30; i++) { g.beginPath(); g.moveTo(i * 30, 602 + i * 30 * 0.2); g.lineTo(i * 30 - 20, 760); g.stroke(); }
+    g.fillStyle = '#c46a38'; g.beginPath(); g.moveTo(-400, 514); g.lineTo(800, 754); g.lineTo(800, 764); g.lineTo(-400, 524); g.closePath(); g.fill(); },
   fish(g, x, y, ang, c, s) { g.save(); g.translate(x, y); g.rotate(ang); g.scale(s, s);
-    g.fillStyle = 'rgba(0,20,40,.25)'; g.beginPath(); g.ellipse(3, 6, 15, 6, 0, 0, 7); g.fill();
-    g.fillStyle = c; g.beginPath(); g.ellipse(0, 0, 15, 7, 0, 0, 7); g.fill();
-    g.beginPath(); g.moveTo(-12, 0); g.lineTo(-24, -8); g.lineTo(-21, 0); g.lineTo(-24, 8); g.closePath(); g.fill();
-    g.beginPath(); g.moveTo(-2, -6); g.lineTo(5, -13); g.lineTo(7, -5); g.fill();
-    g.fillStyle = 'rgba(255,255,255,.55)'; g.beginPath(); g.ellipse(2, -2.5, 8, 2.2, 0, 0, 7); g.fill();
-    g.fillStyle = '#111'; g.beginPath(); g.arc(9, -1.5, 1.8, 0, 7); g.fill(); g.restore(); },
-  web(g, x, y, r, a) { g.save(); g.globalAlpha = a; g.strokeStyle = '#fff8e0'; g.lineWidth = 1.6; const n = 12;
-    for (let i = 0; i < n; i++) { const q = i / n * 6.28; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(q) * r, y + Math.sin(q) * r); g.stroke(); }
-    for (let k = 1; k <= 4; k++) { const rr = r * k / 4; g.beginPath(); for (let i = 0; i <= n; i++) { const q = i / n * 6.28, m = rr * (i % 2 ? 0.93 : 1); g[i ? 'lineTo' : 'moveTo'](x + Math.cos(q) * m, y + Math.sin(q) * m); } g.stroke(); }
+    g.fillStyle = 'rgba(0,20,40,.22)'; g.beginPath(); g.ellipse(4, 6, 14, 5, 0, 0, 7); g.fill();
+    g.fillStyle = c; g.beginPath(); g.ellipse(0, 0, 14, 6, 0, 0, 7); g.fill();
+    g.beginPath(); g.moveTo(-11, 0); g.lineTo(-22, -8); g.lineTo(-19, 0); g.lineTo(-22, 8); g.closePath(); g.fill();
+    g.fillStyle = 'rgba(255,255,255,.5)'; g.beginPath(); g.ellipse(2, -2, 7, 2, 0, 0, 7); g.fill(); g.restore(); },
+  web(g, x, y, rx, ry, a) { g.save(); g.globalAlpha = a; g.translate(x, y); g.scale(1, ry / rx); const n = 14;
+    g.shadowColor = 'rgba(255,220,120,.9)'; g.shadowBlur = 6; g.strokeStyle = '#fffaf0'; g.lineWidth = 1.6;
+    for (let i = 0; i < n; i++) { const q = i / n * 6.28; g.beginPath(); g.moveTo(0, 0); g.lineTo(Math.cos(q) * rx, Math.sin(q) * rx); g.stroke(); }
+    for (let k = 1; k <= 5; k++) { const rr = rx * k / 5; g.beginPath(); for (let i = 0; i <= n; i++) { const q = i / n * 6.28, m = rr * (i % 2 ? 0.9 : 1); g[i ? 'lineTo' : 'moveTo'](Math.cos(q) * m, Math.sin(q) * m); } g.stroke(); }
     g.restore(); },
-  draw(g, R) { const S = this.S; this.bgDraw(g, R); if (!S) return;
-    const cols = ['#ff6b5e', '#ffd24a', '#f4f4f4', '#ff9a3c', '#7fd6ff'];
-    if (S.rip) { S.rip.t += 1 / 60; const k = Math.min(1, S.rip.t / 0.8); g.strokeStyle = 'rgba(255,240,190,' + (1 - k) + ')'; g.lineWidth = 3;
-      g.beginPath(); g.ellipse(S.rip.x, S.rip.y, 40 + 80 * k, (40 + 80 * k) * 0.6, 0, 0, 7); g.stroke(); }
-    if (S.ph !== 'gone') S.f.forEach((f, i) => { const vx = Math.cos(S.ca) * 70 + Math.cos(S.t * 2 + f.w) * 24, vy = Math.sin(S.ca) * 70 - Math.sin(S.t * 1.6 + f.w) * 13;
-      this.fish(g, f.x, f.y, Math.atan2(vy, vx), cols[i % cols.length], 1.1 + Math.sin(S.t * 9 + f.w) * 0.04); });
-    // 金色瞄准圈(实录:半透明金圈)
-    if (S.aim && S.ph === 'swim') { const r = this.C.netR, [x, y] = S.aim;
-      g.fillStyle = 'rgba(255,226,140,.16)'; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
-      g.strokeStyle = 'rgba(255,220,120,.9)'; g.lineWidth = 3; g.beginPath(); g.arc(x, y, r, 0, 7); g.stroke();
-      g.strokeStyle = 'rgba(255,240,200,.5)'; g.lineWidth = 1; g.beginPath(); g.arc(x, y, r - 6, 0, 7); g.stroke();
-      // 从你到圈心的虚线瞄准
-      g.setLineDash([4, 6]); g.strokeStyle = 'rgba(255,230,150,.6)'; g.beginPath(); g.moveTo(R.me.x, R.me.y - 30); g.lineTo(x, y); g.stroke(); g.setLineDash([]); }
-    // 网飞出:金线拖尾 + 蛛网状渔网从大缩到圈大小落下
-    if (S.aim && S.ph === 'net') { const k = 1 - S.land / 0.35, [x, y] = S.aim, r = this.C.netR * (1.6 - 0.6 * k);
-      const sx = R.me.x, sy = R.me.y - 30, hx = sx + (x - sx) * Math.min(1, k * 1.6), hy = sy + (y - sy) * Math.min(1, k * 1.6) - Math.sin(Math.min(1, k * 1.6) * 3.14) * 60;
-      const lg = g.createLinearGradient(sx, sy, hx, hy); lg.addColorStop(0, 'rgba(255,220,110,0)'); lg.addColorStop(1, 'rgba(255,236,150,.95)');
-      g.strokeStyle = lg; g.lineWidth = 3; g.beginPath(); g.moveTo(sx, sy); g.quadraticCurveTo((sx + x) / 2, Math.min(sy, y) - 60, hx, hy); g.stroke();
-      g.fillStyle = 'rgba(255,226,140,' + (0.1 + 0.15 * k) + ')'; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
-      this.web(g, x, y, r, 0.5 + 0.5 * k);
-      g.strokeStyle = 'rgba(255,220,120,.9)'; g.lineWidth = 2; g.beginPath(); g.arc(x, y, r, 0, 7); g.stroke(); }
-    if (S.ph === 'gone' && S.aim) this.web(g, S.aim[0], S.aim[1], this.C.netR, 0.55);
-    R.person(R.me.x, R.me.y, { aim: S.ph === 'swim' && S.aim ? S.aim : null });
-    // 顶部中间:网内鱼数(实录顶部计数框的位置)
-    if (S.ph === 'swim' && S.aim) { const n = S.f.filter(f => R.dist(f.x, f.y, S.aim[0], S.aim[1]) <= this.C.netR).length;
-      g.fillStyle = 'rgba(20,30,50,.6)'; g.beginPath(); g.roundRect(150, 76, 120, 26, 13); g.fill(); g.strokeStyle = '#d8b46a'; g.lineWidth = 1.5; g.stroke();
-      R.label('圈内 ' + n + ' / ' + S.f.length, 210, 89, 14, '#ffe9a8', false); }
-  },
-  tip(R) { const S = this.S; return S.ph === 'swim' ? (S.aim ? '松手扔网' : '按住拖动瞄网') : ''; },
+  draw(g, R) { const S = this.S, C = this.C, A = C.A;
+    if (!S) { g.fillStyle = '#1f5f8a'; g.fillRect(0, 0, 420, 740); return; }
+    const P = C.P, off = S.reach * 0.8;
+    g.save(); g.translate(P[0], P[1]); g.rotate(S.yaw); g.translate(-P[0], -P[1] + off); this.world(g, R); g.restore();
+    const k = this.k(), rx = C.rx * k, ry = C.ry * k, t = R.t || 0;
+    // 圈外一大圈淡淡的水涡
+    g.save(); g.strokeStyle = 'rgba(200,235,255,.16)'; g.lineWidth = 3;
+    for (let i = 0; i < 3; i++) { const a0 = t * 0.4 + i * 2.1; g.beginPath(); g.ellipse(A[0], A[1] + 8, rx * 2.1, ry * 2.4, 0, a0, a0 + 1.3); g.stroke(); } g.restore();
+    // 金色扁圆瞄准圈:一直在画面中上
+    if (S.ph !== 'gone' || S.web > 0) { const rg = g.createRadialGradient(A[0], A[1], 0, A[0], A[1], rx); rg.addColorStop(0, 'rgba(225,180,120,' + (S.ph === 'net' ? .4 : .3) + ')'); rg.addColorStop(0.8, 'rgba(225,185,125,.16)'); rg.addColorStop(1, 'rgba(255,225,150,.35)');
+      g.fillStyle = rg; g.beginPath(); g.ellipse(A[0], A[1], rx, ry, 0, 0, 7); g.fill();
+      g.strokeStyle = 'rgba(255,220,130,.95)'; g.lineWidth = 3; g.beginPath(); g.ellipse(A[0], A[1], rx, ry, 0, 0, 7); g.stroke();
+      g.strokeStyle = 'rgba(255,240,200,.45)'; g.lineWidth = 1; g.beginPath(); g.ellipse(A[0], A[1], rx - 5, ry - 4, 0, 0, 7); g.stroke(); }
+    // 撒网:金线直直射进圈 → 圈心炸开 → 网铺满圈
+    if (S.ph === 'net') { const n = S.nt, hx = 159, hy = 525;
+      if (n >= 0.06 && n < 0.4) { const q = Math.min(1, (n - 0.06) / 0.18), ex = hx + (A[0] - hx) * q, ey = hy + (A[1] + ry * 0.4 - hy) * q, sx = hx + (A[0] - hx) * Math.max(0, q - 0.5), sy = hy + (A[1] + ry * 0.4 - hy) * Math.max(0, q - 0.5);
+        const lg = g.createLinearGradient(sx, sy, ex, ey); lg.addColorStop(0, 'rgba(255,220,110,0)'); lg.addColorStop(1, 'rgba(255,240,160,' + (1 - Math.max(0, n - 0.26) / 0.14) + ')');
+        g.save(); g.shadowColor = '#ffd36a'; g.shadowBlur = 10; g.strokeStyle = lg; g.lineWidth = 4.5; g.beginPath(); g.moveTo(sx, sy); g.lineTo(ex, ey); g.stroke(); g.restore();
+        g.fillStyle = '#fff6cf'; for (let i = 0; i < 6; i++) { const u = Math.max(0, q - i * 0.08); g.beginPath(); g.arc(hx + (ex - hx) * u + Math.sin(i * 7) * 4, hy + (ey - hy) * u, 1.6, 0, 7); g.fill(); } }
+      if (n >= 0.26 && n < 0.48) { const u = (n - 0.26) / 0.22; g.save(); g.strokeStyle = 'rgba(255,225,120,' + (1 - u) + ')'; g.lineWidth = 2;
+        for (let i = 0; i < 12; i++) { const q = i / 12 * 6.28, r0 = 4 + 10 * u, r1 = 16 + 26 * u; g.beginPath(); g.moveTo(A[0] + Math.cos(q) * r0, A[1] + Math.sin(q) * r0 * 0.6); g.lineTo(A[0] + Math.cos(q) * r1, A[1] + Math.sin(q) * r1 * 0.6); g.stroke(); } g.restore(); }
+      if (n >= 0.36) this.web(g, A[0], A[1], rx * 0.96, ry * 0.96, Math.min(1, (n - 0.36) / 0.08)); }
+    if (S.ph === 'gone' && S.web > 0) this.web(g, A[0], A[1], rx * 0.96, ry * 0.96, S.web / 0.5);
+    this.me(g, R);
+    this.ui(g, R); },
+  // "你":背对镜头站在栈桥上,右手举着发光的饵(自己画的几何人形)
+  me(g, R) { const S = this.S, t = R.t || 0, x = 140, y = 632; R.me = { x: 159, y: 555 }; R.meDrawn = true;
+    g.save(); g.translate(x, y); g.scale(1.2, 1.2); g.translate(-x, -y);
+    g.fillStyle = '#6e1f22'; g.beginPath(); g.moveTo(x - 34, y + 40); g.lineTo(x - 24, y - 30); g.lineTo(x + 22, y - 30); g.lineTo(x + 34, y + 40); g.closePath(); g.fill();      // 外套
+    g.fillStyle = '#a32c2c'; g.beginPath(); g.moveTo(x - 20, y + 40); g.lineTo(x - 14, y - 26); g.lineTo(x + 12, y - 26); g.lineTo(x + 20, y + 40); g.closePath(); g.fill();
+        g.fillStyle = '#3a2622'; g.beginPath(); g.arc(x - 1, y - 40, 15, 0, 7); g.fill();      // 后脑勺
+    g.beginPath(); g.ellipse(x - 1, y - 48, 24, 7, -0.15, 0, 7); g.fill(); g.beginPath(); g.moveTo(x - 10, y - 50); g.lineTo(x + 2, y - 74); g.lineTo(x + 10, y - 50); g.fill();      // 帽子
+    g.strokeStyle = '#7d2224'; g.lineWidth = 10; g.lineCap = 'round'; g.beginPath(); g.moveTo(x + 12, y - 26); g.lineTo(x + 19, y - 60); g.lineTo(x + 16, y - 84); g.stroke();      // 举起的右手
+    g.strokeStyle = '#b8343a'; g.lineWidth = 5; g.beginPath(); g.moveTo(x + 12, y - 30); g.lineTo(x + 19, y - 60); g.lineTo(x + 16, y - 82); g.stroke();
+    g.fillStyle = '#f0d2b4'; g.beginPath(); g.arc(x + 16, y - 87, 4, 0, 7); g.fill();
+    g.restore(); g.save(); const p = 1 + 0.25 * Math.sin(t * 8), hx = 159, hy = 525;      // 手上的光
+    const hg = g.createRadialGradient(hx, hy, 0, hx, hy, 18 * p); hg.addColorStop(0, 'rgba(255,240,170,.95)'); hg.addColorStop(0.35, 'rgba(255,210,100,.55)'); hg.addColorStop(1, 'rgba(255,200,90,0)'); g.fillStyle = hg; g.beginPath(); g.arc(hx, hy, 18 * p, 0, 7); g.fill(); g.fillStyle = '#fffbe0'; g.beginPath(); g.arc(hx, hy, 3.5, 0, 7); g.fill();
+    for (let i = 0; i < 4; i++) { const a = t * 2 + i * 1.6, r = 10 + 6 * Math.sin(t * 3 + i); g.fillStyle = '#ffe27a'; g.fillRect(hx + Math.cos(a) * r, hy + Math.sin(a) * r - 4, 2, 2); }
+    if (S && S.flash > 0) { const u = S.flash / 0.12, rr = 22 + 22 * (1 - u); g.globalCompositeOperation = 'lighter'; const fg = g.createRadialGradient(hx, hy, 0, hx, hy, rr); fg.addColorStop(0, 'rgba(255,255,240,' + u + ')'); fg.addColorStop(0.5, 'rgba(255,230,150,' + 0.8 * u + ')'); fg.addColorStop(1, 'rgba(255,220,120,0)');
+      g.fillStyle = fg; g.beginPath(); g.arc(hx, hy, rr, 0, 7); g.fill(); g.strokeStyle = 'rgba(255,245,200,' + u + ')'; g.lineWidth = 2; for (let i = 0; i < 4; i++) { const a = i * 1.57 + 0.4; g.beginPath(); g.moveTo(hx - Math.cos(a) * rr * 1.3, hy - Math.sin(a) * rr * 1.3); g.lineTo(hx + Math.cos(a) * rr * 1.3, hy + Math.sin(a) * rr * 1.3); g.stroke(); } g.globalCompositeOperation = 'source-over'; }
+    g.restore(); R.label('你', x - 42, y - 50, 11, '#cfe3ff'); },
+  ui(g, R) { const S = this.S, t = S.t;
+    // 中上蓝色横幅(开局约 3 秒后淡出)
+    const ba = t < 3.1 ? 1 : Math.max(0, 1 - (t - 3.1) / 0.3);
+    if (ba > 0) { g.save(); g.globalAlpha = ba; const lg = g.createLinearGradient(0, 0, 420, 0); lg.addColorStop(0, 'rgba(30,110,210,0)'); lg.addColorStop(0.3, 'rgba(30,110,210,.85)'); lg.addColorStop(0.7, 'rgba(30,110,210,.85)'); lg.addColorStop(1, 'rgba(30,110,210,0)');
+      g.fillStyle = lg; g.fillRect(0, 200, 420, 24); R.label('投网罩鱼群', 210, 212, 17, '#fff', false); R.label('撒网罩住游过的帕萌鱼', 210, 240, 13, '#fff'); g.restore(); }
+    // 提示条(开局半秒后一直在)
+    if (t > 0.5 && S.ph !== 'gone') { const s = '拖动画面转镜头 · 点一下撒网'; g.fillStyle = 'rgba(70,160,235,.92)'; g.beginPath(); g.roundRect(92, 217, 236, 20, 5); g.fill(); g.strokeStyle = '#cdeeff'; g.lineWidth = 1; g.stroke();
+      R.label(s, 210, 227, 12, '#fff', false); }
+    // 右下网键:撒完读冷却
+    g.fillStyle = 'rgba(15,30,55,.75)'; g.beginPath(); g.arc(388, 622, 19, 0, 7); g.fill(); g.strokeStyle = 'rgba(220,235,255,.8)'; g.lineWidth = 1.5; g.stroke();
+    if (S.cd > 0) { g.strokeStyle = '#ffe27a'; g.lineWidth = 3; g.beginPath(); g.arc(388, 622, 19, -1.57, -1.57 + 6.28 * S.cd); g.stroke(); R.label(S.cd.toFixed(1), 388, 623, 12, '#fff', false); }
+    else this.web(g, 388, 622, 12, 12, 0.95); },
+  tip() { return ''; },
 };
 
 </script>
