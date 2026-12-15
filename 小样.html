@@ -1891,38 +1891,41 @@ CM.mutou = Object.assign({}, CM.combo, {
     return { name: '等它转回去', do() {} }; },      // 它在看时就停着,别让试玩乱按
 });
 
-// layer 两层抓法(12-15 用户认主线:"平时扔球,第一次遇见、异色、首领时换那一类的特殊抓法";"不同的宠物类型用不同的3C")。
-// 一轮 31 只:每 8 只换一种帕萌(水边的 / 会飞的 / 警觉的,最后是普通的,顺序随机);
-//   第一次遇见这种、或冒出异色时,用它那一类的特殊抓法(钓 / 网 / 背后偷袭);其余一律第三人称瞄准扔球,一下就收。
-//   进度、异色、果子、高级球共用一套(换只时键上的说法跟着那种抓法走)。类型、比例、触发条件都是自拟,只为试节奏。
+// layer 两层抓法。12-15 用户定:"按系定玩法、品质定要不要换"(上百只宠物,不能只只第一次都换玩法)。
+// 一轮 31 只:每 8 只换一种帕萌,四种各属一系(水火土电,用户 12-15 给)、各有品质(R / SR / SSR / UR / SP / 神将,用户 12-15 给)。
+//   R、SR:从头到尾扔球,第一次只给"登记进图鉴"的演出;SSR 及以上:第一次抓用它那一系的玩法,之后连抓扔球;冒出异色再换一次。从 SSR 起换是建议、待确认。
+//   水系钓、电系网罩(乱窜)、土系背后偷袭(钻土)、火系连续射击(还没做,先扔球)。系对玩法是建议、比例自拟。
 CATCH_KEYS.push('layer'); CATCH_MIX.unshift('layer');
 CATCH_NAMES.layer = '两层:平时扔球+特殊'; CATCH_SHORT.layer = '两层抓法'; CATCH_LABELS.layer = '主线';
-CATCH_TIPS.layer = ['平时第三人称瞄准扔球;第一次遇见一种帕萌、或冒出异色时,换它那一类的特殊抓法', '水边的钓、会飞的用网罩、警觉的从背后偷袭;每 8 只换一种'];
-CATCH_REF.layer = ['', '12-15 定的主线:日常层扔球,特殊层按宠物类型(钓、网、偷袭)'];
-const LY = { per: 8, types: { fish: ['水边的', '钓'], net: ['会飞的', '网罩'], mutou: ['警觉的', '背后偷袭'], aimc: ['普通的', '扔球'] } };
+CATCH_TIPS.layer = ['系定玩法、品质定要不要换:R、SR 一直扔球;SSR 及以上第一次抓换它那一系的玩法,冒异色再换一次', '水系钓、电系网罩、土系背后偷袭、火系连续射击(还没做);每 8 只换一种'];
+CATCH_REF.layer = ['', '12-15 定:系定玩法、品质定要不要换(从 SSR 起换待确认)'];
+const LY = { per: 8, xi: { 水: 'fish', 电: 'net', 土: 'mutou', 火: 'shoot' }, play: { fish: '钓', net: '网罩', mutou: '背后偷袭', shoot: '连续射击', aimc: '扔球' } };
 const LYPX = {};      // 每种抓法一个"替身":方法照它的,只把"冒下一只"换成两层的
 function lyPx(k) { if (!LYPX[k]) { LYPX[k] = Object.create(CM[k]); LYPX[k].spawn = (c, f) => CM.layer.spawn(c, f); } return LYPX[k]; }
 function lyCall(c, fn, ...a) { const m = CM[c.sub || 'aimc']; return m[fn] ? m[fn].call(lyPx(c.sub || 'aimc'), c, ...a) : undefined; }
 CM.layer = {
-  init(c) { const sp = ['fish', 'net', 'mutou']; for (let i = sp.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [sp[i], sp[j]] = [sp[j], sp[i]]; }
-    c.lyOrder = sp.concat(['aimc']); c.lyBase = c.name; c.byType = {}; c.special = 0; c.sub = 'aimc';
+  init(c) { const xs = ['水', '火', '土', '电'], hi = ['SSR', 'UR', 'SP', '神将'].sort(() => Math.random() - .5), qs = [['R', 'SR'][Math.random() * 2 | 0], ['R', 'SR'][Math.random() * 2 | 0], hi[0], hi[1]];
+    for (const A of [xs, qs]) for (let i = A.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [A[i], A[j]] = [A[j], A[i]]; }
+    c.lyKinds = xs.map((x, i) => ({ xi: x, q: qs[i] })); c.lyBase = c.name; c.byType = {}; c.special = 0; c.sub = 'aimc';
     CM.aimc.init.call(lyPx('aimc'), c); },
   spawn(c, first) {
-    const n = c.combo || 0, ty = c.lyOrder[Math.min(c.lyOrder.length - 1, Math.floor(n / LY.per))], newKind = n % LY.per === 0;
+    const n = c.combo || 0, K = c.lyKinds[Math.min(c.lyKinds.length - 1, Math.floor(n / LY.per))], newKind = n % LY.per === 0;
     const tier = CC.comboTiers.filter(t => n >= t).length, shiny = Math.random() < CC.shinyP[tier];
-    const sub = ty !== 'aimc' && (newKind || shiny) ? ty : 'aimc';
-    c.lyType = ty; c.sub = sub; c.lyWhy = sub === 'aimc' ? '' : newKind ? '第一次遇见' : '异色';
-    c.baseName = c.lyBase + '·' + LY.types[ty][0].replace('的', '');
+    const want = LY.xi[K.xi], high = !['R', 'SR'].includes(K.q), go = high && newKind || shiny;
+    const sub = go && CM[want] ? want : 'aimc';
+    c.lyK = K; c.sub = sub; c.lyWhy = !go ? '' : shiny ? '异色' : K.q + ' 第一次';
+    c.baseName = c.lyBase + '·' + K.xi + '系';
     const keep = CC.shinyP; CC.shinyP = keep.map(() => shiny ? 1 : 0);      // 异色先抽好,交给那种抓法时照用
     try { CM[sub].spawn.call(lyPx(sub), c, first); } finally { CC.shinyP = keep; }
     try { if (window.parent && window.parent !== window) window.parent.postMessage({ catch3c: sub }, '*'); } catch (e) {}      // 网页右边跟着换原型
-    if (sub !== 'aimc') { c.special++; cSay(c, c.lyWhy + LY.types[ty][0] + '帕萌:' + LY.types[ty][1] + '!', NX, 270, '#80deea', 20); }
-    else if (newKind) cSay(c, '普通帕萌:扔球就行', NX, 270, '#fff', 18); },
+    if (sub !== 'aimc') { c.special++; cSay(c, c.lyWhy + ' ' + K.xi + '系:' + LY.play[sub] + '!', NX, 270, '#80deea', 20); }
+    else if (go) cSay(c, K.xi + '系的连续射击还没做,先扔球', NX, 270, '#ffe66d', 18);
+    else if (newKind) cSay(c, '新发现!' + K.q + ',登记进图鉴;扔球就行', NX, 270, '#fff', 18); },
   step(c, dt) { return lyCall(c, 'step', dt); },
   draw(c) { lyCall(c, 'draw');
-    const T = LY.types[c.lyType || 'aimc'], sp = c.sub !== 'aimc';
+    const K = c.lyK || { xi: '?', q: '' }, sp = c.sub !== 'aimc';
     g.fillStyle = sp ? 'rgba(0,96,100,.75)' : 'rgba(0,0,0,.4)'; g.beginPath(); g.roundRect(NX - 120, 160, 240, 22, 11); g.fill();
-    label(T[0] + '帕萌 · ' + (sp ? c.lyWhy + ' · ' + T[1] : '扔球') + ' · 特殊 ' + c.special + ' 次', NX, 171, 12, '#fff', false); },
+    label(K.xi + '系 · ' + K.q + ' · ' + (sp ? c.lyWhy + ' · ' + LY.play[c.sub] : '扔球') + ' · 特殊 ' + c.special + ' 次', NX, 171, 12, '#fff', false); },
   down(c, x, y) { return lyCall(c, 'down', x, y); },
   move(c, x, y) { return lyCall(c, 'move', x, y); },
   up(c, x, y) { return lyCall(c, 'up', x, y); },
