@@ -95,8 +95,12 @@ window.GAME = {
       B(g, x - 34 * s, seat + 150 * s + k, 12 * s, gy - seat - 150 * s - k, D); B(g, x + 22 * s, seat + 150 * s - k, 12 * s, gy - seat - 150 * s + k, D);
       B(g, x - 12 * s, seat - 96 * s, 24 * s, 80 * s, P, L); B(g, x - 16 * s, seat - 112 * s, 32 * s, 24 * s, P, L); B(g, x - 6 * s, seat - 102 * s, 12 * s, 8 * s, '#ffb347');
       B(g, x - 82 * s, seat - 6 * s, 164 * s, 160 * s, P, L);
-      for (const sd of [-1, 1]) for (let i = 0; i < 5; i++) B(g, x + sd * (82 + 8 * (i % 3)) * s - (sd < 0 ? 14 * s : 0), seat + (10 + i * 28) * s, 14 * s, 24 * s, i % 2 ? L : P);      // 两侧炸毛
-      for (let r = 0; r < 5; r++) for (let i = 0; i < 4 - (r % 2); i++) B(g, x - 74 * s + (r % 2) * 20 * s + i * 40 * s, seat + (14 + r * 28) * s, 30 * s, 20 * s, r % 2 ? '#ffa3b5' : L);
+      // 羽毛:一片片尖头水滴形,一排排叠着(下排盖上排),两侧斜着炸出去
+      const fe = (fx, fy, fw, fh, ang, col) => { g.save(); g.translate(fx, fy); g.rotate(ang); g.fillStyle = col; g.beginPath(); g.moveTo(0, 0);
+        g.bezierCurveTo(fw * 0.9, fh * 0.15, fw * 0.7, fh * 0.75, 0, fh); g.bezierCurveTo(-fw * 0.7, fh * 0.75, -fw * 0.9, fh * 0.15, 0, 0); g.fill();
+        g.strokeStyle = 'rgba(190,80,100,.55)'; g.lineWidth = Math.max(1, 1.5 * s); g.beginPath(); g.moveTo(0, fh * 0.1); g.lineTo(0, fh * 0.85); g.stroke(); g.restore(); };
+      for (const sd of [-1, 1]) for (let i = 0; i < 5; i++) fe(x + sd * (74 + 10 * (i % 2)) * s, seat + (6 + i * 28) * s, 18 * s, 42 * s, -sd * (1.0 - i * 0.07), i % 2 ? L : P);      // 两侧炸出的羽毛
+      for (let r = 0; r < 6; r++) for (let i = 0; i < 5 - (r % 2); i++) fe(x - 66 * s + (r % 2) * 17 * s + i * 33 * s, seat + (4 + r * 25) * s, 19 * s, 44 * s, Math.sin(r * 2 + i) * 0.1, r % 2 ? L : '#ff9fb2');
     } else if (c.kind === 'thick') {      // 厚头兽:米黄方块,背上深色横纹,前面一块大圆顶头
       const P = '#e9c46a', L = '#f6dc95', D = '#b88a3a';
       B(g, x - 50 * s, seat + 150 * s + k, 26 * s, gy - seat - 150 * s - k, D); B(g, x + 24 * s, seat + 150 * s - k, 26 * s, gy - seat - 150 * s + k, D);
@@ -108,12 +112,12 @@ window.GAME = {
       B(g, x - 3 * s - 14 * s, seat + 40 * s + k, 6 * s, gy - seat - 40 * s - k, '#444'); B(g, x + 11 * s, seat + 40 * s - k, 6 * s, gy - seat - 40 * s + k, '#444');
       B(g, x - 26 * s, seat - 4 * s, 52 * s, 46 * s, '#4a4f5c', '#6b7282'); B(g, x - 10 * s, seat - 40 * s, 20 * s, 38 * s, '#4a4f5c', '#6b7282');
     } else {      // 你的坐骑:黄褐带纹恐龙,尾巴朝你
-      const P = '#d9a650', L = '#efc982', D = '#8a5a22';
+      const P = red ? '#ffb02e' : '#e8552a', L = '#f58a4a', D = '#a63a1c';
       B(g, x - 44 * s, seat + 96 * s + k, 22 * s, gy - seat - 96 * s - k, D); B(g, x + 22 * s, seat + 96 * s - k, 22 * s, gy - seat - 96 * s + k, D);
       B(g, x - 22 * s, seat - 70 * s, 44 * s, 60 * s, P, L);
       B(g, x - 76 * s, seat - 6 * s, 152 * s, 104 * s, P, L);
       g.fillStyle = D; for (let i = -1; i <= 1; i++) g.fillRect(x + i * 40 * s - 6 * s, seat - 6 * s, 12 * s, 104 * s);
-      g.fillStyle = '#c48b3c'; g.beginPath(); g.moveTo(x - 30 * s, seat + 80 * s); g.lineTo(x + 30 * s, seat + 80 * s); g.lineTo(x + 12 * s + k, seat + 250 * s); g.lineTo(x - 12 * s + k, seat + 250 * s); g.fill();
+      g.fillStyle = '#c9421f'; g.beginPath(); g.moveTo(x - 30 * s, seat + 80 * s); g.lineTo(x + 30 * s, seat + 80 * s); g.lineTo(x + 12 * s + k, seat + 250 * s); g.lineTo(x - 12 * s + k, seat + 250 * s); g.fill();
     } },
   // 你:深色方块人,背对镜头,右手举套索
   drawRider(g, x, y, air, s) { s = s || 1; const B = this.box, S = this.S;

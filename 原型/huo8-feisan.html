@@ -17,10 +17,10 @@ canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*7
 //   落在它旁边会惊它一下,惊三次它就飞走。竖屏按实录画面的比例摆位置;数都是自拟。
 window.GAME = {
   sys: '火系', name: '飞散点抓', beat: '拉满弓等它停稳,箭到时它还在才算', color: '#7ff0e6', bg: '#3a8a3a',
-  limit: 12,      // 时限(秒,自拟)= 正常一局(走过去约 5 秒 + 瞄一箭约 1.5 秒)+ 约 5 秒;到点算逃走,见 jar.js
+  limit: 12.5,    // 时限(秒,自拟)= 正常一局(走过去约 5 秒 + 瞄一箭约 1.5 秒)+ 约 5 秒;到点算逃走,见 jar.js
   flashColor: '#ffd54a', me: { x: 210, y: 486 },
   how: ['背后视角:按住往前走,翻过前面的大石头', '石柱边有一团青色光点。按住拉弓、拖准星对准它,拉满松手', '箭落在它旁边会惊它,惊三次就飞走;射中才扔罐子'],
-  C: { walkT: 4.7, rv: 0.4, off: 60, full: 0.5, arrow: 1000, hitR: 24, scare: 170, alarmMax: 3, z: 1.12 },
+  C: { walkT: 5.3, rv: 0.4, off: 60, full: 0.5, arrow: 1000, hitR: 24, scare: 170, alarmMax: 3, z: 1.12 },
   init(R) { const S = this.S = { ph: 'walk', t: 0, d: 0, hold: false, stepT: 0, rv: 0, rt: 0, av: 0, z: 1, st: 1, aim: null, pull: 0, arrs: [], puffs: [], bursts: [], shield: 0, shots: 0,
       p: { hx: 168, hy: this.FY(0.22), sx: 0, sy: 0, mode: 'hover', alarm: 0, mt: 0, fx: 0, fy: 0, tx: 0, ty: 0, trail: [], x: 0, y: 0 } };
     S.p.sx = S.p.hx; S.p.sy = S.p.hy; R.me = { x: 210, y: 486 }; },
@@ -86,7 +86,7 @@ window.GAME = {
     g.fillStyle = '#2b6332'; g.beginPath(); g.moveTo(0, FY(0.2) - up * 0.5); g.quadraticCurveTo(210, FY(0.14) - up * 0.5, 420, FY(0.22) - up * 0.5); g.lineTo(420, 676); g.lineTo(0, 676); g.fill();
     this.grass(g, S.t, FY(0.3), 676, 'rgba(20,70,25,.55)');
     if (e < 0.7) { const a = 1 - e / 0.7; g.globalAlpha = a; this.rock(g, [[FX(0.82), FY(0.38)], [FX(0.86), FY(0.3)], [FX(0.97), FY(0.29)], [FX(1.02), FY(0.38)]], '#8aa2bf', '#5b7394'); g.globalAlpha = 1; }
-    const cx = FX(0.45 + 0.05 * e), w = 672 * (0.36 + 0.95 * e) / 2, top = FY(0.19 - 0.12 * e), bot = FY(0.36 + 0.7 * e);
+    const cx = FX(0.45 + 0.05 * e), w = 672 * (0.36 + 0.95 * e) / 2, top = FY(0.19 + 0.2 * e), bot = FY(0.36 + 0.7 * e);
     this.rock(g, [[cx - w, bot], [cx - w * 0.92, top + (bot - top) * 0.35], [cx - w * 0.55, top + (bot - top) * 0.08], [cx + w * 0.1, top], [cx + w * 0.75, top + (bot - top) * 0.1], [cx + w, top + (bot - top) * 0.45], [cx + w * 0.95, bot]], '#7891b2', '#566e92', 'rgba(40,55,80,.5)');
     g.strokeStyle = 'rgba(40,55,85,.45)'; g.lineWidth = 3; g.beginPath(); g.moveTo(cx - w * 0.3, top + (bot - top) * 0.15); g.lineTo(cx - w * 0.2, bot); g.moveTo(cx + w * 0.35, top + (bot - top) * 0.1); g.lineTo(cx + w * 0.45, bot); g.stroke();
     if (e > 0.9) { const k = (e - 0.9) / 0.1; g.globalAlpha = k; this.rock(g, [[FX(-0.02), FY(0.62)], [FX(0.02), FY(0.25)], [FX(0.1), FY(0.22)], [FX(0.14), FY(0.62)]], '#8aa0b8', '#5f7488'); g.globalAlpha = 1; } },
