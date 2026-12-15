@@ -2096,6 +2096,84 @@ CM.koexp = Object.assign({}, CM.combo, {
     return null; },
 });
 
+// egg 连抓·打中开蛋(Roblox 原型 × 捉宠,12-15 用户"开蛋升档做进小样")。
+// 照 Roblox · Snipe For Animals(卡片 roblox_Roblox原型/数据/结果/卡片_视频/RB_SnipeForAnimals_核.json,另一个 AI 独立核过):
+//   主角站定开镜,狙远处长道上走的动物;打中后动物变白、变成一颗蛋开奖,稀有度(1/5 → 1/50 → …)和尺寸(大 → 巨大)一档档往上跳,
+//   升档越多开得越久(原作 6~11 秒);孵出后自动进围栏,不用拖回。拍到 3 次抓,3 次都开蛋。
+// 推断 / 自拟:手机上"点它 = 开一枪"(原作按键没拍到);子弹飞 0.3 秒、它在走要往前一点;没打中不扣东西(原作没拍到没打中);
+//   开奖压到 1~3 秒(连抓 31 次,原作太长);稀有度到 1/2340 以上算异色;果子 = 它走得慢;高级弹 = 运气好、更容易往上跳。数都是自拟。
+CATCH_KEYS.push('egg'); CATCH_MIX.push('egg');
+CATCH_NAMES.egg = '连抓·打中开蛋'; CATCH_SHORT.egg = '连抓·打中开蛋'; CATCH_LABELS.egg = 'Roblox 开蛋升档';
+CATCH_TIPS.egg = ['同一种连抓 31 次:点它开一枪(它在走,往前一点)', '打中先变蛋开奖,稀有度和尺寸一档档往上跳'];
+CATCH_REF.egg = ['', 'Roblox 原型 × 捉宠:照 Roblox「Snipe For Animals」打中后开蛋、稀有度和尺寸往上跳,换成连抓帕萌'];
+const EGG = { hz: 236, lane: [60, 360, 318, 342], spd: 80, spdBait: 40, r: 24, hitK: 1.5, fly: .3, tick: .38, pUp: .45, pUpGreat: .65, maxUp: 6,
+  crack: .4, hatch: .45, egg: [NX, 470], me: [NX, 662, 44],
+  rare: ['1/5', '1/50', '1/500', '1/2340', '1/9999'], size: ['普通', '大', '巨大', '超巨大'], shinyAt: 3 };
+CM.egg = Object.assign({}, CM.combo, {
+  keyTxt(c) { return [['果子 ×' + c.berryN, c.fed ? '已喂,走得慢' : '喂了走得慢'], ['高级弹 ×' + c.greatN, c.useGreat ? '下一枪用它' : '运气好,更容易升档']]; },
+  bottomTxt: '普通弹不限 · 没打中不扣东西',
+  spawn(c, first) {      // 不走连抓的 spawn:这里异色由开蛋决定,不在冒出时定
+    c.shiny = false; c.col = 'rare'; c.name = c.baseName; c.base = CC.comboBase; c.enter = first ? 0 : .35; c.t1 = c.t + c.enter; c.fed = false;
+    c.fx = rnd(90, 330); c.fy = rnd(EGG.lane[2], EGG.lane[3]); c.dir = Math.random() < .5 ? -1 : 1; c.vx = 0; c.turnT = rnd(1, 2.5);
+    c.shot = null; c.egg = null; c.decos = c.decos || []; if (!c.decos.length) for (let i = 0; i < 18; i++) c.decos.push({ x: rnd(10, W - 10), y: rnd(EGG.hz + 10, H - 20) }); },
+  step(c, dt) { if (c.enter > 0) c.enter = Math.max(0, c.enter - dt); if (c.banner) { c.banner.t += dt; if (c.banner.t > 1.8) c.banner = null; }
+    const e = c.egg;
+    if (e) { e.t += dt;
+      if (e.ph === 'roll') { e.k += dt; if (e.k >= EGG.tick) { e.k = 0;
+          if (e.ups < EGG.maxUp && Math.random() < e.p) { e.ups++; e.pop = .3;      // 原作:稀有度、尺寸一档档往上跳
+            const canR = e.ri < EGG.rare.length - 1, canS = e.si < EGG.size.length - 1, r = canR && (!canS || Math.random() < .6);
+            if (r) e.ri++; else if (canS) e.si++;
+            cBurst(c, EGG.egg[0], EGG.egg[1], e.ri >= EGG.shinyAt ? '#80deea' : '#ffe66d', 10); }
+          else { e.ph = 'crack'; e.t = 0; } }
+        e.pop = Math.max(0, e.pop - dt); return; }
+      if (e.ph === 'crack') { if (e.t >= EGG.crack) { e.ph = 'hatch'; e.t = 0; c.shiny = e.ri >= EGG.shinyAt; c.col = c.shiny ? 'shiny' : 'rare';
+          if (c.shiny) { c.name = c.baseName + '·异色'; cSay(c, '✦ 开出异色!', NX, 300, '#80deea', 24); }
+          cBurst(c, EGG.egg[0], EGG.egg[1], '#fff', 24); } return; }
+      if (e.ph === 'hatch' && e.t >= EGG.hatch) { const crit = e.ups >= 3; c.egg = null; this.caught(c, { crit }); }
+      return; }
+    if (c.enter > 0) return;
+    const v = c.fed ? EGG.spdBait : EGG.spd; c.turnT -= dt; if (c.turnT <= 0) { if (Math.random() < .4) c.dir *= -1; c.turnT = rnd(1, 2.5); }      // 在远处长道上来回走
+    if (c.fx < EGG.lane[0]) c.dir = 1; if (c.fx > EGG.lane[1]) c.dir = -1; c.vx = c.dir * v; c.fx += c.vx * dt;
+    const s = c.shot; if (s) { s.t += dt;
+      if (s.t >= EGG.fly) { c.shot = null; const R = EGG.r * EGG.hitK;
+        if (Math.hypot(c.fx - s.x, c.fy - s.y) < R) { c.egg = { t: 0, k: 0, ph: 'roll', ri: 0, si: 0, ups: 0, pop: 0, p: (s.big ? EGG.pUpGreat : EGG.pUp) + .04 * CC.comboTiers.filter(n => c.combo >= n).length, big: s.big };      // 到了图鉴节点更容易升档(开出异色的机会约 4% → 9%) c.fed = false;
+          cBurst(c, c.fx, c.fy, '#fff', 14); cSay(c, '打中了!开蛋', NX, 300, '#ffe66d', 22); }
+        else { c.fails++; cSay(c, '没打中,不扣东西,再来一枪', NX, 600, '#fff', 16); } } } },
+  down(c, x, y) { if (this.uiDown(c, x, y) || c.enter > 0 || c.egg || c.shot) return;
+    if (y < 200 || y > 640) return;
+    c.used++; const big = c.useGreat && c.greatN > 0; if (big) { c.greatN--; if (!c.greatN) c.useGreat = false; }
+    c.shot = { t: 0, x, y, big }; },
+  move() {}, up() {},
+  draw(c) {
+    fieldBg(EGG.hz, 0);
+    g.fillStyle = 'rgba(150,120,70,.35)'; g.fillRect(0, EGG.lane[2] - 6, W, EGG.lane[3] - EGG.lane[2] + 22);      // 远处那条长道
+    for (const d of c.decos) tuft(d.x, d.y, 6 + (d.y - EGG.hz) * .04);
+    const e = c.egg, ent = c.enter > 0 ? 1 - c.enter / .35 : 1;
+    if (!e) { wildPaint(c.fx, c.fy, EGG.r * (.3 + .7 * ent), { col: 'rare', alpha: ent, th: c.vx > 0 ? -.5 : .5 }); }
+    const [mx, my, ms] = EGG.me; trainerBack(mx, my, ms, c.shot ? 2 : 1);
+    if (c.shot) { const s = c.shot, u = Math.min(1, s.t / EGG.fly), hx = mx + 14, hy = my - 56, bx = lerp(hx, s.x, u), by = lerp(hy, s.y, u);      // 子弹
+      g.strokeStyle = s.big ? 'rgba(128,222,234,.9)' : 'rgba(255,240,180,.9)'; g.lineWidth = 3; g.beginPath(); g.moveTo(lerp(hx, s.x, Math.max(0, u - .25)), lerp(hy, s.y, Math.max(0, u - .25))); g.lineTo(bx, by); g.stroke();
+      g.strokeStyle = 'rgba(255,82,82,.9)'; g.lineWidth = 2; g.beginPath(); g.arc(s.x, s.y, 12, 0, 7); g.moveTo(s.x - 18, s.y); g.lineTo(s.x + 18, s.y); g.moveTo(s.x, s.y - 18); g.lineTo(s.x, s.y + 18); g.stroke(); }
+    if (e) { g.fillStyle = 'rgba(0,0,0,.45)'; g.fillRect(0, 74, W, H - 74);      // 开蛋:四周压暗,中间一颗蛋
+      const [ex, ey] = EGG.egg, sc = 1 + EGG.size.indexOf(EGG.size[e.si]) * .14, shk = e.ph === 'crack' ? Math.sin(e.t * 60) * .12 : e.pop > 0 ? Math.sin(e.pop * 40) * .08 : 0;
+      if (e.ph !== 'hatch') { g.save(); g.translate(ex, ey); g.rotate(shk); g.scale(sc, sc);
+        g.fillStyle = e.ri >= EGG.shinyAt ? '#b2ebf2' : '#fff8e1'; g.beginPath(); g.ellipse(0, 0, 40, 52, 0, 0, 7); g.fill(); g.strokeStyle = '#6d4c41'; g.lineWidth = 3; g.stroke();
+        g.fillStyle = e.ri >= EGG.shinyAt ? '#26a69a' : e.ri >= 1 ? '#ffb300' : '#a1887f'; for (const [a, b, r] of [[-14, -18, 8], [16, -4, 10], [-6, 22, 7]]) { g.beginPath(); g.arc(a, b, r, 0, 7); g.fill(); }
+        if (e.ph === 'crack') { g.strokeStyle = '#4e342e'; g.lineWidth = 2.5; g.beginPath(); g.moveTo(-36, -4); g.lineTo(-18, 6); g.lineTo(-4, -8); g.lineTo(12, 6); g.lineTo(36, -6); g.stroke(); }
+        g.restore(); }
+      else { const u = Math.min(1, e.t / EGG.hatch); wildPaint(ex, ey, 40 * sc * (.5 + .5 * u), { col: c.col, mood: 1, flash: u < .3 });
+        if (c.shiny) for (let k = 0; k < 5; k++) { const a = c.t * 2 + k * 1.25; label('✦', ex + Math.cos(a) * 60 * sc, ey + Math.sin(a) * 56 * sc, 15, '#e0f7fa', false); } }
+      const big = e.pop > 0 ? 1 + e.pop : 1;      // 原作:稀有度、尺寸字一档档往上跳
+      label('稀有度 ' + EGG.rare[e.ri], NX, 316, Math.round(26 * big), e.ri >= EGG.shinyAt ? '#80deea' : e.ri >= 1 ? '#ffe66d' : '#fff');
+      label('尺寸 ' + EGG.size[e.si], NX, 352, Math.round(20 * big), e.si >= 1 ? '#ffcc80' : '#fff');
+      if (e.big) label('高级弹:运气好', NX, 384, 13, '#80deea', false);
+      if (e.ph === 'hatch') label(c.shiny ? '异色!自动收进' : '孵出来了!自动收进', NX, 560, 20, '#b9f6ca'); }
+    if (!e && !c.shot && !c.used) label('点它开一枪(它在走,往前一点)', NX, 600, 16 + Math.sin(c.t * 6), '#ffe66d');
+    this.hud(c); },
+  bot(c) { if (c.enter > 0 || c.egg || c.shot) return null;
+    return { name: '开枪', tap: [c.fx + c.vx * EGG.fly * 1.05 + rnd(-10, 10), c.fy + rnd(-8, 8)] }; },
+});
+
 // letsgo:宝可梦 Let's Go 两种扔法(12-14 用户"把 Let's Go 两种扔法都做进小样"),挥臂扔在前、按键扔在后,两种共用下面的常量,所以放一个文件。
 // lgswing 挥臂扔(宝可梦 Let's Go 电视模式)。证据:数据/结果/卡片/LetsGo.json(攻略文字)、数据/结果/卡片_视频/LetsGo.json(片段逐秒)、12-14 网搜评测(Game Informer 等,原页没逐条核)。
 // 照视频:碰到后切第一人称抓宠画面、它在正中;先选"准备扔";白圈里彩圈反复缩小;扔出后球落地亮约 3 下,约 7.5 秒弹"收服了";画面不显示成功率(原视频约 65~77 秒)。
