@@ -11,32 +11,47 @@ canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*7
 <script>
 // 土系 · 跟尘拍冒头(借自 nx01 跟尘拍冒头)。拍一下 = 扔一个罐子。数都是自拟。
 // 12-15 用户"3C要遵循心跳""提速":按 数据/结果/心跳核查.md 调节奏、反馈、难度参数,不加规则。
+// 12-15 照 数据/结果/小样差距_新抓法.md:加玩家小人,按住拖着跟沙尘跑;跑到冒头处跟前才出"拍"键(冒头窗口放到约 1 秒),
+//       沙尘先跑一段、拐几个弯再冒头;拍中金光炸开、画面推一下。只改视角、手势、反馈、节奏。
 window.GAME = {
-  sys: '土系', name: '跟尘拍冒头', beat: '追着沙尘,冒头那一瞬拍下去', color: '#b9875a', bg: '#7f9f55',
-  limit: 8,      // 时限(秒,自拟)= 正常一局 + 约 5 秒;到点算逃走,见 jar.js
-  how: ['它在土里钻,地面会冒沙尘', '沙尘鼓起来后它会冒头一下', '冒头那一瞬点它,拍早拍空它就钻走'],
-  C: { speed: 150, upMin: 0.8, upMax: 2.2, bulge: 0.25, up: 0.40, hit: 38 },
-  init(R) { this.S = { ph: 'play', t: 0, x: 210, y: 380, a: Math.random() * 6.28, mode: 'dig', mt: R.rnd(this.C.upMin, this.C.upMax), dust: [] }; },
-  down(x, y, R) { const S = this.S; if (S.ph !== 'play') return;
-    if (!R.throwJar(x, y)) return; S.ph = 'gone';
-    const ok = S.mode === 'up' && R.dist(x, y, S.x, S.y) <= this.C.hit;
-    R.result([{ x: S.x, y: S.y, ok, why: S.mode === 'up' ? '拍偏了,它钻走了' : '拍早了,它钻走了' }]); },
+  sys: '土系', name: '跟尘拍冒头', beat: '追着沙尘跑,冒头时贴在跟前才拍得到', color: '#b9875a', bg: '#7f9f55',
+  limit: 15,      // 时限(秒,自拟)= 正常一局(约 8~10 秒)+ 约 5 秒;到点算逃走,见 jar.js
+  flashColor: '#ffd54a',
+  how: ['它在土里钻,地面会冒沙尘', '按住往哪拖,你就往哪跑,跟紧沙尘', '它冒头时你在跟前,右下角出"拍"键,点它扔罐子'],
+  C: { speed: 110, run: 210, first: [4, 6], again: [2, 3.5], bulge: 0.35, up: 1.0, near: 80 },
+  BTN: [300, 560, 110, 70],
+  init(R) { const C = this.C; this.S = { ph: 'play', t: 0, x: 210, y: 300, a: Math.random() * 6.28, mode: 'dig', mt: R.rnd(C.first[0], C.first[1]), turn: R.rnd(0.6, 1.2), dust: [], px: 210, py: 600, fx: null, mov: 0 }; },
+  near() { const S = this.S; return R.dist(S.px, S.py - 20, S.x, S.y) <= this.C.near; },
+  down(x, y, R) { const S = this.S, b = this.BTN; if (S.ph !== 'play') return;
+    if (S.mode === 'up' && this.near() && x > b[0] && x < b[0] + b[2] && y > b[1] && y < b[1] + b[3]) {
+      if (!R.throwJar(S.x, S.y)) return; S.ph = 'gone'; R.bump(S.x, S.y, 1.12); R.result([{ x: S.x, y: S.y, ok: true }]); return; }
+    S.fx = [x, y]; },
+  move(x, y, R, d) { if (d && this.S.fx) this.S.fx = [x, y]; },
+  up() { this.S.fx = null; },
   update(dt, R) { const S = this.S, C = this.C; S.t += dt;
     for (const d of S.dust) d.l -= dt; S.dust = S.dust.filter(d => d.l > 0);
     if (S.ph !== 'play') return;
+    S.mov = Math.max(0, S.mov - dt);
+    if (S.fx) { const d = R.dist(S.px, S.py, S.fx[0], S.fx[1]); if (d > 3) { const st = Math.min(d, C.run * dt); S.px += (S.fx[0] - S.px) / d * st; S.py += (S.fx[1] - S.py) / d * st; S.mov = 0.1;
+      S.py = R.clamp(S.py, 180, 650); S.stp = (S.stp || 0) - dt; if (S.stp <= 0) { S.stp = 0.25; R.sfx.step(); } } }
     S.mt -= dt;
-    if (S.mode === 'dig') { S.a += (Math.random() - 0.5) * 4 * dt; S.x += Math.cos(S.a) * C.speed * dt; S.y += Math.sin(S.a) * C.speed * dt;
-      if (S.x < 50 || S.x > 370) { S.a = Math.PI - S.a; S.x = R.clamp(S.x, 50, 370); } if (S.y < 160 || S.y > 600) { S.a = -S.a; S.y = R.clamp(S.y, 160, 600); }
+    if (S.mode === 'dig') { S.turn -= dt; if (S.turn <= 0) { S.a += (Math.random() < 0.5 ? -1 : 1) * R.rnd(0.8, 1.6); S.turn = R.rnd(0.6, 1.2); }      // 拐弯
+      S.x += Math.cos(S.a) * C.speed * dt; S.y += Math.sin(S.a) * C.speed * dt;
+      if (S.x < 50 || S.x > 370) { S.a = Math.PI - S.a; S.x = R.clamp(S.x, 50, 370); } if (S.y < 180 || S.y > 540) { S.a = -S.a; S.y = R.clamp(S.y, 180, 540); }
       if (Math.random() < dt * 20) S.dust.push({ x: S.x + R.rnd(-8, 8), y: S.y + R.rnd(-4, 8), l: 0.9 });
-      if (S.mt <= 0) { S.mode = 'bulge'; S.mt = C.bulge; R.quake = 0.06; if (R.sfx) R.sfx.pu(); } }
+      if (S.mt <= 0) { S.mode = 'bulge'; S.mt = C.bulge; R.quake = 0.06; R.sfx.pu(); } }
     else if (S.mode === 'bulge') { if (S.mt <= 0) { S.mode = 'up'; S.mt = C.up; } }
-    else if (S.mode === 'up') { if (S.mt <= 0) { S.mode = 'dig'; S.mt = R.rnd(C.upMin, C.upMax); } } },
+    else if (S.mode === 'up') { if (S.mt <= 0) { S.mode = 'dig'; S.mt = R.rnd(C.again[0], C.again[1]); R.say('它又钻下去了', '#ffd0c8'); } } },
   draw(g, R) { const S = this.S; if (!S) return;
     for (const d of S.dust) { g.fillStyle = 'rgba(120,90,50,' + d.l * 0.7 + ')'; g.beginPath(); g.arc(d.x, d.y, 6 + (1 - d.l) * 6, 0, 7); g.fill(); }
-    if (S.ph !== 'play') return;
-    if (S.mode === 'bulge') { g.fillStyle = '#7a5a30'; g.beginPath(); g.ellipse(S.x, S.y + 10, 26, 10 + Math.sin(S.t * 40) * 3, 0, 0, 7); g.fill(); }
-    if (S.mode === 'up') { g.fillStyle = '#5a4020'; g.beginPath(); g.ellipse(S.x, S.y + 14, 28, 9, 0, 0, 7); g.fill(); R.blob(S.x, S.y - 4 * Math.min(1, (this.C.up - S.mt) / 0.1), 22, this.color); } },
-  tip(R) { const S = this.S; return S.ph !== 'play' ? '' : S.mode === 'up' ? '拍!' : S.mode === 'bulge' ? '要冒头了…' : '跟着沙尘'; },
+    if (S.ph === 'play') {
+      if (S.mode === 'bulge') { g.fillStyle = '#7a5a30'; g.beginPath(); g.ellipse(S.x, S.y + 10, 26, 10 + Math.sin(S.t * 40) * 3, 0, 0, 7); g.fill(); }
+      if (S.mode === 'up') { g.fillStyle = '#5a4020'; g.beginPath(); g.ellipse(S.x, S.y + 14, 28, 9, 0, 0, 7); g.fill(); R.blob(S.x, S.y - 4 * Math.min(1, (this.C.up - S.mt) / 0.1), 22, this.color);
+        g.strokeStyle = this.near() ? 'rgba(255,224,102,.8)' : 'rgba(255,255,255,.35)'; g.setLineDash([5, 6]); g.lineWidth = 2; g.beginPath(); g.arc(S.x, S.y, this.C.near, 0, 7); g.stroke(); g.setLineDash([]); } }
+    R.person(S.px, S.py, { walk: S.mov > 0 });
+    if (S.ph === 'play' && S.mode === 'up' && this.near()) { const b = this.BTN, p = 1 + 0.06 * Math.sin(S.t * 20);
+      g.fillStyle = '#ffb703'; g.beginPath(); g.roundRect(b[0] - (p - 1) * 50, b[1] - (p - 1) * 30, b[2] * p, b[3] * p, 20); g.fill(); R.label('拍!', b[0] + b[2] / 2, b[1] + b[3] / 2, 30, '#222', false); } },
+  tip(R) { const S = this.S; if (S.ph !== 'play') return ''; if (S.mode === 'up') return this.near() ? '点右下角"拍"' : '它冒头了!快跑过去'; return S.mode === 'bulge' ? '要冒头了…' : '按住拖着跑,跟紧沙尘'; },
 };
 
 </script>

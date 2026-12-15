@@ -11,6 +11,7 @@ canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*7
 <script>
 // 水系 · 浮标一沉就提。数都是自拟。
 // 心跳在哪:从放罐起约 6.5~7.5 秒时浮标"真沉"的那 0.3 秒窗口(之前 3 次假动作各约 0.35 秒,每次都让人手抖)。
+// 12-15 照 数据/结果/小样差距_新抓法.md 补共有四条:画出"你"站在哪、罐子从你身上飞出、打中闪光(jar.js)、动作加声音。
 window.GAME = {
   sys: '水系', name: '浮标一沉就提', beat: '假动作骗你手抖,真沉那 0.3 秒才点', color: '#5fa8e8', bg: '#2f6f8f',
   limit: 14,      // 12-15 统一时限(秒,自拟),并进 jar.js 的倒计时;到点算逃走
@@ -20,7 +21,7 @@ window.GAME = {
   plan() { const C = this.C, S = this.S, R = window.R, n = Math.round(R.rnd(C.fakeN[0] - 0.49, C.fakeN[1] + 0.49)); let t = R.rnd(...C.first); S.fakes = [];
     for (let i = 0; i < n; i++) { S.fakes.push(t); t += R.rnd(...C.fakeGap); } S.ts = S.fakes[n - 1] + R.rnd(...C.lastGap); },
   down(x, y, R) { const S = this.S, C = this.C;
-    if (S.ph === 'cast') { if (R.throwJar(S.x, S.y)) { S.ph = 'wait'; S.t = 0; this.plan(); R.say('浮标下水,盯住它', '#ffe9a8'); } return; }
+    if (S.ph === 'cast') { if (R.throwJar(S.x, S.y)) { S.ph = 'wait'; S.t = 0; this.plan(); R.sfx.splash(); R.say('浮标下水,盯住它', '#ffe9a8'); } return; }
     if (S.ph !== 'wait') return;
     if (S.t < S.ts) { S.ph = 'gone'; R.result([{ x: S.x, y: S.y, ok: false, why: '点早了,是假动作' }]); }
     else if (S.t <= S.ts + C.win) { S.ph = 'gone'; R.result([{ x: S.x, y: S.y, ok: true }]); }
@@ -37,7 +38,7 @@ window.GAME = {
     g.fillStyle = '#3d86a8'; g.fillRect(0, 230, 420, 330);
     g.strokeStyle = 'rgba(255,255,255,.18)'; g.lineWidth = 2;
     for (let i = 0; i < 7; i++) { g.beginPath(); g.arc(80 + i * 55, 250 + (i % 3) * 90, 22, 0.2, 2.9); g.stroke(); }
-    g.fillStyle = '#4f9a5a'; g.fillRect(0, 560, 420, 120); R.blob(210, 600, 20, '#4d96ff');
+    g.fillStyle = '#4f9a5a'; g.fillRect(0, 560, 420, 120); R.person(210, 622);
     const sway = Math.sin(S.t * 2.1) * 10, bob = Math.sin(S.t * 3) * 3, d = this.depth();
     const x = S.x + (S.ph === 'wait' ? sway : 0), y = S.y + (S.ph === 'wait' ? bob + d : 0);
     if (S.ph === 'cast') { R.label('点一下放罐', 210, 330, 22, '#fff'); return; }

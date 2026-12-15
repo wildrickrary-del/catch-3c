@@ -11,6 +11,7 @@ canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*7
 <script>
 // 火系 · 等圈缩再抓(借自 nx25 等圈缩再抓)。数都是自拟。
 // 12-15 用户"3C要遵循心跳""提速":按 数据/结果/心跳核查.md 调节奏、反馈、难度参数,不加规则。
+// 12-15 照 数据/结果/小样差距_新抓法.md 补共有四条:画出"你"站在哪、罐子从你身上飞出、打中闪光(jar.js)、动作加声音。
 window.GAME = {
   sys: '火系', name: '等圈缩再抓', beat: '一急就点错', color: '#f07a4a', bg: '#5f8f5a',
   limit: 8,      // 时限(秒,自拟)= 正常一局 + 约 5 秒;到点算逃走,见 jar.js
@@ -20,7 +21,7 @@ window.GAME = {
   r() { const C = this.C; return C.r0 - (C.r0 - C.r1) * (this.S.c / this.S.cy); },
   down(x, y, R) { const S = this.S, C = this.C; if (S.ph !== 'play') return;
     if (R.dist(x, y, S.x, S.y) > 60) return;
-    if (!R.throwJar(S.x, S.y)) return; const r = this.r(), ok = r >= C.gMin && r <= C.gMax;
+    if (!R.throwJar(S.x, S.y)) return; R.sfx.fire(); const r = this.r(), ok = r >= C.gMin && r <= C.gMax;
     S.ph = 'gone'; R.result([{ x: S.x, y: S.y, ok, why: r > C.gMax ? '点早了,它跑了' : '点晚了,它跑了' }]); },
   update(dt, R) { const S = this.S, C = this.C; S.t += dt; if (S.ph !== 'play') return;
     S.c += dt; { const r = this.r(), gr = r >= C.gMin && r <= C.gMax; if (gr && !S.gr && R.sfx) R.sfx.di(); S.gr = gr; }

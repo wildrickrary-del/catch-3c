@@ -22,10 +22,30 @@
     win: () => [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => snd(f, 0.22, 'triangle', 0.25), i * 90)),
     boom: () => { snd(200, 0.4, 'sawtooth', 0.35, 40); snd(80, 0.5, 'sine', 0.5, 30); },
     di: () => snd(1320, 0.08, 'square', 0.12),                    // "嘀":窗口到了(给各抓法用)
-    pu: () => { snd(180, 0.12, 'triangle', 0.3, 90); snd(600, 0.04, 'sawtooth', 0.05); } };      // "噗":沙尘冒出
+    pu: () => { snd(180, 0.12, 'triangle', 0.3, 90); snd(600, 0.04, 'sawtooth', 0.05); },      // "噗":沙尘冒出
+    // 12-15 补"动作本身的声音"(小样差距_新抓法.md 共有第 4 条),各抓法按动作调
+    whoosh: () => noise(0.18, 0.25, 900, 2400),                   // 扔出去(扔罐时自动响)
+    hit: () => { snd(1600, 0.12, 'triangle', 0.22, 700); noise(0.08, 0.2, 3000); },      // 打中那一下
+    splash: () => noise(0.35, 0.3, 500, 1500),                    // 水花
+    net: () => { noise(0.3, 0.25, 1200, 300); snd(300, 0.2, 'triangle', 0.15, 150); },      // 网落下"哗"
+    click: () => { snd(2200, 0.03, 'square', 0.18); snd(140, 0.08, 'square', 0.2, 90); },      // "咔"
+    zap: () => { snd(900, 0.12, 'sawtooth', 0.12, 2400); noise(0.1, 0.12, 4000); },      // 放电
+    hum: () => snd(110, 0.5, 'sawtooth', 0.15, 90),               // "嗡"
+    charge: k => snd(300 + 900 * k, 0.06, 'triangle', 0.08),      // 蓄力,k 0~1 越来越高
+    flap: () => { noise(0.08, 0.2, 700); setTimeout(() => noise(0.08, 0.2, 700), 90); },      // "扑棱"
+    twang: () => { snd(520, 0.18, 'triangle', 0.22, 260); noise(0.1, 0.12, 2500); },      // 弓弦
+    step: () => noise(0.05, 0.08, 400),                           // 脚步
+    reel: () => snd(1800, 0.025, 'square', 0.05),                 // 收线咔哒
+    fire: () => noise(0.3, 0.22, 600, 200),                       // 火"呼"
+    pop: () => { snd(500, 0.06, 'square', 0.12, 1200); } };       // "啪"
+  function noise(d, vol, f1, f2) { if (!AC) return; try { const t = AC.currentTime, n = Math.floor(AC.sampleRate * d), b = AC.createBuffer(1, n, AC.sampleRate), ch = b.getChannelData(0);
+    for (let i = 0; i < n; i++) ch[i] = Math.random() * 2 - 1;
+    const src = AC.createBufferSource(), bq = AC.createBiquadFilter(), v = AC.createGain(); src.buffer = b; bq.type = 'bandpass'; bq.frequency.setValueAtTime(f1, t); if (f2) bq.frequency.exponentialRampToValueAtTime(f2, t + d);
+    v.gain.setValueAtTime(vol, t); v.gain.exponentialRampToValueAtTime(0.001, t + d); src.connect(bq); bq.connect(v); v.connect(AC.destination); src.start(t); src.stop(t + d); } catch (e) {} }
   const cv = document.getElementById('c'), g = cv.getContext('2d'); cv.width = W; cv.height = H;
   const R = window.R = { W, H, g, CFG, t: 0, phase: 'ready', n: CFG.normal, gr: CFG.great, useGreat: false,
-    got: 0, lost: 0, thrown: 0, anims: [], quake: 0, bits: [], fly: [], msg: null, final: false, endWait: 0, round: null };
+    got: 0, lost: 0, thrown: 0, anims: [], quake: 0, bits: [], fly: [], msg: null, final: false, endWait: 0, round: null,
+    flashes: [], me: { x: 210, y: 634 }, cam: { x: W / 2, y: H / 2, z: 1 }, camTo: { x: W / 2, y: H / 2, z: 1 }, arm: 0 };
 
   R.sfx = SFX;      // 各抓法可调 R.sfx.di() / R.sfx.pu()
   // ---------- 画图小工具(给各抓法用) ----------
@@ -54,6 +74,25 @@
     while (z > 10 && g.measureText(s).width > max) { z--; g.font = 'bold ' + z + 'px "Microsoft YaHei","PingFang SC",sans-serif'; }
     return z;
   };
+  // 玩家"我":脚站在 (x, y);扔罐时抬手。各抓法画自己的人时调它,没调的由 jar.js 画在默认位置(共有第 1 条)
+  R.person = function (x, y, opt) {
+    opt = opt || {}; R.me = { x, y }; R.meDrawn = true;
+    g.save(); g.fillStyle = 'rgba(0,0,0,.25)'; g.beginPath(); g.ellipse(x, y, 13, 4, 0, 0, 7); g.fill();
+    g.strokeStyle = '#2b4a7a'; g.lineWidth = 4; g.lineCap = 'round';
+    const st = opt.walk ? Math.sin(R.t * 14) * 4 : 0;
+    g.beginPath(); g.moveTo(x - 4, y - 12); g.lineTo(x - 5 + st, y); g.moveTo(x + 4, y - 12); g.lineTo(x + 5 - st, y); g.stroke();
+    g.fillStyle = '#4d96ff'; g.beginPath(); g.roundRect(x - 9, y - 30, 18, 20, 6); g.fill();
+    const up = opt.aim || R.arm > 0, to = opt.aim || R.armTo || [x, y - 100], d = R.dist(x, y - 26, to[0], to[1]) || 1;
+    g.strokeStyle = '#4d96ff'; g.lineWidth = 5; g.beginPath();
+    if (up) { g.moveTo(x, y - 26); g.lineTo(x + (to[0] - x) / d * 20, y - 26 + (to[1] - y + 26) / d * 20); }
+    else { g.moveTo(x - 8, y - 26); g.lineTo(x - 12, y - 14); g.moveTo(x + 8, y - 26); g.lineTo(x + 12, y - 14); }
+    g.stroke(); g.fillStyle = '#ffd9b0'; g.beginPath(); g.arc(x, y - 38, 9, 0, 7); g.fill();
+    g.fillStyle = '#222'; g.beginPath(); g.arc(x - 3, y - 39, 1.4, 0, 7); g.arc(x + 3, y - 39, 1.4, 0, 7); g.fill(); g.restore();
+    if (opt.tag !== false) R.label('你', x, y - 56, 11, '#cfe3ff');
+  };
+  // 镜头:各抓法设 R.camTo = {x, y, z} 推近,出结果时自动拉回;R.bump 推一下再回来
+  R.camReset = () => { R.camTo = { x: W / 2, y: H / 2, z: 1 }; };
+  R.bump = (x, y, z) => { R.cam = { x, y, z: z || 1.12 }; R.camReset(); };
   R.say = function (s, color) { R.msg = { s, color: color || '#fff', life: 1.4 }; };
   R.dist = (a, b, c, d) => Math.hypot(a - c, b - d);
   R.rnd = (a, b) => a + Math.random() * (b - a);
@@ -67,7 +106,8 @@
     const great = R.useGreat;
     if (great) { R.gr--; if (R.gr <= 0) R.useGreat = false; } else R.n--;
     R.thrown++; R.round.thrown++; R.lastGreat = great;
-    R.fly.push({ x0: W / 2, y0: 640, x, y, t: 0, great });
+    R.fly.push({ x0: R.me.x, y0: R.me.y - 30, x, y, t: 0, great });      // 从人身上飞出(共有第 2 条)
+    R.arm = 0.35; R.armTo = [x, y]; SFX.whoosh();
     return true;
   };
   // 这一下的结果:items = [{x, y, ok, why, color, jar}]。ok = 抓法做对了,罐子落到它身上,再看罐子收不收得住;
@@ -77,11 +117,12 @@
     for (const it of items) {
       const great = it.jar === false ? false : R.lastGreat;
       const a = { x: it.x, y: it.y, color: it.color || G.color, great, jar: it.jar !== false, t: -0.35 * i, why: it.why || '' };
-      if (it.ok) { a.type = 'shake'; a.p = Math.min(1, CFG.p * (great ? CFG.greatK : 1)); a.win = Math.random() < a.p; i++; }
+      if (it.ok) { a.type = 'shake'; a.p = Math.min(1, CFG.p * (great ? CFG.greatK : 1)); a.win = Math.random() < a.p;
+        R.flashes.push({ x: it.x, y: it.y, t: a.t, c: G.flashColor || '#fff', big: G.flashBig }); i++; }      // 打中闪一下(共有第 3 条),不改摇罐时长
       else { a.type = 'flee'; a.quiet = said; said = true; }
       R.anims.push(a);
     }
-    if (final !== false) { R.final = true; if (R.phase === 'play') R.phase = 'judge'; }
+    if (final !== false) { R.final = true; R.camReset(); if (R.phase === 'play') R.phase = 'judge'; }
   };
   R.flee = function (x, y, why, color) { R.result([{ x, y, ok: false, why, color, jar: false }]); };
 
@@ -95,6 +136,7 @@
     if (R.n <= 0 && R.gr <= 0) return;
     R.phase = 'play'; R.t = 0; R.anims = []; R.fly = []; R.final = false; R.endWait = 0; R.msg = null;
     R.round = { thrown: 0, got: 0, lost: 0 }; R.lastBeep = null;
+    R.flashes = []; R.me = G.me ? { x: G.me.x, y: G.me.y } : { x: 210, y: 634 };      // G.me:抓法自定"你"站的默认位置 R.arm = 0; R.armTo = null; R.cam = { x: W / 2, y: H / 2, z: 1 }; R.camReset();
     G.init(R);
   }
   function refill() { R.n = CFG.normal; R.gr = CFG.great; R.useGreat = false; }
@@ -102,6 +144,9 @@
   function update(dt) {
     if (R.msg) { R.msg.life -= dt; if (R.msg.life <= 0) R.msg = null; }
     for (const f of R.fly) f.t += dt; R.fly = R.fly.filter(f => f.t < 0.25);
+    R.arm = Math.max(0, R.arm - dt);
+    for (const f of R.flashes) { if (!f.s && f.t >= 0) { f.s = 1; SFX.hit(); } f.t += dt; } R.flashes = R.flashes.filter(f => f.t < 0.4);
+    const ck = Math.min(1, dt * 7); for (const k of ['x', 'y', 'z']) R.cam[k] += (R.camTo[k] - R.cam[k]) * ck;
     if (R.phase === 'play' || R.phase === 'judge') { R.t += dt; G.update(dt, R); }
     if (R.phase === 'play' && !R.final && G.limit) {
       const left = G.limit - R.t, sec = Math.ceil(left);
@@ -161,9 +206,14 @@
   function draw() {
     g.fillStyle = G.bg || '#5f8f5a'; g.fillRect(0, 0, W, H);
     g.save(); if (R.quake > 0) g.translate(R.rnd(-1, 1) * R.quake * 40, R.rnd(-1, 1) * R.quake * 40);
-    G.draw(g, R);
+    const c = R.cam; g.translate(W / 2, H / 2); g.scale(c.z, c.z); g.translate(-c.x, -c.y);
+    R.meDrawn = false; G.draw(g, R);
+    if (!R.meDrawn && !G.noMe && R.phase !== 'ready') R.person(R.me.x, R.me.y);
     if (R.phase !== 'done') drawAnims();      // 结果页不再叠逃走的字
+    for (const f of R.flashes) if (f.t >= 0 && f.t < 0.3) { const k = f.t / 0.3; g.strokeStyle = f.c; g.globalAlpha = Math.max(0, 1 - k); g.lineWidth = 8 * (1 - k) + 2;
+      g.beginPath(); g.arc(f.x, f.y, 20 + 90 * k, 0, 7); g.stroke(); g.fillStyle = f.c; g.beginPath(); g.arc(f.x, f.y, 34 * (1 - k), 0, 7); g.fill(); g.globalAlpha = 1; }
     g.restore();
+    for (const f of R.flashes) if (f.t >= 0 && f.t < 0.22) { g.fillStyle = f.c; g.globalAlpha = (f.big ? 0.85 : 0.3) * (1 - f.t / 0.22); g.fillRect(0, 0, W, H); g.globalAlpha = 1; }
     // 顶部:名字 + 心跳在哪
     g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(0, 0, W, 64);
     R.label(G.sys + ' · ' + G.name, W / 2, 20, 18, '#fff');
@@ -214,6 +264,7 @@
   }
 
   function pos(ev) { const r = cv.getBoundingClientRect(); return [(ev.clientX - r.left) / r.width * W, (ev.clientY - r.top) / r.height * H]; }
+  const world = (x, y) => [(x - W / 2) / R.cam.z + R.cam.x, (y - H / 2) / R.cam.z + R.cam.y];      // 镜头推近时换回场景坐标
   const inb = (b, x, y) => x > b[0] && x < b[0] + b[2] && y > b[1] && y < b[1] + b[3];
   let down = false;
   cv.addEventListener('pointerdown', ev => {
@@ -224,10 +275,10 @@
     if (R.phase === 'ready' || R.phase === 'done') { if (inb(BTN, x, y)) { if (R.n <= 0 && R.gr <= 0) refill(); else start(); } return; }
     if (R.phase !== 'play' || y > BAR - 10) return;
     down = true; try { cv.setPointerCapture(ev.pointerId); } catch (e) {}
-    G.down && G.down(x, y, R);
+    const [wx, wy] = world(x, y); G.down && G.down(wx, wy, R);
   });
-  cv.addEventListener('pointermove', ev => { if (R.phase !== 'play') return; const [x, y] = pos(ev); G.move && G.move(x, Math.min(y, BAR - 12), R, down); });
-  const up = ev => { if (!down) return; down = false; if (R.phase !== 'play') return; const [x, y] = pos(ev); G.up && G.up(x, Math.min(y, BAR - 12), R); };
+  cv.addEventListener('pointermove', ev => { if (R.phase !== 'play') return; const [x, y] = pos(ev); const [wx, wy] = world(x, Math.min(y, BAR - 12)); G.move && G.move(wx, wy, R, down); });
+  const up = ev => { if (!down) return; down = false; if (R.phase !== 'play') return; const [x, y] = pos(ev); const [wx, wy] = world(x, Math.min(y, BAR - 12)); G.up && G.up(wx, wy, R); };
   addEventListener('pointerup', up); addEventListener('pointercancel', up);
   R.start = start; R.refill = refill;
 

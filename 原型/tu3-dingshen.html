@@ -10,6 +10,7 @@ canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*7
 <canvas id="c" width="420" height="740"></canvas>
 <script>
 // 土系 · 定身再靠近(借自 nx06 定身再靠近)。定身不扣罐;碰到它那一下扔罐子。数都是自拟。
+// 12-15 照 数据/结果/小样差距_新抓法.md 补共有四条:画出"你"站在哪、罐子从你身上飞出、打中闪光(jar.js)、动作加声音。
 window.GAME = {
   sys: '土系', name: '定身再靠近', beat: '定身在倒数,跑慢了它就醒', color: '#b9875a', bg: '#6f8f4a',
   limit: 9,      // 时限(秒,自拟)= 正常一局 + 约 5 秒;到点算逃走,见 jar.js
@@ -17,7 +18,7 @@ window.GAME = {
   C: { freeze: 2.2, speed: 230, pet: 150, touch: 40 },
   init(R) { this.S = { ph: 'play', t: 0, px: 210, py: 610, fx: null, bx: R.rnd(80, 340), by: R.rnd(180, 300), a: Math.random() * 6.28, fz: 0, used: false }; },
   down(x, y, R) { const S = this.S; if (S.ph !== 'play') return;
-    if (!S.used && R.dist(x, y, S.bx, S.by) < 60) { S.used = true; S.fz = this.C.freeze; R.say('定住了!快跑过去', '#ffe9a8'); return; }
+    if (!S.used && R.dist(x, y, S.bx, S.by) < 60) { S.used = true; S.fz = this.C.freeze; R.sfx.hum(); R.say('定住了!快跑过去', '#ffe9a8'); return; }
     S.fx = [x, y]; },
   move(x, y, R, d) { if (d && this.S.fx) this.S.fx = [x, y]; },
   up() { this.S.fx = null; },
@@ -36,7 +37,7 @@ window.GAME = {
       if (S.fz > 0) { g.strokeStyle = '#9ad1ff'; g.lineWidth = 4; g.beginPath(); g.arc(S.bx, S.by, 38, -Math.PI / 2, -Math.PI / 2 + 6.283 * S.fz / C.freeze); g.stroke(); R.label(S.fz.toFixed(1), S.bx, S.by - 50, 18, S.fz < 0.8 ? '#ff5252' : '#fff'); }
       R.blob(S.bx, S.by, 22, S.fz > 0 ? '#c8b8a0' : this.color);
     }
-    R.blob(S.px, S.py, 18, '#4d96ff'); },
+    R.person(S.px, S.py + 18, { walk: !!S.fx }); },
   tip(R) { const S = this.S; return S.ph !== 'play' ? '' : S.fz > 0 ? '快跑过去碰它' : S.used ? '' : '点它放定身圈'; },
 };
 

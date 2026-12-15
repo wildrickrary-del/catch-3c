@@ -11,6 +11,7 @@ canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*7
 <script>
 // 水系 · 撒饵落帘(借自 nx27 撒饵落帘)。数都是自拟。
 // 12-15 用户"3C要遵循心跳""提速":按 数据/结果/心跳核查.md 调节奏、反馈、难度参数,不加规则。
+// 12-15 照 数据/结果/小样差距_新抓法.md 补共有四条:画出"你"站在哪、罐子从你身上飞出、打中闪光(jar.js)、动作加声音。
 window.GAME = {
   sys: '水系', name: '撒饵落帘', beat: '等它游近,落早落晚都扑空', color: '#5fa8e8', bg: '#2f6f8f',
   limit: 9,      // 时限(秒,自拟)= 正常一局 + 约 5 秒;到点算逃走,见 jar.js
@@ -18,7 +19,7 @@ window.GAME = {
   C: { inR: 22, outR: 80, speed: 130, eat: 0.55 },
   init(R) { this.S = { ph: 'roam', x: R.rnd(80, 340), y: 200, vx: 60, vy: 25, t: 0, bx: 0, by: 0, eatT: 0 }; },
   down(x, y, R) { const S = this.S, C = this.C;
-    if (S.ph === 'roam') { if (y < 130 || y > 560) return; S.bx = x; S.by = y; S.ph = 'come'; R.say('撒饵了,等它游进小圈', '#ffe9a8'); return; }
+    if (S.ph === 'roam') { if (y < 130 || y > 560) return; S.bx = x; S.by = y; S.ph = 'come'; R.sfx.splash(); R.say('撒饵了,等它游进小圈', '#ffe9a8'); return; }
     if (S.ph !== 'come' && S.ph !== 'eat' && S.ph !== 'leave') return;
     if (!R.throwJar(S.bx, S.by)) return;
     const d = R.dist(S.x, S.y, S.bx, S.by), ok = d <= C.inR;
@@ -31,7 +32,7 @@ window.GAME = {
     if (S.ph === 'eat') { S.eatT += dt; if (S.eatT >= C.eat) S.ph = 'leave'; return; }
     if (S.ph === 'leave') { S.x += S.lx * C.speed * 1.8 * dt; if (S.x < -30 || S.x > 450) { S.ph = 'gone'; R.flee(S.x < 0 ? 10 : 410, S.y, '饵吃完它游走了(没落罐,不扣)'); } } },
   draw(g, R) { const S = this.S; if (!S) return; const C = this.C;
-    g.fillStyle = '#4f9a5a'; g.fillRect(0, 580, 420, 100); R.blob(210, 615, 20, '#4d96ff');
+    g.fillStyle = '#4f9a5a'; g.fillRect(0, 580, 420, 100); R.person(210, 636);
     if (S.ph !== 'roam' && S.ph !== 'gone') {
       g.strokeStyle = 'rgba(255,255,255,.5)'; g.setLineDash([6, 6]); g.lineWidth = 2; g.beginPath(); g.arc(S.bx, S.by, C.outR, 0, 7); g.stroke(); g.setLineDash([]);
       const inn = R.dist(S.x, S.y, S.bx, S.by) <= C.inR; g.strokeStyle = inn ? '#7CFC00' : '#ffd23f'; g.lineWidth = 3; g.beginPath(); g.arc(S.bx, S.by, C.inR, 0, 7); g.stroke();

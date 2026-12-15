@@ -12,6 +12,7 @@ canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*7
 // 火系 · 预判拦截。数都是自拟。
 // 帕萌在 5x7 格子里一步一步跑,头上箭头是它下一步去哪;点空格落火墙(同时最多 4 面,每面 6 秒)堵它的路。
 // 心跳:第 6 秒第二只冒出来,两只同时逃,只能堵一只;第 6 秒前罐子扔不了(先练堵),第 13 秒两只都逃出火墙。
+// 12-15 照 数据/结果/小样差距_新抓法.md 补共有四条:画出"你"站在哪、罐子从你身上飞出、打中闪光(jar.js)、动作加声音。
 window.GAME = {
   sys: '火系', name: '预判拦截', beat: '第 6 秒第二只冒出,两只同时逃,只能堵死一只;第 13 秒都跑掉', color: '#ff7b54', bg: '#5a2a22',
   limit: 13, ownTimer: true,      // 12-15 统一时限(秒,自拟),并进 jar.js 的倒计时;到点算逃走
@@ -31,7 +32,7 @@ window.GAME = {
       const items = [{ x: p.px, y: p.py, ok: true, color: this.color }];
       for (const q of S.ps) if (q !== p) items.push({ x: q.px, y: q.py, ok: false, jar: false, why: '另一只没堵住,跑了', color: this.color });
       R.result(items); return; }
-    const [c, r] = this.cell(x, y); if (c < 0 || r < 0 || c >= C.cols || r >= C.rows) return;
+    const [c, r] = this.cell(x, y); if (c < 0 || r < 0 || c >= C.cols || r >= C.rows) return; R.sfx.fire();
     if (this.walled(c, r) || S.ps.some(p => p.c === c && p.r === r)) return;
     S.walls.push({ c, r, t: 0 }); if (S.walls.length > C.maxWall) S.walls.shift(); },
   update(dt, R) { const S = this.S, C = this.C; S.t += dt; if (R.phase !== 'play' || S.done) return;

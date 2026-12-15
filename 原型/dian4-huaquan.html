@@ -11,8 +11,10 @@ canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*7
 <script>
 // 电系 · 画圈充电。数都是自拟。
 // 心跳:电量攒满后扔罐,罐落下摇 3 下,第 3 下(落下后第 2.4 秒)才揭晓;画圈途中它冲撞线,线一断就掉电(随时可能发生)。
+// 12-15 照 数据/结果/小样差距_新抓法.md 补共有四条:画出"你"站在哪、罐子从你身上飞出、打中闪光(jar.js)、动作加声音。
 window.GAME = {
   sys: '电系', name: '画圈充电', beat: '满电扔罐后第 2.4 秒揭晓;画圈时线被撞断就掉电', color: '#ffd23f', bg: '#2b2f55',
+  me: { x: 26, y: 640 },      // "你"站在左下,别压电量条
   limit: 13,      // 12-15 统一时限(秒,自拟),并进 jar.js 的倒计时;到点算逃走
   how: ['手指在它周围绕圈,一圈充一格电,3 圈满电', '它会冲向你画的线,线被撞断就掉电', '电满后点它扔罐;电量归零它就跑(18 秒到也跑)'],
   C: { circ: 0.34, breakLoss: 0.25, trailLife: 2.4, maxT: 13, rMin: 35, rMax: 170, hitR: 16 },
@@ -27,7 +29,7 @@ window.GAME = {
     if (d < C.rMin || d > C.rMax) { S.acc = 0; S.lastA = Math.atan2(y - S.y, x - S.x); return; }
     const a = Math.atan2(y - S.y, x - S.x); let da = a - S.lastA; while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI;
     S.lastA = a; S.acc += da;
-    if (Math.abs(S.acc) >= 2 * Math.PI) { S.acc = 0; S.charge = Math.min(1, S.charge + C.circ); S.had = true; S.circles++; S.flash = 0.4; R.say(S.charge >= 0.999 ? '电满了!点它扔罐' : '+1 圈', '#ffe9a8'); } },
+    if (Math.abs(S.acc) >= 2 * Math.PI) { S.acc = 0; S.charge = Math.min(1, S.charge + C.circ); S.had = true; S.circles++; S.flash = 0.4; R.sfx.zap(); R.say(S.charge >= 0.999 ? '电满了!点它扔罐' : '+1 圈', '#ffe9a8'); } },
   up() { const S = this.S; S.down = false; S.acc = 0; },
   update(dt, R) { const S = this.S, C = this.C; S.t += dt; if (R.phase !== 'play' || S.ph !== 'play') return;
     S.flash = Math.max(0, S.flash - dt);
@@ -39,7 +41,7 @@ window.GAME = {
     S.x = R.clamp(S.x, 40, 380); S.y = R.clamp(S.y, 130, 560);
     // 撞线:撞到画了 0.3 秒以上的线 → 线断、掉电
     for (const p of S.trail) { if (S.t - p.t > 0.3 && R.dist(p.x, p.y, S.x, S.y) < C.hitR) {
-      S.trail = []; S.acc = 0; S.charge = Math.max(0, S.charge - C.breakLoss); S.flash = -0.4; R.quake = Math.max(R.quake, 0.12); R.say('线被撞断!掉电', '#ff8a80'); break; } }
+      S.trail = []; S.acc = 0; S.charge = Math.max(0, S.charge - C.breakLoss); S.flash = -0.4; R.quake = Math.max(R.quake, 0.12); R.sfx.click(); R.say('线被撞断!掉电', '#ff8a80'); break; } }
     if (S.had && S.charge <= 0) { S.ph = 'gone'; R.result([{ x: S.x, y: S.y, ok: false, why: '电量归零', jar: false }]); }
     else if (S.t >= C.maxT) { S.ph = 'gone'; R.result([{ x: S.x, y: S.y, ok: false, why: '时间到,它跑了', jar: false }]); } },
   draw(g, R) { const S = this.S; if (!S) return; const C = this.C;

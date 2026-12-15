@@ -11,29 +11,35 @@ canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*7
 <script>
 // 火系 · 射箭化网(借自 shejian-huawang 射箭化网)。一箭 = 一个罐子,只有一箭。数都是自拟。
 // 12-15 用户"3C要遵循心跳""提速":按 数据/结果/心跳核查.md 调节奏、反馈、难度参数,不加规则。
+// 12-15 照 数据/结果/小样差距_新抓法.md:目标改回地上走(视频里是走路的狗),瞄准改成拖金圈压到它身上、松手就射,
+//       拉弓时镜头推近,命中全屏白闪。只改视角、手势、反馈、节奏;一箭一罐、射偏就跑的规矩不动。
 window.GAME = {
-  sys: '火系', name: '射箭化网', beat: '要射提前量,射偏就惊飞', color: '#f07a4a', bg: '#7fb0d8',
+  sys: '火系', name: '射箭化网', beat: '金圈压上去、要留提前量,一箭定输赢', color: '#f07a4a', bg: '#7fb0d8',
   limit: 8,      // 时限(秒,自拟)= 正常一局 + 约 5 秒;到点算逃走,见 jar.js
-  how: ['它在天上横着飞', '按住拖动瞄准,松手射出带罐子的箭', '要往它前面射;射偏它就惊飞'],
-  C: { arrow: 480, hit: 24 },
-  init(R) { const dir = Math.random() < 0.5 ? 1 : -1; this.S = { ph: 'aim', t: 0, bx: dir > 0 ? 40 : 380, by: 250, y0: R.rnd(210, 290), v: dir * R.rnd(200, 280), aim: null, ar: null }; },
-  down(x, y) { if (this.S.ph === 'aim') this.S.aim = [x, y]; },
+  flashColor: '#fff', flashBig: true,
+  how: ['它在草地上走', '按住拖金圈压到它身上,松手射出带罐子的箭', '箭要飞一会儿,往它前面压一点;射偏它就跑'],
+  C: { arrow: 480, hit: 24, speed: 70, ox: 210, oy: 596 },
+  init(R) { const dir = Math.random() < 0.5 ? 1 : -1; this.S = { ph: 'aim', t: 0, bx: R.rnd(90, 330), by: R.rnd(330, 470), v: dir * this.C.speed, aim: null, ar: null }; },
+  down(x, y, R) { const S = this.S; if (S.ph !== 'aim') return; S.aim = [x, y]; R.camTo = { x: (this.C.ox + S.bx) / 2, y: (this.C.oy + S.by) / 2, z: 1.15 }; R.sfx.charge(0.2); },
   move(x, y, R, d) { if (d && this.S.aim) this.S.aim = [x, y]; },
-  up(x, y, R) { const S = this.S; if (S.ph !== 'aim' || !S.aim) return; const d = R.dist(210, 620, x, y) || 1;
-    if (!R.throwJar(210, 600)) { S.aim = null; return; } S.ar = { x: 210, y: 620, vx: (x - 210) / d * this.C.arrow, vy: (y - 620) / d * this.C.arrow }; S.ph = 'fly'; },
+  up(x, y, R) { const S = this.S, C = this.C; if (S.ph !== 'aim' || !S.aim) return; const [ax, ay] = S.aim, d = R.dist(C.ox, C.oy, ax, ay) || 1;
+    if (!R.throwJar(ax, ay)) { S.aim = null; R.camReset(); return; } R.fly.length = 0;      // 罐子绑在箭上,不另画飞的罐子
+    R.sfx.twang(); S.ar = { x: C.ox, y: C.oy, vx: (ax - C.ox) / d * C.arrow, vy: (ay - C.oy) / d * C.arrow }; S.ph = 'fly'; S.aim = null; },
   update(dt, R) { const S = this.S, C = this.C; S.t += dt; if (S.ph === 'gone') return;
-    S.bx += S.v * dt; S.by = S.y0 + Math.sin(S.t * 3.93) * 40; if (S.bx < 30 || S.bx > 390) S.v *= -1;
+    S.bx += S.v * dt; if (S.bx < 40 || S.bx > 380) { S.v *= -1; S.bx = R.clamp(S.bx, 40, 380); }
     if (S.ph === 'fly') { const a = S.ar; a.x += a.vx * dt; a.y += a.vy * dt;
       if (R.dist(a.x, a.y, S.bx, S.by) <= C.hit) { S.ph = 'gone'; R.result([{ x: S.bx, y: S.by, ok: true }]); }
-      else if (a.y < 60 || a.x < -20 || a.x > 440) { S.ph = 'gone'; R.result([{ x: S.bx, y: S.by, ok: false, why: '射偏了,它惊飞了' }]); } } },
-  draw(g, R) { const S = this.S; if (!S) return;
-    g.fillStyle = '#5f8f5a'; g.fillRect(0, 560, 420, 120);
-    if (S.ph !== 'gone') { const fl = Math.sin(S.t * 18) * 6; R.blob(S.bx, S.by, 22, this.color);
-      g.fillStyle = '#ffd0a8'; g.beginPath(); g.ellipse(S.bx - 22, S.by - 8 + fl, 14, 6, -0.5, 0, 7); g.ellipse(S.bx + 22, S.by - 8 + fl, 14, 6, 0.5, 0, 7); g.fill(); }
-    R.blob(210, 630, 18, '#4d96ff');
-    if (S.ph === 'aim' && S.aim) { g.strokeStyle = 'rgba(255,255,255,.7)'; g.setLineDash([6, 6]); g.lineWidth = 2; g.beginPath(); g.moveTo(210, 620); const d = R.dist(210, 620, S.aim[0], S.aim[1]) || 1; g.lineTo(210 + (S.aim[0] - 210) / d * 600, 620 + (S.aim[1] - 620) / d * 600); g.stroke(); g.setLineDash([]); }
+      else if (a.y < 60 || a.x < -20 || a.x > 440) { S.ph = 'gone'; R.result([{ x: S.bx, y: S.by, ok: false, why: '射偏了,它跑了' }]); } } },
+  draw(g, R) { const S = this.S, C = this.C; if (!S) return;
+    g.fillStyle = '#6f9f5a'; g.fillRect(0, 280, 420, 400);
+    if (S.ph !== 'gone') { const st = Math.sin(S.t * 12) * 3; R.blob(S.bx, S.by + st * 0.3, 22, this.color);
+      g.fillStyle = this.color; g.fillRect(S.bx - 14 + st, S.by + 16, 6, 9); g.fillRect(S.bx + 8 - st, S.by + 16, 6, 9); }
+    R.person(C.ox, C.oy + 32, { aim: S.aim || null });
+    if (S.ph === 'aim' && S.aim) { const [ax, ay] = S.aim; g.strokeStyle = '#ffd54a'; g.lineWidth = 3; g.beginPath(); g.arc(ax, ay, C.hit, 0, 7); g.stroke();
+      g.globalAlpha = 0.35; g.fillStyle = '#ffd54a'; g.beginPath(); g.arc(ax, ay, C.hit, 0, 7); g.fill(); g.globalAlpha = 1;
+      g.strokeStyle = 'rgba(255,213,74,.45)'; g.setLineDash([4, 6]); g.lineWidth = 2; g.beginPath(); g.moveTo(C.ox, C.oy); g.lineTo(ax, ay); g.stroke(); g.setLineDash([]); }
     if (S.ph === 'fly') { const a = S.ar, d = Math.hypot(a.vx, a.vy); g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(a.x - a.vx / d * 26, a.y - a.vy / d * 26); g.stroke(); R.jar(a.x, a.y, 0.45, R.lastGreat); } },
-  tip(R) { const S = this.S; return S.ph === 'aim' ? (S.aim ? '往它前面瞄,松手射' : '按住拖动瞄准') : ''; },
+  tip(R) { const S = this.S; return S.ph === 'aim' ? (S.aim ? '金圈压到它前面一点,松手射' : '按住拖金圈') : ''; },
 };
 
 </script>

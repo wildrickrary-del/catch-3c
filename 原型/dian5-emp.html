@@ -11,8 +11,10 @@ canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*7
 <script>
 // 电系 · 电脉冲定住。数都是自拟:定住 1.0 秒、脉冲半径 110、冷却 1.2 秒、共 3 次机会(没定住算放空)。
 // 心跳:点中后它只被定住 1.0 秒,必须在这 1 秒内扔罐;罐落下摇 3 下,第 3 下(落下后第 2.4 秒)才揭晓。脉冲第 3 次放空它就逃。
+// 12-15 照 数据/结果/小样差距_新抓法.md 补共有四条:画出"你"站在哪、罐子从你身上飞出、打中闪光(jar.js)、动作加声音。
 window.GAME = {
   sys: '电系', name: '电脉冲定住', beat: '定住只有 1.0 秒要扔罐;罐摇到第 2.4 秒揭晓', color: '#ffd23f', bg: '#23324f',
+  me: { x: 26, y: 640 },      // "你"站在左下,别压电量条
   limit: 10,      // 12-15 统一时限(秒,自拟),并进 jar.js 的倒计时;到点算逃走
   how: ['它乱窜。点一下放电脉冲(圈内的它会被定住 1 秒)', '定住的 1 秒里点它扔罐', '脉冲有冷却,共 3 次机会,放空 3 次它受惊逃走'],
   C: { stun: 1.0, rad: 110, cd: 1.2, chances: 3, maxT: 10 },
@@ -21,8 +23,8 @@ window.GAME = {
     if (S.stun > 0) { if (R.throwJar(S.x, S.y)) { S.ph = 'gone'; R.result([{ x: S.x, y: S.y, ok: true }]); } return; }
     if (S.cd > 0) { R.say('脉冲冷却中', '#ffd0c8'); return; }
     S.cd = C.cd; S.pulses.push({ x, y, t: 0 });
-    if (R.dist(x, y, S.x, S.y) <= C.rad) { S.stun = C.stun; S.flash = 0.3; R.say('定住了!快扔罐', '#ffe9a8'); }
-    else { S.left--; R.say('放空了,还剩 ' + S.left + ' 次', '#ff8a80'); } },
+    if (R.dist(x, y, S.x, S.y) <= C.rad) { S.stun = C.stun; S.flash = 0.3; R.sfx.zap(); R.say('定住了!快扔罐', '#ffe9a8'); }
+    else { S.left--; R.sfx.hum(); R.say('放空了,还剩 ' + S.left + ' 次', '#ff8a80'); } },
   update(dt, R) { const S = this.S, C = this.C; S.t += dt; if (R.phase !== 'play') return;
     for (const p of S.pulses) p.t += dt; S.pulses = S.pulses.filter(p => p.t < 0.4);
     if (S.ph !== 'play') return;

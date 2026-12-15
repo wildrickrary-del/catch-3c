@@ -11,6 +11,7 @@ canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*7
 <script>
 // 水系 · 按住稳针收兽(借自 37 个里的 nx15 按住稳针收兽)。数都是自拟。
 // 12-15 用户"3C要遵循心跳""提速":按 数据/结果/心跳核查.md 调节奏、反馈、难度参数,不加规则。
+// 12-15 照 数据/结果/小样差距_新抓法.md 补共有四条:画出"你"站在哪、罐子从你身上飞出、打中闪光(jar.js)、动作加声音。
 window.GAME = {
   sys: '水系', name: '按住稳针收兽', beat: '针一抖就脱钩,手心冒汗', color: '#5fa8e8', bg: '#2f6f8f',
   limit: 10,      // 时限(秒,自拟)= 正常一局 + 约 5 秒;到点算逃走,见 jar.js
@@ -29,12 +30,13 @@ window.GAME = {
     S.x = 50 + S.z * 320; S.tug += dt;
     const inZ = Math.abs(S.ptr - S.z) <= C.zoneW / 2; S.inZ = inZ;
     S.prog += (inZ ? C.fill : -C.drain) * dt;
+    S.rl = (S.rl || 0) - dt; if (S.rl <= 0) { S.rl = inZ ? 0.12 : 0.3; inZ ? R.sfx.reel() : R.sfx.click(); }      // 在黄区里收线咔哒,出区咔一下
     if (S.prog >= 1) { S.ph = 'gone'; R.result([{ x: S.x, y: S.y, ok: true }]); }
     else if (S.prog <= 0) { S.ph = 'gone'; R.result([{ x: S.x, y: S.y, ok: false, why: '白针离黄区太久,脱钩了' }]); }
     else if (S.tug >= C.maxTug) { S.ph = 'gone'; R.result([{ x: S.x, y: S.y, ok: false, why: '拉太久,挣脱了' }]); } },
   draw(g, R) { const S = this.S; if (!S) return; const C = this.C;
     g.fillStyle = '#4f9a5a'; g.fillRect(0, 560, 420, 120);
-    R.blob(210, 600, 20, '#4d96ff');
+    R.person(210, 622);
     if (S.ph === 'swim' || S.ph === 'tug') {
       const sh = S.ph === 'tug' ? Math.sin(S.t * 40) * 3 : 0;
       if (S.ph === 'tug') { g.strokeStyle = '#f1e3c0'; g.lineWidth = 2; g.beginPath(); g.moveTo(210, 585); g.lineTo(S.x + sh, S.y + 14); g.stroke(); R.jar(S.x + sh, S.y + 22, 0.7, R.lastGreat); }

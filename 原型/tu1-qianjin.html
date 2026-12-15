@@ -10,37 +10,47 @@ canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*7
 <canvas id="c" width="420" height="740"></canvas>
 <script>
 // 土系 · 潜近再出手(借自 qianjin-chushou 潜近再出手)。数都是自拟。
+// 12-15 照 数据/结果/小样差距_新抓法.md:出手前站定 0.8 秒举手瞄准(这时它回头就算被看见),举手时镜头推近,打中闪橙光。只改视角、手势、反馈、节奏。
 window.GAME = {
   sys: '土系', name: '潜近再出手', beat: '它一回头就暴露', color: '#b9875a', bg: '#6f8f4a',
-  limit: 12,      // 时限(秒,自拟)= 正常一局 + 约 5 秒;到点算逃走,见 jar.js
-  how: ['按住往哪拖,就往哪走', '它回头时别动,动了就被看见', '走到跟前(虚线圈里)点它扔罐子'],
-  C: { speed: 120, eatMin: 1.4, eatMax: 2.8, warn: 0.5, look: 1.2, reach: 95 },
+  limit: 13, flashColor: '#ffa040',      // 时限(秒,自拟)= 正常一局 + 约 5 秒;到点算逃走,见 jar.js
+  how: ['按住往哪拖,就往哪走', '它回头时别动,动了就被看见', '走到跟前(虚线圈里)点它:站定举手 0.8 秒才扔出', '举手时它回头,也算被看见'],
+  C: { speed: 120, eatMin: 1.4, eatMax: 2.8, warn: 0.5, look: 1.2, reach: 95, aimT: 0.8 },
   init(R) { this.S = { ph: 'play', t: 0, px: 210, py: 600, fx: null, mov: 0, bx: R.rnd(120, 300), by: 230, mode: 'eat', mt: R.rnd(1.4, 2.8) }; },
   down(x, y, R) { const S = this.S; if (S.ph !== 'play') return;
     if (R.dist(x, y, S.bx, S.by) < 45 && R.dist(S.px, S.py, S.bx, S.by) <= this.C.reach) {
-      if (!R.throwJar(S.bx, S.by)) return; S.ph = 'gone';
-      R.result([{ x: S.bx, y: S.by, ok: S.mode !== 'look', why: '它正回头看,躲开了' }]); return; }
+      if (S.mode === 'look') { S.ph = 'gone'; R.flee(S.bx, S.by, '被它看见了(没扔罐子,不扣)'); return; }
+      S.ph = 'aim'; S.at = this.C.aimT; S.fx = null; R.camTo = { x: (S.px + S.bx) / 2, y: (S.py + S.by) / 2, z: 1.35 }; R.sfx.click(); return; }
     S.fx = [x, y]; },
   move(x, y, R, d) { if (d && this.S.fx) this.S.fx = [x, y]; },
   up() { this.S.fx = null; },
-  update(dt, R) { const S = this.S, C = this.C; S.t += dt; if (S.ph !== 'play') return;
+  update(dt, R) { const S = this.S, C = this.C; S.t += dt; if (S.ph !== 'play' && S.ph !== 'aim') return;
     S.mov = Math.max(0, S.mov - dt);
-    if (S.fx) { const d = R.dist(S.px, S.py, S.fx[0], S.fx[1]); if (d > 3) { const st = Math.min(d, C.speed * dt); S.px += (S.fx[0] - S.px) / d * st; S.py += (S.fx[1] - S.py) / d * st; S.mov = 0.1; }
+    if (S.ph === 'aim') { this.cycle(dt, R);
+      if (S.mode === 'look') { S.ph = 'gone'; R.flee(S.bx, S.by, '举手时被它看见了(没扔罐子,不扣)'); return; }
+      S.at -= dt; if (S.at <= 0) { if (!R.throwJar(S.bx, S.by)) { S.ph = 'play'; R.camReset(); return; } S.ph = 'gone'; R.result([{ x: S.bx, y: S.by, ok: true }]); }
+      return; }
+    if (S.fx) { const d = R.dist(S.px, S.py, S.fx[0], S.fx[1]); if (d > 3) { const st = Math.min(d, C.speed * dt); S.px += (S.fx[0] - S.px) / d * st; S.py += (S.fx[1] - S.py) / d * st; S.mov = 0.1;
+        S.stp = (S.stp || 0) - dt; if (S.stp <= 0) { S.stp = 0.3; R.sfx.step(); } }
       const db = R.dist(S.px, S.py, S.bx, S.by); if (db < 40) { S.px = S.bx + (S.px - S.bx) / db * 40; S.py = S.by + (S.py - S.by) / db * 40; } }
-    S.mt -= dt;
-    if (S.mt <= 0) { if (S.mode === 'eat') { S.mode = 'warn'; S.mt = C.warn; } else if (S.mode === 'warn') { S.mode = 'look'; S.mt = C.look; } else { S.mode = 'eat'; S.mt = R.rnd(C.eatMin, C.eatMax); } }
+    this.cycle(dt, R);
     if (S.mode === 'look' && S.mov > 0) { S.ph = 'gone'; R.flee(S.bx, S.by, '被它看见了(没扔罐子,不扣)'); } },
+  cycle(dt, R) { const S = this.S, C = this.C; S.mt -= dt;
+    if (S.mt <= 0) { if (S.mode === 'eat') { S.mode = 'warn'; S.mt = C.warn; } else if (S.mode === 'warn') { S.mode = 'look'; S.mt = C.look; } else { S.mode = 'eat'; S.mt = R.rnd(C.eatMin, C.eatMax); } } },
   draw(g, R) { const S = this.S; if (!S) return; const C = this.C;
     for (let i = 0; i < 14; i++) { g.fillStyle = '#4f7a35'; g.beginPath(); g.arc((i * 97) % 420, 150 + (i * 53) % 420, 14, 0, 7); g.fill(); }
-    if (S.ph !== 'play') { R.blob(S.px, S.py, 18, '#4d96ff'); return; }
+    if (S.ph === 'gone') { R.person(S.px, S.py + 18); return; }
     if (S.mode === 'look') { g.fillStyle = 'rgba(255,80,80,.22)'; g.beginPath(); g.moveTo(S.bx, S.by); g.arc(S.bx, S.by, 520, 0.5, Math.PI - 0.5); g.fill(); }
     g.strokeStyle = 'rgba(255,255,255,.4)'; g.setLineDash([5, 6]); g.lineWidth = 2; g.beginPath(); g.arc(S.bx, S.by, C.reach, 0, 7); g.stroke(); g.setLineDash([]);
     const eat = S.mode === 'eat';
     R.blob(S.bx + (S.mode === 'warn' ? Math.sin(S.t * 50) * 2 : 0), S.by + (eat ? 6 + Math.sin(S.t * 8) * 2 : 0), 24, this.color, !eat);
     if (S.mode === 'warn') R.label('?', S.bx + 22, S.by - 40, 22, '#ffe066');
     if (S.mode === 'look') R.label('👀', S.bx, S.by - 44, 22, '#fff', false);
-    R.blob(S.px, S.py, 18, '#4d96ff'); },
-  tip(R) { const S = this.S; if (S.ph !== 'play') return ''; if (S.mode === 'look') return '别动!'; return R.dist(S.px, S.py, S.bx, S.by) <= this.C.reach ? '点它扔罐子' : S.mode === 'warn' ? '它要回头了' : '按住拖着走近'; },
+    if (S.ph === 'aim') { const k = 1 - S.at / C.aimT; g.strokeStyle = '#ffe066'; g.lineWidth = 2; g.beginPath(); g.arc(S.bx, S.by, 34 - 12 * k, 0, 7);
+      g.moveTo(S.bx - 44, S.by); g.lineTo(S.bx - 18, S.by); g.moveTo(S.bx + 18, S.by); g.lineTo(S.bx + 44, S.by); g.moveTo(S.bx, S.by - 44); g.lineTo(S.bx, S.by - 18); g.moveTo(S.bx, S.by + 18); g.lineTo(S.bx, S.by + 44); g.stroke();
+      g.fillStyle = 'rgba(255,224,102,.8)'; g.fillRect(S.px - 20, S.py - 66, 40 * k, 4); }
+    R.person(S.px, S.py + 18, { walk: S.mov > 0, aim: S.ph === 'aim' ? [S.bx, S.by] : null }); },
+  tip(R) { const S = this.S; if (S.ph === 'aim') return '站定瞄准…别让它回头'; if (S.ph !== 'play') return ''; if (S.mode === 'look') return '别动!'; return R.dist(S.px, S.py, S.bx, S.by) <= this.C.reach ? '点它扔罐子' : S.mode === 'warn' ? '它要回头了' : '按住拖着走近'; },
 };
 
 </script>

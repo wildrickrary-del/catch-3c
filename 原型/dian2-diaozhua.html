@@ -10,34 +10,46 @@ canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*7
 <canvas id="c" width="420" height="740"></canvas>
 <script>
 // 电系 · 吊爪抓兽(借自 nx14 吊爪抓兽)。数都是自拟。
+// 12-15 照 数据/结果/小样差距_新抓法.md:移爪和下抓拆开(拖动只移爪,点"抓住"才落),爪子落下时变大像压向镜头,
+//       到底后慢慢合拢、"咔"一声、画面轻震。只改视角、手势、反馈、节奏。
 window.GAME = {
-  sys: '电系', name: '吊爪抓兽', beat: '像抓娃娃,松手那一下最紧张', color: '#f2d03b', bg: '#3b4a6b',
+  sys: '电系', name: '吊爪抓兽', beat: '像抓娃娃,按下抓住、爪子落到底那一下最紧张', color: '#f2d03b', bg: '#3b4a6b',
   limit: 10,      // 时限(秒,自拟)= 正常一局 + 约 5 秒;到点算逃走,见 jar.js
   timeout(R) { const S = this.S; S.ph = 'gone'; R.result([{ x: S.px, y: this.C.floor, ok: false, why: '时间到,它跑了', jar: false }]); },
-  how: ['按住左右拖,吊爪跟着走', '松手:吊爪带着罐子落下去', '爪子正对着它才抓得住,抓空它就吓跑'],
-  C: { win: 26, drop: 0.55, lift: 0.6, top: 190, floor: 540 },
+  how: ['按住左右拖,吊爪跟着走', '点右下角"抓住":吊爪带着罐子落下去', '爪子正对着它才抓得住,抓空它就吓跑'],
+  BTN: [306, 590, 104, 50],
+  C: { win: 26, drop: 0.55, close: 0.3, lift: 0.6, top: 190, floor: 540 },
   init(R) { this.S = { ph: 'aim', t: 0, cx: 210, fx: 210, hold: false, ct: 0, px: R.rnd(80, 340), pv: 90, pT: 1 }; },
-  down(x, y) { const S = this.S; if (S.ph === 'aim') { S.hold = true; S.fx = x; } },
-  move(x, y, R, d) { const S = this.S; if (S.ph === 'aim' && d) S.fx = x; },
-  up(x, y, R) { const S = this.S; if (S.ph !== 'aim' || !S.hold) return; S.hold = false; if (!R.throwJar(S.cx, this.C.floor)) return; S.ph = 'drop'; S.ct = 0; },
+  down(x, y, R) { const S = this.S, b = this.BTN; if (S.ph !== 'aim') return;
+    if (x > b[0] && x < b[0] + b[2] && y > b[1] && y < b[1] + b[3]) { if (!R.throwJar(S.cx, this.C.top + 20)) return; S.ph = 'drop'; S.ct = 0; S.hold = false; R.sfx.click(); return; }
+    S.hold = true; S.fx = x; },
+  move(x, y, R, d) { const S = this.S; if (S.ph === 'aim' && d && S.hold) S.fx = x; },
+  up() { this.S.hold = false; },
   update(dt, R) { const S = this.S, C = this.C; S.t += dt;
     if (S.ph === 'aim' || S.ph === 'drop') { S.pT -= dt; if (S.pT <= 0) { S.pv = (Math.random() < 0.5 ? -1 : 1) * R.rnd(40, 150); S.pT = R.rnd(0.4, 1.4); }
       S.px += S.pv * dt; if (S.px < 40 || S.px > 380) { S.pv *= -1; S.px = R.clamp(S.px, 40, 380); } }
     if (S.ph === 'aim') { const d = S.fx - S.cx; S.cx += R.clamp(d, -260 * dt, 260 * dt); }
-    if (S.ph === 'drop') { S.ct += dt; if (S.ct >= C.drop) { if (Math.abs(S.px - S.cx) <= C.win) { S.ph = 'lift'; S.ct = 0; } else { S.ph = 'gone'; R.result([{ x: S.px, y: C.floor, ok: false, why: '抓空了,它吓跑了' }]); } } }
+    if (S.ph === 'drop') { S.ct += dt; if (S.ct >= C.drop) { S.got = Math.abs(S.px - S.cx) <= C.win; S.ph = 'close'; S.ct = 0; } }
+    if (S.ph === 'close') { S.ct += dt; if (S.ct >= C.close) { R.sfx.click(); R.quake = 0.12;
+        if (S.got) { S.ph = 'lift'; S.ct = 0; } else { S.ph = 'gone'; R.result([{ x: S.px, y: C.floor, ok: false, why: '抓空了,它吓跑了' }]); } } }
     if (S.ph === 'lift') { S.ct += dt; if (S.ct >= C.lift) { S.ph = 'gone'; R.result([{ x: S.cx, y: C.top + 120, ok: true }]); } } },
   draw(g, R) { const S = this.S; if (!S) return; const C = this.C;
     g.fillStyle = '#5c4a3a'; g.fillRect(0, C.floor + 22, 420, 120); g.fillStyle = '#222'; g.fillRect(0, 145, 420, 10);
-    let cy = C.top; if (S.ph === 'drop') cy = C.top + (C.floor - 30 - C.top) * Math.min(1, S.ct / C.drop); if (S.ph === 'lift') cy = C.floor - 30 - (C.floor - 30 - C.top - 120) * Math.min(1, S.ct / C.lift);
+    let cy = C.top; if (S.ph === 'drop') cy = C.top + (C.floor - 30 - C.top) * Math.min(1, S.ct / C.drop); if (S.ph === 'close') cy = C.floor - 30; if (S.ph === 'lift') cy = C.floor - 30 - (C.floor - 30 - C.top - 120) * Math.min(1, S.ct / C.lift);
     if (S.ph === 'gone') cy = C.top;
     g.strokeStyle = '#ccc'; g.lineWidth = 3; g.beginPath(); g.moveTo(S.cx, 155); g.lineTo(S.cx, cy); g.stroke();
     g.strokeStyle = 'rgba(255,255,100,.35)'; g.setLineDash([4, 6]); g.beginPath(); g.moveTo(S.cx - C.win, cy); g.lineTo(S.cx - C.win, C.floor + 20); g.moveTo(S.cx + C.win, cy); g.lineTo(S.cx + C.win, C.floor + 20); g.stroke(); g.setLineDash([]);
-    const open = S.ph === 'lift' ? 0.2 : 0.7; g.strokeStyle = '#ddd'; g.lineWidth = 5;
-    g.beginPath(); g.moveTo(S.cx, cy); g.lineTo(S.cx - 20 * open - 8, cy + 26); g.moveTo(S.cx, cy); g.lineTo(S.cx + 20 * open + 8, cy + 26); g.stroke();
+    const open = S.ph === 'lift' ? 0.2 : S.ph === 'close' ? 0.7 - 0.5 * Math.min(1, S.ct / C.close) : 0.7;
+    const sc = 1 + 0.3 * (cy - C.top) / (C.floor - 30 - C.top);      // 越往下越大,像朝镜头压过来
+    g.strokeStyle = '#ddd'; g.lineWidth = 5 * sc;
+    g.beginPath(); g.moveTo(S.cx, cy); g.lineTo(S.cx - (20 * open + 8) * sc, cy + 26 * sc); g.moveTo(S.cx, cy); g.lineTo(S.cx + (20 * open + 8) * sc, cy + 26 * sc); g.stroke();
     if (S.ph === 'aim' || S.ph === 'drop') R.jar(S.cx, cy + 20, 0.6, R.useGreat);
     if (S.ph === 'lift') R.blob(S.cx, cy + 40, 22, this.color);
-    else if (S.ph !== 'gone') R.blob(S.px, C.floor, 22, this.color); },
-  tip(R) { const S = this.S; return S.ph === 'aim' ? (S.hold ? '对准了就松手' : '按住左右拖') : S.ph === 'drop' ? '……' : ''; },
+    else if (S.ph !== 'gone') R.blob(S.px, C.floor, 22, this.color);
+    R.person(52, 640);
+    const b = this.BTN, on = S.ph === 'aim'; g.fillStyle = on ? '#ff5d5d' : 'rgba(255,255,255,.18)'; g.beginPath(); g.roundRect(...b, 25); g.fill();
+    R.label(S.ph === 'lift' ? '夹住了' : '抓住', b[0] + b[2] / 2, b[1] + b[3] / 2, 20, on ? '#fff' : '#ccc'); },
+  tip(R) { const S = this.S; return S.ph === 'aim' ? (S.hold ? '对准了点"抓住"' : '按住左右拖,对准点"抓住"') : S.ph === 'drop' || S.ph === 'close' ? '……' : ''; },
 };
 
 </script>

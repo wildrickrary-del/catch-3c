@@ -11,6 +11,7 @@ canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*7
 <script>
 // 电系 · 趁停蓄力抓(借自 nx12 趁停蓄力抓)。数都是自拟。
 // 12-15 用户"3C要遵循心跳""提速":按 数据/结果/心跳核查.md 调节奏、反馈、难度参数,不加规则。
+// 12-15 照 数据/结果/小样差距_新抓法.md 补共有四条:画出"你"站在哪、罐子从你身上飞出、打中闪光(jar.js)、动作加声音。
 window.GAME = {
   sys: '电系', name: '趁停蓄力抓', beat: '蓄得越久越准,等太久它就跑', color: '#f2d03b', bg: '#5f8f5a',
   limit: 9,      // 时限(秒,自拟)= 正常一局 + 约 5 秒;到点算逃走,见 jar.js
@@ -23,7 +24,7 @@ window.GAME = {
     if (!R.throwJar(S.x, S.y)) return; const r = this.r(), ok = r <= this.C.green && S.mode === 'stop';
     S.ph = 'gone'; R.result([{ x: S.x, y: S.y, ok, why: S.mode !== 'stop' ? '它在跑,罩偏了' : '圈还太大,罩不住' }]); },
   update(dt, R) { const S = this.S, C = this.C; S.t += dt; if (S.ph !== 'play') return;
-    if (S.hold) S.h += dt;
+    if (S.hold) { S.h += dt; S.ck = (S.ck || 0) - dt; if (S.ck <= 0) { S.ck = 0.1; R.sfx.charge(Math.min(1, S.h / this.C.shrink)); } }      // 蓄力声越来越高
     if (S.mode === 'run') S.h = 0;      // 它一跑,蓄力清零:不能按住不松一直等,要它停下后再蓄
     S.mt -= dt;
     if (S.mode === 'stop' && S.mt <= 0) { S.mode = 'run'; S.tx = R.rnd(60, 360); S.ty = R.rnd(170, 520); }

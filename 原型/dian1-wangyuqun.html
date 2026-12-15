@@ -10,6 +10,7 @@ canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*7
 <canvas id="c" width="420" height="740"></canvas>
 <script>
 // 电系 · 投网罩鱼群(借自 touwang-yuqun 投网罩鱼群)。一网扔一个罐子,网里的逐只开奖,没罩到的逃走。数都是自拟。
+// 12-15 照 数据/结果/小样差距_新抓法.md 补共有四条:画出"你"站在哪、罐子从你身上飞出、打中闪光(jar.js)、动作加声音。
 window.GAME = {
   sys: '电系', name: '投网罩鱼群', beat: '一网下去逐只开奖', color: '#f2d03b', bg: '#2f6f8f',
   limit: 7,      // 时限(秒,自拟)= 正常一局 + 约 5 秒;到点算逃走,见 jar.js
@@ -20,7 +21,7 @@ window.GAME = {
     f: Array.from({ length: n }, (_, i) => ({ ox: Math.cos(i / n * 6.28) * 45, oy: Math.sin(i / n * 6.28) * 30, w: Math.random() * 6, x: 210, y: 300 })) }; },
   down(x, y) { if (this.S.ph === 'swim') this.S.aim = [x, y]; },
   move(x, y, R, d) { if (d && this.S.aim) this.S.aim = [x, y]; },
-  up(x, y, R) { const S = this.S; if (S.ph !== 'swim' || !S.aim) return; if (!R.throwJar(x, y)) { S.aim = null; return; } S.aim = [x, y]; S.ph = 'net'; S.land = 0.35; },
+  up(x, y, R) { const S = this.S; if (S.ph !== 'swim' || !S.aim) return; if (!R.throwJar(x, y)) { S.aim = null; return; } S.aim = [x, y]; S.ph = 'net'; S.land = 0.35; R.sfx.net(); },
   update(dt, R) { const S = this.S, C = this.C; S.t += dt;
     if (S.ph === 'swim' || S.ph === 'net') { S.ca += (Math.random() - 0.5) * 2 * dt; S.cx += Math.cos(S.ca) * C.speed * dt; S.cy += Math.sin(S.ca) * C.speed * dt;
       if (S.cx < 90 || S.cx > 330) { S.ca = Math.PI - S.ca; S.cx = R.clamp(S.cx, 90, 330); } if (S.cy < 180 || S.cy > 480) { S.ca = -S.ca; S.cy = R.clamp(S.cy, 180, 480); }

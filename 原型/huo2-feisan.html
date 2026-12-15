@@ -10,6 +10,7 @@ canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*7
 <canvas id="c" width="420" height="740"></canvas>
 <script>
 // 火系 · 飞散点抓(借自 nx10 飞散点抓)。一次惊飞 3 只;点一下 = 扔一个罐子,点中的那只开奖,没点中的落回草里跑掉。数都是自拟。
+// 12-15 照 数据/结果/小样差距_新抓法.md 补共有四条:画出"你"站在哪、罐子从你身上飞出、打中闪光(jar.js)、动作加声音。
 window.GAME = {
   sys: '火系', name: '飞散点抓', beat: '三只同时飞,手忙脚乱', color: '#f07a4a', bg: '#7fb0d8',
   limit: 8,      // 时限(秒,自拟)= 正常一局 + 约 5 秒;到点算逃走,见 jar.js
@@ -18,7 +19,7 @@ window.GAME = {
   C: { n: 3, g: 380, hit: 38 },
   init(R) { this.S = { ph: 'wait', t: 0, b: [] }; },
   down(x, y, R) { const S = this.S;
-    if (S.ph === 'wait') { if (y < 480) return; S.ph = 'fly'; for (let i = 0; i < this.C.n; i++) S.b.push({ x: 210 + R.rnd(-30, 30), y: 560, vx: (i - 1) * R.rnd(60, 110) + R.rnd(-30, 30), vy: -R.rnd(470, 560), live: true }); return; }
+    if (S.ph === 'wait') { if (y < 480) return; R.sfx.flap(); S.ph = 'fly'; for (let i = 0; i < this.C.n; i++) S.b.push({ x: 210 + R.rnd(-30, 30), y: 560, vx: (i - 1) * R.rnd(60, 110) + R.rnd(-30, 30), vy: -R.rnd(470, 560), live: true }); return; }
     if (S.ph !== 'fly') return;
     if (!R.throwJar(x, y)) return;
     let best = null, bd = 1e9; for (const b of S.b) if (b.live) { const d = R.dist(x, y, b.x, b.y); if (d < bd) { bd = d; best = b; } }

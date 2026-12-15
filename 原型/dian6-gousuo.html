@@ -12,6 +12,7 @@ canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*7
 // 电系 · 钩索带飞。数都是自拟。
 // 流程:飞着的帕萌 -> 点它钩住 -> 被拖着飞,左右拖动让钩子留在电流线上 -> 坚持 hold 秒它累了 -> 点一下扔罐 -> 罐子摇 3 下(jar.js)
 // 心跳:钩住后第 0~3 秒;电流线越晃越快、越来越窄,第 1.5 秒起变窄,第 3 秒它累了才能扔罐(累了只有 4 秒)。
+// 12-15 照 数据/结果/小样差距_新抓法.md 补共有四条:画出"你"站在哪、罐子从你身上飞出、打中闪光(jar.js)、动作加声音。
 window.GAME = {
   sys: '电系', name: '钩索带飞', beat: '钩住后第 0~3 秒被拖飞:线越晃越窄,脱线 0.5 秒就逃,第 3 秒才能扔罐', color: '#ffd23f', bg: '#243a5e',
   limit: 14,      // 12-15 统一时限(秒,自拟),并进 jar.js 的倒计时;到点算逃走
@@ -19,7 +20,7 @@ window.GAME = {
   C: { flyMax: 7, hold: 3, wide: 46, narrow: 30, offMax: 0.5, tiredMax: 4, hookR: 60 },
   init(R) { this.S = { ph: 'fly', t: 0, x: 40, y: 230, vx: 110, hx: 210, ht: 0, off: 0, tt: 0, lx: 210, down: false }; },
   down(x, y, R) { const S = this.S, C = this.C; S.down = true; S.hx = x;
-    if (S.ph === 'fly') { if (R.dist(x, y, S.x, S.y) <= C.hookR) { S.ph = 'drag'; S.ht = 0; S.off = 0; R.say('钩住了!左右拖,留在电流线上', '#ffe9a8'); } else R.say('没钩到,点它身上', '#ff8a80'); }
+    if (S.ph === 'fly') { if (R.dist(x, y, S.x, S.y) <= C.hookR) { S.ph = 'drag'; S.ht = 0; S.off = 0; R.sfx.click(); R.sfx.zap(); R.say('钩住了!左右拖,留在电流线上', '#ffe9a8'); } else R.say('没钩到,点它身上', '#ff8a80'); }
     else if (S.ph === 'tired') { if (R.throwJar(S.x, S.y)) { S.ph = 'gone'; R.result([{ x: S.x, y: S.y, ok: true }]); } } },
   move(x, y, R, down) { if (this.S && down) this.S.hx = x; },
   up() { if (this.S) this.S.down = false; },
@@ -34,7 +35,7 @@ window.GAME = {
       else if (S.ht >= C.hold) { S.ph = 'tired'; S.tt = 0; R.say('它累了!现在扔罐', '#ffe066'); } return; }
     if (S.ph === 'tired') { S.tt += dt; S.y = Math.min(420, S.y + 60 * dt); if (S.tt > C.tiredMax) { S.ph = 'gone'; R.flee(S.x, S.y, '它缓过来飞走了', this.color); } } },
   draw(g, R) { const S = this.S; if (!S) return; const C = this.C;
-    g.fillStyle = '#35516e'; g.fillRect(0, 560, 420, 120); R.blob(210, 600, 20, '#4d96ff');
+    g.fillStyle = '#35516e'; g.fillRect(0, 560, 420, 120); R.person(210, 622);
     if (S.ph === 'drag') {
       const w = S.w; g.fillStyle = 'rgba(255,225,80,.25)'; g.fillRect(S.lx - w, 90, w * 2, 520);
       g.strokeStyle = '#ffe066'; g.lineWidth = 3; g.beginPath(); for (let y = 90; y < 610; y += 10) { const xx = S.lx + Math.sin(y * 0.3 + S.t * 30) * 4; y === 90 ? g.moveTo(xx, y) : g.lineTo(xx, y); } g.stroke();

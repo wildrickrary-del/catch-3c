@@ -11,6 +11,7 @@ canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*7
 <script>
 // 火系 · 连射引爆。数都是自拟。
 // 心跳在哪:限时 10 秒里"打中一个、一串连环爆"的那 1 秒(每爆一个连锁条涨一格并震屏),以及倒计时最后 3 秒;连锁条满(10 格)那一刻全屏大震。
+// 12-15 照 数据/结果/小样差距_新抓法.md 补共有四条:画出"你"站在哪、罐子从你身上飞出、打中闪光(jar.js)、动作加声音。
 window.GAME = {
   sys: '火系', name: '连射引爆', beat: '连环爆越滚越大,条快满时倒计时在催', color: '#ff7b54', bg: '#4a2a22',
   limit: 13, ownTimer: true,      // 12-15 统一时限(秒,自拟),并进 jar.js 的倒计时;到点算逃走
@@ -22,7 +23,7 @@ window.GAME = {
   down(x, y, R) { const S = this.S, C = this.C;
     if (S.ph === 'throw') { if (R.throwJar(S.x, S.y)) { S.ph = 'gone'; R.result([{ x: S.x, y: S.y, ok: true }]); } return; }
     if (S.ph !== 'shoot' || S.ammo <= 0) return;
-    S.ammo--; S.shots.push({ x, y, l: 0.2 }); let hit = null;
+    S.ammo--; R.sfx.pop(); S.shots.push({ x, y, l: 0.2 }); let hit = null;
     for (const b of S.bars) if (b.alive && b.boom == null && R.dist(b.x, b.y, x, y) <= C.r + 8) { hit = b; break; }
     if (hit) hit.boom = 0.001; else R.say('打空了', '#ffb4a2'); },
   update(dt, R) { const S = this.S, C = this.C; if (R.phase !== 'play') return;
@@ -34,14 +35,14 @@ window.GAME = {
     for (const b of S.bars) if (b.alive) { b.x += b.vx * dt; if (b.x < 40 || b.x > 380) b.vx *= -1; }
     let pending = false;
     for (const b of S.bars) if (b.alive && b.boom != null) { pending = true; b.boom -= dt;
-      if (b.boom <= 0) { b.alive = false; S.gauge++; S.fx.push({ x: b.x, y: b.y, l: 0.5 }); R.quake = Math.max(R.quake, 0.1);
+      if (b.boom <= 0) { b.alive = false; R.sfx.fire(); S.gauge++; S.fx.push({ x: b.x, y: b.y, l: 0.5 }); R.quake = Math.max(R.quake, 0.1);
         for (const o of S.bars) if (o.alive && o.boom == null && R.dist(o.x, o.y, b.x, b.y) <= C.chainR) o.boom = C.hop;
         if (S.gauge >= C.need) { R.quake = 0.4; S.ph = 'throw'; S.tj = 0; R.say('连锁满了!点一下扔罐', '#ffe066'); return; } } }
     if (S.left <= 0 || (S.ammo <= 0 && !pending)) { S.ph = 'gone'; R.flee(S.x, S.y, S.left <= 0 ? '时间到,连锁没满' : '火球打完,连锁没满'); } },
   draw(g, R) { const S = this.S, C = this.C; if (!S) return;
     g.fillStyle = '#5a3326'; g.fillRect(0, 300, 420, 260);
     g.fillStyle = 'rgba(255,120,40,.12)'; for (let i = 0; i < 6; i++) g.fillRect(i * 70, 300, 35, 260);
-    g.fillStyle = '#3a2a2a'; g.fillRect(0, 560, 420, 120); R.blob(210, 610, 20, '#4d96ff');
+    g.fillStyle = '#3a2a2a'; g.fillRect(0, 560, 420, 120); R.person(210, 632);
     R.blob(S.x, S.y, 26, this.color);
     for (const b of S.bars) if (b.alive) { const c = b.boom != null; g.fillStyle = c ? '#ffd23f' : '#a8482c'; g.strokeStyle = '#222'; g.lineWidth = 2;
       g.beginPath(); g.roundRect(b.x - 18, b.y - 22, 36, 44, 8); g.fill(); g.stroke();

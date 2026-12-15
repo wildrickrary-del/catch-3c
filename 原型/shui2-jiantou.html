@@ -10,6 +10,7 @@ canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*7
 <canvas id="c" width="420" height="740"></canvas>
 <script>
 // 水系 · 照箭头拽兽(借自 nx19 照箭头拽兽)。数都是自拟。
+// 12-15 照 数据/结果/小样差距_新抓法.md 补共有四条:画出"你"站在哪、罐子从你身上飞出、打中闪光(jar.js)、动作加声音。
 window.GAME = {
   sys: '水系', name: '照箭头拽兽', beat: '跟它拔河,力气条一点点拽空', color: '#5fa8e8', bg: '#2f6f8f',
   limit: 11,      // 时限(秒,自拟)= 正常一局 + 约 5 秒;到点算逃走,见 jar.js
@@ -21,7 +22,7 @@ window.GAME = {
     if (S.ph === 'swim') { if (R.dist(x, y, S.x, S.y) > 50) return; if (R.throwJar(S.x, S.y)) { S.ph = 'pull'; S.left = C.need; S.ten = 0; S.tug = 0; this.arrow(); R.say('拴住了!照箭头拽', '#ffe9a8'); } return; }
     if (S.ph !== 'pull') return;
     const d = x < 210 ? -1 : 1;
-    if (d === S.dir) { S.left--; S.ten = Math.max(0, S.ten - 0.1); S.kick = 0.12; this.arrow();
+    if (d === S.dir) { R.sfx.splash(); S.left--; S.ten = Math.max(0, S.ten - 0.1); S.kick = 0.12; this.arrow();
       if (S.left <= 0) { S.ph = 'gone'; R.result([{ x: S.x, y: S.y, ok: true }]); } }
     else { S.ten += C.wrong; R.say('反了!箭头朝' + (S.dir < 0 ? '左' : '右'), '#ffb4a2');
       if (S.ten >= 1) { S.ph = 'gone'; R.result([{ x: S.x, y: S.y, ok: false, why: '拽反了,绳子断了' }]); } } },
@@ -33,7 +34,7 @@ window.GAME = {
     if (S.ten >= 1) { S.ph = 'gone'; R.result([{ x: S.x, y: S.y, ok: false, why: '绳子绷断了' }]); }
     else if (S.tug >= C.maxTug) { S.ph = 'gone'; R.result([{ x: S.x, y: S.y, ok: false, why: '拽太久,它挣脱了' }]); } },
   draw(g, R) { const S = this.S; if (!S) return;
-    g.fillStyle = '#4f9a5a'; g.fillRect(0, 540, 420, 140); R.blob(210, 570, 20, '#4d96ff');
+    g.fillStyle = '#4f9a5a'; g.fillRect(0, 540, 420, 140); R.person(210, 592);
     if (S.ph === 'swim' || S.ph === 'pull') {
       const sh = S.ph === 'pull' ? Math.sin(S.t * 35) * (2 + S.ten * 5) : 0;
       if (S.ph === 'pull') { g.strokeStyle = S.ten > 0.7 ? '#ff5252' : '#f1e3c0'; g.lineWidth = 2 + S.ten * 2; g.beginPath(); g.moveTo(210, 555); g.lineTo(S.x + sh, S.y + 10); g.stroke(); R.jar(S.x + sh, S.y + 22, 0.7, R.lastGreat); }
