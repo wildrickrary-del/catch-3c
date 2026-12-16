@@ -106,13 +106,22 @@ window.GAME = {
     // 右边青色小河 + 水纹
     this.strip(g, 2.1, 5.3, 0, 0, '#3fc8e4');
     g.strokeStyle = 'rgba(255,255,255,.6)'; g.lineWidth = 2; for (let i = 0; i < 16; i++) { const z = S.camz + 1 + ((i * 2.3 + t * 2) % 30), p = this.pj(2.4 + (i * 0.37) % 2.6, z, 0); if (p) { g.beginPath(); g.moveTo(p[0] - p[2] * 0.25, p[1]); g.lineTo(p[0] + p[2] * 0.25, p[1] + p[2] * 0.03); g.stroke(); } }
-    // 两侧紫色石崖(竖墙 + 顶面),崖上蓝水晶,崖面挂白色瀑布
-    this.strip(g, -4.6, -4.6, 0, 5, '#7b62b0'); this.strip(g, -4.6, -14, 5, 5, '#5f4a92');
-    this.strip(g, 5.6, 5.6, 0, 5, '#8a74c0'); this.strip(g, 5.6, 16, 5, 5, '#6a54a0');
-    for (const [x, z0, w] of [[-4.55, 13, 1.4], [5.55, 18, 1.6], [-4.55, 26, 1.8]]) { const a = this.pj(x, z0, 4.8), b = this.pj(x, z0 + w, 4.8), c = this.pj(x, z0 + w, 0), d = this.pj(x, z0, 0); if (a && c) { this.poly(g, [a, b, c, d], 'rgba(235,250,255,.85)');
-      g.strokeStyle = 'rgba(150,210,240,.8)'; g.lineWidth = 1.5; for (let j = 0; j < 4; j++) { const yy = ((t * 120 + j * 40) % (d[1] - a[1])) + a[1]; g.beginPath(); g.moveTo(a[0] + (b[0] - a[0]) * 0.3, yy); g.lineTo(a[0] + (b[0] - a[0]) * 0.3, yy + 12); g.stroke(); } } }
-    for (const [x, z, h] of [[-5.5, 11, 1.6], [-6.5, 16, 2.2], [-5.2, 21, 1.4], [7.5, 12, 1.8], [8.2, 17, 2.4], [7.2, 24, 1.5], [-6, 30, 2]]) { const a = this.pj(x, z, 5), b = this.pj(x, z, 5 + h); if (a && b) { const w = a[2] * 0.35;
+    // 四面紫色石崖围一圈(各角度转过去都有崖面):分层岩带 + 瀑布 + 蓝水晶
+    const WL = [[-4.6, -12, -4.6, 36, '#7b62b0'], [5.6, 36, 5.6, -12, '#8a74c0'], [-4.6, 36, 5.6, 36, '#6f58a4'], [5.6, -12, -4.6, -12, '#76609f']], segs = [];
+    for (const [x0, z0, x1, z1, col] of WL) { const L = Math.hypot(x1 - x0, z1 - z0), n = Math.ceil(L / 3); for (let i = 0; i < n; i++) { const u0 = i / n, u1 = (i + 1) / n; segs.push({ a: [x0 + (x1 - x0) * u0, z0 + (z1 - z0) * u0], b: [x0 + (x1 - x0) * u1, z0 + (z1 - z0) * u1], col, i }); } }
+    for (const s of segs) s.d = this.dep((s.a[0] + s.b[0]) / 2, (s.a[1] + s.b[1]) / 2);
+    segs.sort((p, q) => q.d - p.d);
+    const bands = [0, 1.3, 2.9, 4.4, 7], shade = ['#ffffff00', 'rgba(30,10,70,.16)', 'rgba(255,255,255,.07)', 'rgba(30,10,70,.1)'];
+    for (const s of segs) { for (let k = 0; k < 4; k++) { this.polyW(g, [[s.a[0], s.a[1], bands[k]], [s.b[0], s.b[1], bands[k]], [s.b[0], s.b[1], bands[k + 1]], [s.a[0], s.a[1], bands[k + 1]]], s.col); if (k) this.polyW(g, [[s.a[0], s.a[1], bands[k]], [s.b[0], s.b[1], bands[k]], [s.b[0], s.b[1], bands[k + 1]], [s.a[0], s.a[1], bands[k + 1]]], shade[k]); }
+      if (s.i % 2 === 0) { const m = (u, h) => [s.a[0] + (s.b[0] - s.a[0]) * u, s.a[1] + (s.b[1] - s.a[1]) * u, h]; this.polyW(g, [m(0.2, 0), m(0.5, 0), m(0.45, 3.4), m(0.25, 3.0)], 'rgba(30,10,70,.2)'); } }
+    const WF = [[-4.55, 13, -4.55, 14.4], [5.55, 18, 5.55, 19.6], [-4.55, 26, -4.55, 27.8], [-4.55, 2, -4.55, 3.4], [5.55, 4, 5.55, 5.2], [5.55, 28, 5.55, 29.5], [-1, 35.95, 0.4, 35.95], [2.5, 35.95, 3.9, 35.95], [0.5, -11.95, -1, -11.95], [3, -11.95, 4.4, -11.95], [-2.5, -11.95, -3.8, -11.95]];
+    for (const [x0, z0, x1, z1] of WF) { this.polyW(g, [[x0, z0, 4.8], [x1, z1, 4.8], [x1, z1, 0], [x0, z0, 0]], 'rgba(235,250,255,.85)');
+      g.strokeStyle = 'rgba(150,210,240,.8)'; g.lineWidth = 1.5; for (let j = 0; j < 4; j++) { const hh = 4.8 - ((t * 1.6 + j * 1.2) % 4.8), u = 0.3 + j * 0.15, A = this.pj(x0 + (x1 - x0) * u, z0 + (z1 - z0) * u, hh), B = this.pj(x0 + (x1 - x0) * u, z0 + (z1 - z0) * u, Math.max(0, hh - 0.5)); if (A && B) { g.beginPath(); g.moveTo(A[0], A[1]); g.lineTo(B[0], B[1]); g.stroke(); } } }
+    for (const [x, z, h] of [[-5.5, 11, 1.6], [-6.5, 16, 2.2], [-5.2, 21, 1.4], [7.5, 12, 1.8], [8.2, 17, 2.4], [7.2, 24, 1.5], [-6, 30, 2], [-5.4, 0, 1.8], [7.2, 2, 2], [-1.5, 38, 2.2], [3, 38, 1.7], [0, -14, 2.2], [-3, -14, 1.6], [4, -14, 2]]) { const a = this.pj(x, z, 7), b = this.pj(x, z, 7 + h); if (a && b) { const w = a[2] * 0.35;
       g.fillStyle = '#62e0ff'; g.beginPath(); g.moveTo(b[0], b[1]); g.lineTo(a[0] + w, a[1]); g.lineTo(a[0] - w, a[1]); g.closePath(); g.fill(); g.fillStyle = 'rgba(255,255,255,.5)'; g.beginPath(); g.moveTo(b[0], b[1]); g.lineTo(a[0] + w * 0.25, a[1]); g.lineTo(a[0] - w * 0.4, a[1]); g.closePath(); g.fill(); } } },
+  polyW(g, P, fill) { const S = this.S, c = Math.cos(S.yaw), s = Math.sin(S.yaw), Q = P.map(([x, z, h]) => { const dx = x - S.camx, dz = z - S.camz; return [dx * c - dz * s, dz * c + dx * s, h]; }), O = [], N = 0.35;      // 世界多边形:先转到镜头坐标、沿近平面裁掉、再投影
+    for (let i = 0; i < Q.length; i++) { const A = Q[i], B = Q[(i + 1) % Q.length], ia = A[1] >= N, ib = B[1] >= N; if (ia) O.push(A); if (ia !== ib) { const u = (N - A[1]) / (B[1] - A[1]); O.push([A[0] + (B[0] - A[0]) * u, N, A[2] + (B[2] - A[2]) * u]); } }
+    this.poly(g, O.map(q => this.pjc(q[0], q[1], q[2])), fill); },
   // 巨兽:趴在蛋窝左后,紫身黄星点、背上一排尖刺和一块蓝水晶(自己画的几何形)
   drawBeast(g, R) { const t = this.S.t, seg = [[-6.6, 17.5, 1.1], [-5.7, 15.6, 1.6], [-4.7, 14.0, 2.0], [-3.8, 12.7, 2.15], [-3.0, 11.6, 1.9], [-2.4, 10.8, 1.3]];
     for (let i = 0; i < seg.length; i++) { const [x, z, r] = seg[i], p = this.pj(x, z, r * 0.6 + Math.sin(t * 2 + i) * 0.03); if (!p) continue; const rr = r * p[2];
@@ -177,6 +186,8 @@ window.GAME = {
     for (const p of S.plus) { const c = this.T[p.ty].c; g.globalAlpha = Math.min(1, p.l * 2.5); R.label('+1 ' + this.T[p.ty].k, 74, 575 - (0.7 - p.l) * 30, 13, c, true, 'left'); g.globalAlpha = 1; }
     if (S.t < 1.4) { g.globalAlpha = Math.min(1, (1.4 - S.t) * 2); R.label('幽光林地 ✦', 210, 160, 20, '#ff9ae0', true); g.globalAlpha = 1; } },
   draw(g, R) { const S = this.S; if (!S) return;
+    const rb = Math.max(0, Math.sin(Math.PI * (S.t - 3.8) / 2.6)), roll = 0.19 * rb * rb;      // 实录 5 秒左右地平线整体歪一下(约 10 度)再回正
+    g.save(); if (roll > 0.001) { g.beginPath(); g.rect(0, 64, 420, 604); g.clip(); g.translate(210, 366); g.rotate(roll); g.scale(1.2, 1.2); g.translate(-210, -366); }
     this.drawBg(g, R);
     // 远到近排序画:巨兽、蛋窝、蝴蝶、人
     const items = [];
@@ -195,6 +206,7 @@ window.GAME = {
       for (const [o, c, lw] of [[0, 'rgba(255,255,255,', 4.5], [12, 'rgba(255,150,220,', 3.5]]) { g.strokeStyle = c + (0.95 * Math.min(1, (1 - k) * 1.6)) + ')'; g.lineWidth = lw; g.beginPath(); g.moveTo(x0 + o * w.dir, y0);
         const n = 14; for (let i = 1; i <= n * rv; i++) { const u = i / n; g.lineTo((1 - u) * (1 - u) * (x0 + o * w.dir) + 2 * u * (1 - u) * (cx + o * w.dir) + u * u * (x1 + o * w.dir), (1 - u) * (1 - u) * y0 + 2 * u * (1 - u) * cy + u * u * y1); } g.stroke(); } }
     for (const p of S.sp) { g.globalAlpha = Math.min(1, p.l * 2); g.fillStyle = p.c; g.beginPath(); g.arc(p.x, p.y, p.r * p.l * 2, 0, 7); g.fill(); g.globalAlpha = 1; }
+    g.restore();
     this.drawUI(g, R); },
   tip(R) { const S = this.S; if (S.ph !== 'play') return ''; const p = S.pet, d = Math.hypot(p.x - S.wx, p.z - S.wz);
     return d <= this.C.reach ? '发光那只在网边上,点它那边挥!' : d < 5 ? '冲进去,点一下挥一网' : '按住往上拖(摇杆),冲进蝶群'; },

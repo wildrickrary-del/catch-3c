@@ -47,7 +47,8 @@ window.GAME = {
   up() { this.S.fs = null; },
   update(dt, R) { const S = this.S, C = this.C; S.t += dt;
     R.camTo = { x: 210 + (S.px - 195), y: 370 + 0.65 * (S.py - 430), z: 1 };      // 跟拍:人一直在画面中间偏下
-    const yt = S.st === 'free' ? 0 : (S.st === 'carry' || S.st === 'put') ? 0.5 : 1; S.yaw += Math.max(-1, Math.min(1, yt - S.yaw)) * Math.min(1, dt * 5.5);
+    const cr = S.st === 'carry' || S.st === 'put'; S.pit = (S.pit || 0) + ((cr ? 1 : 0) - (S.pit || 0)) * Math.min(1, dt * 1.1);      // 扛着走时镜头继续抬高(实录 9 秒后)
+    const yt = S.st === 'free' ? 0 : cr ? 0.5 - 0.4 * S.pit : 1; S.yaw += Math.max(-1, Math.min(1, yt - S.yaw)) * Math.min(1, dt * 5.5);
     if (S.ph !== 'play') return;
     S.mov = Math.max(0, S.mov - dt);
     const walk = S.st === 'free' || S.st === 'ground' || S.st === 'carry';
@@ -101,8 +102,8 @@ window.GAME = {
       g.fillStyle = '#f59a66'; g.beginPath(); g.moveTo(x1, y1 - 3); g.lineTo(x2, y2 - 3); g.lineTo(x2, y2); g.lineTo(x1, y1); g.fill(); };
     band(120, 200, 340, 352, 16); band(265, 375, 440, 580, 22);
       },
-  horizon(g, R) { const S = this.S, k = Math.min(1, (S.yaw || 0) * 1.6); if (k < 0.02) return;      // 转过去后画面上方露出平的地平线:天、一排棕榈和绿丛(屏幕坐标,不跟着转)
-    const ox = R.cam.x - 210, oy = R.cam.y - 370, hy = 232; g.save(); g.globalAlpha = k; g.translate(ox, oy);
+  horizon(g, R) { const S = this.S, k = Math.min(1, Math.max((S.yaw || 0), (S.pit || 0)) * 1.6); if (k < 0.02) return;      // 转过去后画面上方露出平的地平线:天、一排棕榈和绿丛(屏幕坐标,不跟着转)
+    const ox = R.cam.x - 210, oy = R.cam.y - 370, hy = 232 + 85 * (S.pit || 0); g.save(); g.globalAlpha = k; g.translate(ox, oy);
     const sk = g.createLinearGradient(0, 0, 0, hy); sk.addColorStop(0, '#6fc6ee'); sk.addColorStop(1, '#d6f1f6'); g.fillStyle = sk; g.fillRect(-40, -60, 500, hy + 60);
     g.fillStyle = '#3d8f93'; g.fillRect(-40, hy - 26, 500, 26);
     for (let i = 0; i < 14; i++) { const x = 6 + i * 31 + (i % 2) * 9, h = 46 + (i % 3) * 14, by = hy - 4;
@@ -154,7 +155,7 @@ window.GAME = {
   draw(g, R) { const S = this.S; if (!S) return; const b = this.ST;
     const an = this.ang(); g.save(); g.translate(S.px, S.py); g.rotate(an); g.translate(-S.px, -S.py); this.bgDraw(g, R); g.restore(); this.horizon(g, R);
     const inside = S.st === 'in', items = [];
-    const sy = this.scr(R, 0, b[1] + b[3])[1]; this.stS = R.clamp(1 + (sy - 260) / 110, 1, 1.9); const bx = b[0] + b[2] / 2, bb = b[1] + b[3];
+    const sy = this.scr(R, 0, b[1] + b[3])[1]; this.stS = R.clamp(0.5 + (sy - 260) / 300, 0.5, 0.9); const bx = b[0] + b[2] / 2, bb = b[1] + b[3];
     items.push([b[1] + b[3], bx, bb, () => { g.save(); g.translate(bx, bb); g.scale(this.stS, this.stS); g.translate(-bx, -bb); this.station(g, b, inside ? () => this.cage(g, b[0] + b[2] / 2, b[1] + 18, 0.9, () => this.beast(g, b[0] + b[2] / 2 + 2, b[1] + 14, 0.9, 1)) : null); g.restore(); }]);
     items.push([305, 195, 305, () => this.cactus(g, 195, 305)]);
     const caged = S.st !== 'free' && !inside;

@@ -35,7 +35,7 @@ window.GAME = {
   slotName: { pad: '罩台', gun: '发射器' },
   inB(b, x, y) { return x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h; },
   bugXY() { const S = this.S; return this.pt(S.hold > 0 ? S.pad : S.a); },
-  down(x, y, R) { const S = this.S, C = this.C; if (S.ph !== 'play' || S.rope) return;
+  down(x, y, R) { const S = this.S, C = this.C; if (S.ph !== 'play' || S.rope || S.t < 1.4) return;
     const I = C.icon, Wl = C.wheel;
     if (R.dist(x, y, I.x, I.y) <= I.r + 6) { S.wheel = !S.wheel; R.sfx.click(); return; }
     if (S.wheel) { const d = R.dist(x, y, Wl.x, Wl.y);
@@ -95,6 +95,11 @@ window.GAME = {
     else if (kind === 'hammer') { g.rotate(0.6); g.fillStyle = '#8a5a2a'; g.fillRect(-2, -6, 4, 20); g.fillStyle = '#d8a040'; g.fillRect(-9, -12, 18, 8); }
     g.restore(); },
   draw(g, R) { const S = this.S, C = this.C; if (!S) return; const W = R.W, H = R.H || 740, T = S.t;
+    // 镜头(实录):第一秒低头看陷阱,0.5~1.4 秒抬头;之后远景慢慢转、缓推近(只动背景,点击位置不变)
+    const e0 = Math.min(1, T / 1.6), ee = 1 - Math.pow(1 - e0, 3), dy = (1 - ee) * -170, zi = (1 - ee) * 0.2;
+    const px = Math.max(-18, Math.min(18, 8 - T * 1.6 + Math.sin(T * 0.7) * 6)), py = Math.sin(T * 0.5) * 4, zm = 1.1 + 0.03 * Math.min(1, T / 8);
+    g.fillStyle = '#3a2e28'; g.fillRect(0, 0, W, H);
+    g.save(); g.translate(0, dy); g.translate(210 + px, 330 + py); g.scale(zm + zi, zm + zi); g.translate(-210, -330);
     // 天空:上紫下粉,粉云(实录:地平线约在画面 1/3 处)
     let gr = g.createLinearGradient(0, 0, 0, 290); gr.addColorStop(0, '#4c3f94'); gr.addColorStop(0.55, '#9a74c0'); gr.addColorStop(1, '#e4a0b0'); g.fillStyle = gr; g.fillRect(0, 0, W, 300);
     g.fillStyle = '#f2a8b4'; for (const [cx, cy, k] of [[110, 206, 1], [320, 188, 0.75]]) { const x = (cx + T * 3 * k) % (W + 120) - 20; g.beginPath(); g.ellipse(x, cy, 40 * k, 10 * k, 0, 0, 7); g.ellipse(x + 20 * k, cy - 7 * k, 22 * k, 9 * k, 0, 0, 7); g.ellipse(x - 18 * k, cy - 4 * k, 16 * k, 7 * k, 0, 0, 7); g.fill(); }
@@ -109,6 +114,8 @@ window.GAME = {
     g.fillStyle = '#2e2420'; g.fillRect(0, 556, W, H - 556);
     for (const [x, y, rx, ry, c] of [[0, 520, 90, 150, '#3a2e28'], [420, 500, 80, 170, '#332822'], [300, 560, 120, 40, '#3e322b'], [80, 600, 120, 50, '#362b25']]) { g.fillStyle = c; g.beginPath(); g.ellipse(x, y, rx, ry, 0, 0, 7); g.fill(); }
     g.strokeStyle = 'rgba(0,0,0,.2)'; g.lineWidth = 2; for (const [x1, y1, x2, y2] of [[96, 350, 140, 342], [270, 470, 320, 462], [150, 470, 190, 480], [300, 352, 340, 366]]) { g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke(); }
+    g.restore();
+    g.save(); g.translate(0, dy);
     // 圈正上方悬着的十字木桩(实录正中靠上,很大,慢慢浮动;周围一团白色细点)
     { const fy = Math.sin(T * 1.2) * 6, cx0 = 210, top = 150 + fy;
       g.fillStyle = 'rgba(255,255,255,.10)'; g.beginPath(); g.arc(cx0, top + 70, 70, 0, 7); g.fill();
@@ -139,6 +146,21 @@ window.GAME = {
         R.label(Math.min(C.hold, Math.ceil(S.hold)) + '', x, by + 1, 22, '#fff'); } }
     if (S.puff > 0 && S.pad != null) { const [px, py] = this.pt(S.pad), k = 1 - S.puff / 0.6; g.fillStyle = 'rgba(220,200,180,' + 0.7 * (1 - k) + ')'; for (let i = 0; i < 7; i++) { const an = i * 0.9; g.beginPath(); g.arc(px + Math.cos(an) * (14 + 30 * k), py - 10 + Math.sin(an) * (6 + 12 * k) - 10 * k, 10 + 8 * k, 0, 7); g.fill(); } }
     for (const m of S.miss) { g.strokeStyle = 'rgba(255,255,255,' + m.l * 2 + ')'; g.lineWidth = 3; g.beginPath(); g.arc(m.x, m.y, 18 + (0.4 - m.l) * 40, 0, 7); g.stroke(); }
+    g.restore();
+    if (T >= 0.45 && T < 1.35) { const al = T < 1.0 ? 1 : 1 - (T - 1.0) / 0.35;      // 第二个低头镜头:地上一根桩 + 红白圆台近景
+      g.globalAlpha = al; gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, '#5a4a40'); gr.addColorStop(1, '#2e2420'); g.fillStyle = gr; g.fillRect(0, 0, W, H);
+      g.save(); g.translate(0, (T - 0.45) * -30);
+      g.strokeStyle = '#d63ad0'; g.lineWidth = 5; g.setLineDash([1, 10]); g.lineCap = 'round'; g.beginPath(); g.ellipse(210, 20, 90, 20, 0, 0, 7); g.stroke(); g.setLineDash([]);
+      g.strokeStyle = '#6a4028'; g.lineWidth = 16; g.beginPath(); g.moveTo(262, 440); g.lineTo(270, 90); g.stroke();
+      for (const [r, c] of [[135, '#8a8070'], [112, '#c0392b'], [86, '#e8ddd0'], [60, '#c0392b'], [30, '#e8ddd0']]) { g.fillStyle = c; g.beginPath(); g.ellipse(250, 470, r, r * 0.32, 0, 0, 7); g.fill(); }
+      g.restore(); g.globalAlpha = 1; }
+    if (T < 0.6) { const al = T < 0.45 ? 1 : 1 - (T - 0.45) / 0.15;      // 开场低头看陷阱:俯视地面 + 铜色圆柱陷阱 + 紫点圈
+      g.globalAlpha = al; gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, '#4a3a30'); gr.addColorStop(1, '#2a201c'); g.fillStyle = gr; g.fillRect(0, 0, W, H);
+      const k = 1 + (T / 0.6) * 0.12; g.save(); g.translate(210, 330); g.scale(k, k);
+      g.fillStyle = 'rgba(0,0,0,.3)'; g.beginPath(); g.ellipse(0, 120, 120, 34, 0, 0, 7); g.fill();
+      g.fillStyle = '#a8602c'; g.fillRect(-90, -40, 180, 150); g.fillStyle = '#c98a48'; g.beginPath(); g.ellipse(0, -40, 90, 28, 0, 0, 7); g.fill(); g.fillStyle = '#5a3418'; g.beginPath(); g.ellipse(0, -40, 66, 19, 0, 0, 7); g.fill();
+      g.strokeStyle = '#46dcd2'; g.lineWidth = 6; g.beginPath(); g.ellipse(0, 30, 92, 12, 0, 0, 7); g.stroke();
+      g.strokeStyle = '#d63ad0'; g.lineWidth = 5; g.setLineDash([1, 10]); g.lineCap = 'round'; g.beginPath(); g.ellipse(0, 150, 160, 42, 0, 0, 7); g.stroke(); g.setLineDash([]); g.restore(); g.globalAlpha = 1; }
     // 捕获卡:jar.js 揭晓抓到后,上方弹出(图 + 名字条)
     const ca = R.anims.find(a => a.type === 'caught');
     if (ca) { const k = Math.min(1, ca.t / 0.2), cx = 120 - (1 - k) * 60; g.globalAlpha = k;
