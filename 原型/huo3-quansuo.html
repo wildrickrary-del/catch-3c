@@ -118,13 +118,13 @@ window.GAME = {
     g.fillStyle = 'rgba(70,230,210,.8)'; for (const x of [340, 356]) { p = T(x, 0); g.fillRect(p[0], p[1], 7 * k, 130 * k); }      // 发光青条
     g.fillStyle = '#7d8c92'; p = T(232, 0); g.fillRect(p[0], p[1], 58 * k, 200 * k); g.fillStyle = '#93a2a6'; p = T(226, 150); g.fillRect(p[0], p[1], 70 * k, 12 * k);      // 石柱
     for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? '#56707c' : '#647f8a'; p = T(300, 120 + i * 11); g.fillRect(p[0], p[1], 220 * k, 11 * k); }      // 台阶
-    let gd = g.createLinearGradient(0, T(0, 208)[1], 0, 740); gd.addColorStop(0, '#7a909c'); gd.addColorStop(1, '#a3b5bd'); g.fillStyle = gd; p = T(125, 208); g.fillRect(0, p[1], 420, 200 * k);      // 石板地
-    g.fillStyle = '#b8c8cf'; p = T(125, 232); g.beginPath(); g.moveTo(0, p[1]); g.lineTo(420, p[1] - 20); g.lineTo(420, p[1] - 8); g.lineTo(0, p[1] + 12); g.closePath(); g.fill();      // 台沿亮条
+    let gd = g.createLinearGradient(0, T(0, 208)[1], 0, 740); gd.addColorStop(0, '#c0613c'); gd.addColorStop(1, '#e27d52'); g.fillStyle = gd; p = T(125, 208); g.fillRect(0, p[1], 420, 200 * k);      // 石板地
+    g.fillStyle = 'rgba(250,215,150,.55)'; p = T(125, 232); g.beginPath(); g.moveTo(0, p[1]); g.lineTo(420, p[1] - 20); g.lineTo(420, p[1] - 8); g.lineTo(0, p[1] + 12); g.closePath(); g.fill();      // 台沿亮条
     const tp = T(330, 178);
     if (!S.done) this.plushPed(g, [tp[0], tp[1]], k * 1.2, true, t);
     this.lamp(g, T(134, 168), k * 2, t);      // 火灯在画面左边缘
     // 人(肩后近景,占左半边)
-    const [hx, hy] = T(185, 150);
+    const [hx, hy] = T(185, 78);
     g.fillStyle = '#1e1e24'; g.beginPath(); g.moveTo(hx - 50 * k, 740); g.lineTo(hx - 42 * k, hy + 40 * k); g.lineTo(hx + 20 * k, hy + 40 * k); g.lineTo(hx + 40 * k, 740); g.closePath(); g.fill();      // 外套
     g.fillStyle = '#8a1e2a'; g.fillRect(hx - 30 * k, hy + 36 * k, 44 * k, 8 * k);
     g.fillStyle = '#d8d0d6'; g.beginPath(); g.arc(hx, hy + 22 * k, 20 * k, 0, 7); g.fill();      // 浅色头发

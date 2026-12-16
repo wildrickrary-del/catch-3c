@@ -48,13 +48,14 @@ window.GAME = {
   bg(g, R) { const L = -320, Rr = 740;
     let gr = g.createLinearGradient(0, 60, 0, 280); gr.addColorStop(0, '#4f8fe0'); gr.addColorStop(1, '#bfe0f5'); g.fillStyle = gr; g.fillRect(L, -200, Rr - L, 490);
     g.fillStyle = 'rgba(255,255,255,.85)'; [[300, 170, 1], [380, 195, .8], [520, 180, .9], [-60, 190, .7]].forEach(([x, y, k]) => { g.beginPath(); g.ellipse(x, y, 46 * k, 12 * k, 0, 0, 7); g.ellipse(x + 20 * k, y - 8 * k, 26 * k, 12 * k, 0, 0, 7); g.fill(); });
-    g.fillStyle = '#3d4f86'; g.beginPath(); g.moveTo(L, 230); g.lineTo(-120, 180); g.lineTo(0, 150); g.lineTo(80, 120); g.lineTo(170, 190); g.lineTo(260, 250); g.lineTo(330, 235); g.lineTo(380, 215); g.lineTo(430, 240); g.lineTo(560, 225); g.lineTo(Rr, 250); g.lineTo(Rr, 300); g.lineTo(L, 300); g.fill();      // 远山,左高右低
+    g.fillStyle = '#3d4f86'; g.beginPath(); g.moveTo(L, 230); g.lineTo(-120, 150); g.lineTo(-10, 105); g.lineTo(70, 78); g.lineTo(170, 190); g.lineTo(260, 250); g.lineTo(330, 235); g.lineTo(380, 215); g.lineTo(430, 240); g.lineTo(560, 225); g.lineTo(Rr, 250); g.lineTo(Rr, 300); g.lineTo(L, 300); g.fill();      // 远山,左高右低
     g.fillStyle = '#2b3866'; g.beginPath(); g.moveTo(340, 250); g.lineTo(380, 215); g.lineTo(410, 238); g.lineTo(450, 246); g.lineTo(450, 262); g.lineTo(340, 262); g.fill();      // 右边一块深色岩
     gr = g.createLinearGradient(0, 200, 0, 700); gr.addColorStop(0, '#a9cf3e'); gr.addColorStop(.3, '#86c03a'); gr.addColorStop(1, '#4f9a2c'); g.fillStyle = gr;
     g.beginPath(); g.moveTo(L, 230); g.quadraticCurveTo(-60, 150, 120, 190); g.quadraticCurveTo(260, 240, 420, 262); g.quadraticCurveTo(560, 270, Rr, 262); g.lineTo(Rr, 900); g.lineTo(L, 900); g.fill();      // 左上大草坡斜下来
     g.fillStyle = '#26356e'; g.beginPath(); g.moveTo(L, 330); g.bezierCurveTo(-100, 300, 60, 345, 200, 336); g.bezierCurveTo(320, 328, 420, 352, Rr, 340);      // 小河,深蓝
     g.lineTo(Rr, 360); g.bezierCurveTo(420, 374, 320, 352, 200, 362); g.bezierCurveTo(60, 372, -100, 330, L, 356); g.fill();
     g.fillStyle = 'rgba(200,225,255,.55)'; g.beginPath(); g.moveTo(L, 318); g.bezierCurveTo(-200, 300, -80, 330, 60, 330); g.lineTo(60, 336); g.bezierCurveTo(-80, 342, -200, 320, L, 334); g.fill();      // 左边浅色冰岸
+    g.strokeStyle = 'rgba(235,245,255,.7)'; g.lineWidth = 3; g.lineCap = 'round'; [[20, 334, 90], [210, 340, 70], [340, 344, 60]].forEach(([x, y, w]) => { g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + w / 2, y - 4, x + w, y + 1); g.stroke(); });      // 河面白浪(实录水面有浪花带)
     g.fillStyle = '#5aa04a'; [[240, 346], [262, 342], [330, 348], [120, 350]].forEach(([x, y]) => { g.beginPath(); g.ellipse(x, y, 10, 3, 0, 0, 7); g.fill(); });
     g.fillStyle = '#f2a6c8'; [[250, 342], [128, 347]].forEach(([x, y]) => { g.beginPath(); g.arc(x, y, 3, 0, 7); g.fill(); });
     g.strokeStyle = 'rgba(40,90,20,.45)'; g.lineWidth = 2;

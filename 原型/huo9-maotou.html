@@ -63,6 +63,16 @@ window.GAME = {
     g.fillStyle = '#c98f55'; g.fillRect(x1, y - 4, x2 - x1, 16); g.fillStyle = '#e1ad72'; g.fillRect(x1, y - 7, x2 - x1, 5);
     g.strokeStyle = '#8a5a33'; g.lineWidth = 1; for (let x = x1; x < x2; x += 18) { g.beginPath(); g.moveTo(x, y - 6); g.lineTo(x, y + 12); g.stroke(); }
     if (rug) { g.fillStyle = 'rgba(190,60,110,.55)'; g.beginPath(); g.ellipse((x1 + x2) / 2, y - 3, (x2 - x1) * 0.32, 5, 0, 0, 7); g.fill(); g.fillStyle = 'rgba(250,215,80,.8)'; g.fillRect(x1 + 20, y - 7, (x2 - x1) * 0.25, 4); } },
+  palm(g, x, y, h, lean, t) {      // 棕榈:弯树干 + 一圈下垂叶
+    g.strokeStyle = '#8a6a44'; g.lineWidth = 8; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + lean * 0.2, y - h * 0.6, x + lean, y - h); g.stroke();
+    g.strokeStyle = '#6a4e30'; g.lineWidth = 1; for (let i = 1; i < 6; i++) { const k = i / 6; g.beginPath(); g.moveTo(x + lean * k * k - 5, y - h * k); g.lineTo(x + lean * k * k + 5, y - h * k); g.stroke(); }
+    const tx = x + lean, ty = y - h, w = Math.sin(t * 1.2 + x) * 0.05;
+    for (let i = 0; i < 8; i++) { const a = -Math.PI + i * (Math.PI / 7) + w; g.fillStyle = i % 2 ? '#3f8c3a' : '#58a944'; g.beginPath(); g.moveTo(tx, ty); g.quadraticCurveTo(tx + Math.cos(a) * 34, ty + Math.sin(a) * 30 - 6, tx + Math.cos(a) * 62, ty + Math.sin(a) * 20 + 30); g.quadraticCurveTo(tx + Math.cos(a) * 34, ty + Math.sin(a) * 30 + 4, tx, ty); g.fill(); } },
+  stairs(g, x1, y1, x2, y2) {      // 木台阶:斜梁 + 一级一级踏板 + 扶手
+    const n = 9; g.strokeStyle = '#6e4a2c'; g.lineWidth = 8; g.beginPath(); g.moveTo(x1, y1 + 16); g.lineTo(x2, y2 + 16); g.stroke();
+    for (let i = 0; i <= n; i++) { const x = x1 + (x2 - x1) * i / n, y = y1 + (y2 - y1) * i / n; g.fillStyle = '#d29a5e'; g.fillRect(x - 15, y, 30, 7); g.fillStyle = '#a8743a'; g.fillRect(x - 15, y + 7, 30, 4); }
+    g.strokeStyle = '#7a5434'; g.lineWidth = 4; g.beginPath(); g.moveTo(x1, y1 - 40); g.lineTo(x2, y2 - 40); g.stroke(); g.lineWidth = 2;
+    for (let i = 0; i <= n; i += 2) { const x = x1 + (x2 - x1) * i / n, y = y1 + (y2 - y1) * i / n; g.beginPath(); g.moveTo(x, y); g.lineTo(x, y - 40); g.stroke(); } },
   mob(g, x, y, pet, fl, t, a) {      // 戴宽檐帽的小个子:y = 脚底
     g.save(); g.globalAlpha = a == null ? 1 : a; g.translate(x, y); const sw = Math.sin(t * 6) * 1.5;
     g.fillStyle = '#2b2a36'; g.fillRect(-7, -12, 5, 12 + sw); g.fillRect(2, -12, 5, 12 - sw);
@@ -98,12 +108,15 @@ window.GAME = {
     this.bunt(g, 470, 300, 260, 400, 40); this.bunt(g, 800, 600, 620, 720, 30); this.bunt(g, -170, 470, 430, 452, 50); this.bunt(g, -260, 590, 60, 600, 30);
     // 高台(第一个敌人站这)+ 台下挂饰
     this.deck(g, 470, 770, 300, 640, false); this.charm(g, 590, 380);
+    this.stairs(g, 770, 306, 1000, 470);
+    this.palm(g, 1010, 640, 150, 30, t); this.palm(g, 1230, 700, 190, -40, t); this.palm(g, 500, 620, 130, -20, t);
     // 低台(第二个):上方横梁 + 挂饰,台面红毯,右边台阶往下
     g.strokeStyle = '#6e4a2c'; g.lineWidth = 10; g.beginPath(); g.moveTo(780, 470); g.lineTo(1120, 470); g.moveTo(800, 470); g.lineTo(760, 660); g.moveTo(1080, 470); g.lineTo(1120, 660); g.stroke();
     this.charm(g, 935, 530); this.deck(g, 790, 1090, 665, 900, true);
     g.fillStyle = '#d29a5e'; for (let i = 0; i < 6; i++) { g.fillRect(1070 + i * 22, 668 + i * 18, 26, 8); } g.strokeStyle = '#6e4a2c'; g.lineWidth = 5; g.beginPath(); g.moveTo(1060, 650); g.lineTo(1210, 780); g.stroke();
     // 低台两侧树丛
     g.fillStyle = '#5f9e3e'; g.beginPath(); g.arc(1110, 620, 46, 0, 7); g.arc(1160, 650, 40, 0, 7); g.arc(770, 680, 34, 0, 7); g.fill(); g.fillStyle = '#86c45a'; g.beginPath(); g.arc(1100, 600, 22, 0, 7); g.arc(765, 668, 14, 0, 7); g.fill();
+    this.stairs(g, 1090, 672, 1160, 760); g.fillStyle = '#5f9e3e'; g.beginPath(); g.arc(560, 640, 40, 0, 7); g.arc(610, 655, 34, 0, 7); g.arc(960, 700, 30, 0, 7); g.fill();
     // 远一点的落脚台(最后甩镜到这):两个不打的小个子
     this.deck(g, -190, 70, 640, 900, false); this.mob(g, -90, 640, false, 0, t); this.mob(g, -30, 640, false, 0, t + 1);
     // 台上的敌人、溅红、倒下后的粉色残影
@@ -139,7 +152,11 @@ window.GAME = {
     const sg = this.sm.getContext('2d'); sg.clearRect(0, 0, 60, 106); sg.drawImage(this.off, 0, 0, 60, 106);
     g.save(); g.beginPath(); g.rect(0, 64, 420, 612); g.clip(); g.imageSmoothingEnabled = true; g.drawImage(this.sm, 0, 0, 420, 740); g.fillStyle = 'rgba(8,12,18,.58)'; g.fillRect(0, 64, 420, 612); g.restore();
     // 镜里:清楚的场景 + 右侧一道月牙暗影(目镜边)+ 边缘暗晕
-    g.save(); g.beginPath(); g.arc(C.cx, C.cy, C.sr, 0, 7); g.clip(); g.drawImage(this.off, 0, 0);
+    // 甩镜动态模糊:按这一帧视点移动量,沿移动方向叠几张错位的场景(只在镜里;便宜,不用 filter)
+    const dx = S.vx - (S.lx == null ? S.vx : S.lx), dy = S.vy - (S.ly == null ? S.vy : S.ly); S.lx = S.vx; S.ly = S.vy;
+    const sp = Math.hypot(dx, dy), bk = Math.min(1, sp / 40), mk = Math.min(70, sp * 1.1) / Math.max(sp, 1e-6); S.bl = (S.bl || 0) * 0.6 + bk * 0.4;
+    g.save(); g.beginPath(); g.arc(C.cx, C.cy, C.sr, 0, 7); g.clip();
+    if (sp > 5) { const n = 6; for (let i = 0; i < n; i++) { const k = i / (n - 1) - 0.5; g.globalAlpha = 1 / (i + 1); g.drawImage(this.off, dx * mk * k * 1.6, dy * mk * k * 1.6); } g.globalAlpha = 1; } else g.drawImage(this.off, 0, 0);
     g.fillStyle = 'rgba(10,14,20,.55)'; g.beginPath(); g.rect(0, 64, 420, 612); g.moveTo(C.cx - 34 + C.sr, C.cy); g.arc(C.cx - 34, C.cy, C.sr, 0, 7, true); g.fill('evenodd');
     const vg = g.createRadialGradient(C.cx, C.cy, C.sr * 0.75, C.cx, C.cy, C.sr); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.45)'); g.fillStyle = vg; g.fillRect(0, 64, 420, 612);
     // 锁上时:目标头顶一个白色空心菱形

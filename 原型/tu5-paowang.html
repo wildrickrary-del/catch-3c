@@ -19,14 +19,14 @@ canvas{border-radius:10px;touch-action:none;height:min(100dvh,740px,calc(100vw*7
 //     小兽不见了,左边弹出一张浅蓝卡片(名字 + 两行介绍 + 右边小头像);4.5 秒 人背上一层青光,5.5 秒褪掉,卡片一直在。
 //   界面:左上小地图、右侧一列 4 个队伍格、右下一个大金色圆钮 + 上面一个网的快捷键(出手后旁边小圈倒数冷却)、底部中间绿血条。
 // 这里:按住拖 = 摇杆(往上拖往前跑,镜头慢慢转到人朝的方向);朝晃动的草丛跑,近了小兽冒出来往旁边小跑;
-//   够得着时点右下网键 → 镜头切肩后、金光球罩过去、0.55 秒后网落在出手那一刻它在的地方;它还在网里就罩住(罩住 = 扔罐子,见 jar.js)。
+//   够得着时点右下网键 → 镜头切肩后、金光球罩过去、0.9 秒后网落在出手那一刻它在的地方;它还在网里就罩住(罩住 = 扔罐子,见 jar.js)。
 //   靠得太近它会窜开(窜的时候扔多半落空);没罩住不扣罐,它窜开一段;落空 3 次就跑掉。
 window.GAME = {
   sys: '土系', name: '追近抛网', beat: '追上去,趁它还在小跑时一按网键', color: '#b9875a', bg: '#79a64c',
-  limit: 12,      // 时限(秒,自拟)= 正常一局(约 4~7 秒)+ 约 5 秒;到点算逃走,见 jar.js
+  limit: 12.2,      // 时限(秒,自拟)= 正常一局(约 4~7 秒)+ 约 5 秒;到点算逃走,见 jar.js
   flashColor: '#ffd54a', noMe: true,
   how: ['按住往上拖就往前跑,左右拖转向', '朝晃动的草丛跑,近了它会冒出来往旁边跑', '够得着时点右下网键,不用瞄;别贴太近,它会窜开'],
-  C: { run: 4.6, trot: 1.7, bolt: 4.2, popR: 4.0, boltR: 1.8, throwR: 6.2, fly: 0.7, catchR: 1.5, misses: 3, cd: 1.2, f: 412, HOR: 197 },
+  C: { run: 4.6, trot: 1.7, bolt: 4.2, popR: 4.0, boltR: 1.8, throwR: 6.2, fly: 0.9, catchR: 1.5, misses: 3, cd: 1.2, f: 412, HOR: 197 },
   KEY: [392, 520, 30],      // 网的快捷键(圆心 x, y, 点按半径)
   init(R) {
     let sd = 7; const rn = (a, b) => { sd = (sd * 16807) % 2147483647; return a + (sd / 2147483647) * (b - a); };
@@ -199,14 +199,14 @@ window.GAME = {
       else if (o.k === 'y' || o.k === 'b') { g.fillStyle = o.k === 'y' ? '#ffd23a' : '#3f8fe0'; g.beginPath(); g.ellipse(x, y, Math.max(1.2, 0.07 * u), Math.max(0.8, 0.035 * u), 0, 0, 7); g.fill(); }
       else if (o.k === 'u') { const r = o.r * u; g.fillStyle = '#2f6a2c'; g.beginPath(); g.ellipse(x, y - r * 0.45, r * 0.75, r * 0.55, 0, 0, 7); g.fill(); g.fillStyle = '#3c7f34'; g.beginPath(); g.ellipse(x - r * 0.2, y - r * 0.6, r * 0.45, r * 0.4, 0, 0, 7); g.fill(); }
       else if (o.k === 'fox') { const fp = this.P(f.x + Math.sin(f.a), f.z + Math.cos(f.a), 0), face = fp && fp[0] < x ? -1 : 1; this.foxDraw(g, x, y, u, face, f.mode !== 'stop', S.t, f.jump); }
-      else if (o.k === 'me') { const aim = S.net && !S.net.done && S.net.t > this.C.fly * 0.42 ? [x + 1.2 * u, y - 1.45 * u] : null;      // 切到肩后先停一下,再朝右平伸手(实录 3.5 秒)
+      else if (o.k === 'me') { const aim = S.net && !S.net.done && S.net.t > this.C.fly * 0.42 ? [x + 0.55 * u, y - 1.5 * u] : null;      // 切到肩后先停一下,再朝右平伸手(实录 3.5 秒)
         this.man(g, x, y, u, { run: p.mov > 0, ph: p.run * 2.2, aim, glow: S.glow ? S.glow.t : null }, R);
         R.me = { x: x + 0.2 * u, y: y - 1.1 * u }; R.meDrawn = true;
         if (S.mode !== 'shoulder') this.wisp(g, x - 0.55 * u, y - 1.0 * u, u, S.t);
         g.strokeStyle = '#ffd54a'; g.lineWidth = 3; g.beginPath(); g.arc(x + 0.22 * u + 4, y - 1.15 * u, 20, -0.9, 0.9); g.stroke(); } }      // 人右边的黄色体力弧
     if (S.lat) { const L = S.lat, dx = L.x - p.x, dz = L.z - p.z, d = Math.hypot(dx, dz) || 1, k = Math.min(1, 2.2 / d); this.lattice(g, { t: L.t, x: p.x + dx * k, z: p.z + dz * k }); }      // 实录:网铺在人身前一两米,不在远处
     if (S.net && !S.net.done) { const n = S.net, k = n.t / C.fly, a = R.me, q = this.P(n.x, n.z, 0.35); if (q) {      // 金色光球罩向它 + 飞出去的网
-      const e = Math.max(0, (k - 0.42) / 0.58), cx = a.x + (q[0] - a.x) * 0.7, cy = a.y + (q[1] - a.y) * 0.7, r = 40 + 230 * Math.min(1, e * 1.15), al = e <= 0 ? 0 : Math.min(1, e * 4) * (k < 0.9 ? 1 : (1 - k) / 0.1 + 0.3);
+      const e = Math.max(0, (k - 0.42) / 0.58), cx = a.x + 75, cy = a.y - 50, r = 30 + 85 * Math.min(1, e * 1.15), al = e <= 0 ? 0 : Math.min(1, e * 4) * (k < 0.9 ? 1 : (1 - k) / 0.1 + 0.3);
       g.save(); g.globalAlpha = Math.min(1, al); const gg = g.createRadialGradient(cx, cy, r * 0.05, cx, cy, r); gg.addColorStop(0, 'rgba(255,252,215,1)'); gg.addColorStop(0.3, 'rgba(255,225,110,.85)'); gg.addColorStop(0.75, 'rgba(255,200,60,.55)'); gg.addColorStop(0.93, 'rgba(255,205,70,.45)'); gg.addColorStop(1, 'rgba(255,190,40,0)');
       g.fillStyle = gg; g.beginPath(); g.arc(cx, cy, r, 0, 7); g.fill(); g.strokeStyle = 'rgba(255,230,140,.9)'; g.lineWidth = 3; g.beginPath(); g.arc(cx, cy, r * 0.92, 0, 7); g.stroke();
       g.fillStyle = '#fffbe0'; for (let i = 0; i < 16; i++) { const an = i * 0.7 + k * 3, rr = r * (0.15 + (i % 5) * 0.15); g.fillRect(cx + Math.cos(an) * rr, cy + Math.sin(an) * rr, 2.5, 2.5); }
