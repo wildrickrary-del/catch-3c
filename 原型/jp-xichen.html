@@ -20,7 +20,7 @@ window.GAME = {
   flashColor: '#bfe8ff',
   me: { x: 170, y: 535 },
   how: ['点它一下,闪光把它打晕', '晕着时按住,吸住它;它会往一边拽、还会从你头顶甩到另一边', '手指往它拽的反方向拖,头上的数掉到 0 就吸进去'],
-  C: { hp: 100, stun: 2.5, base: 3, good: 10, regen: 15, dirT: [1.0, 1.6], hitR: 60, rad: 118, swing: 6, suckIn: 1.0 },
+  C: { hp: 100, stun: 2.5, base: 3, good: 16, regen: 15, dirT: [1.0, 1.6], hitR: 60, rad: 118, swing: 6, suckIn: 1.0 },
   P: { x: 170, y: 535 },
   init(R) { this.S = { ph: 'play', t: 0, x: 310, y: 455, vx: -70, hp: this.C.hp, mode: 'free', st: 0, th: 0, thT: 0, dir: 0, dt: 1, hold: null, fin: null, good: false, k: 0, fl: 0, bl: 0 }; },
   noz() { const S = this.S, P = this.P, sd = Math.cos(S.th) >= 0 ? 1 : -1; return [P.x + sd * 16, P.y - 30]; },
@@ -56,7 +56,7 @@ window.GAME = {
       if (S.k >= 1) { const sd = Math.cos(S.th) >= 0 ? 1 : -1; if (!R.throwJar(nx + sd * 34, ny + 6)) { S.k = 1; return; } S.ph = 'gone'; R.bump(nx, ny, 1.12); R.result([{ x: nx + sd * 34, y: ny + 6, ok: true }]); } } },
   // 镜头照实录走廊那段:侧面略俯视,墙占上半(黄绿墙 + 深色壁柱 + 橙壁灯 + 中间紫色发光栅栏门 + 左侧告示),下面一条深色走廊地毯、上下两道黄边
   draw(g, R) { const S = this.S; if (!S) return; const P = this.P, px = P.x, py = P.y, t = S.t;
-    let gr = g.createLinearGradient(0, 64, 0, 420); gr.addColorStop(0, '#2c2a18'); gr.addColorStop(0.55, '#6f6a2c'); gr.addColorStop(1, '#4a4520'); g.fillStyle = gr; g.fillRect(0, 64, 420, 356);
+    let gr = g.createLinearGradient(0, 64, 0, 420); gr.addColorStop(0, '#4a4620'); gr.addColorStop(0.5, '#a39a45'); gr.addColorStop(1, '#6e6630'); g.fillStyle = gr; g.fillRect(0, 64, 420, 356);
     g.fillStyle = '#1e2330'; for (const cx of [14, 112, 308, 406]) { g.fillRect(cx - 14, 64, 28, 356); g.fillStyle = '#2b3242'; g.fillRect(cx - 9, 90, 18, 300); g.fillStyle = '#1e2330'; }      // 深色壁柱
     g.fillStyle = '#23201a'; g.fillRect(0, 64, 420, 22);      // 顶部暗边
     for (const cx of [70, 350]) { const fl = 0.85 + 0.15 * Math.sin(t * 9 + cx); let rg = g.createRadialGradient(cx, 178, 2, cx, 178, 40); rg.addColorStop(0, 'rgba(255,170,70,' + 0.6 * fl + ')'); rg.addColorStop(1, 'rgba(255,170,70,0)'); g.fillStyle = rg; g.fillRect(cx - 40, 138, 80, 80);
@@ -70,11 +70,13 @@ window.GAME = {
     g.fillStyle = 'rgba(220,150,255,' + (0.7 + 0.3 * pg) + ')'; for (const x of [158, 184, 210, 236, 262]) { g.beginPath(); g.moveTo(x - 9, 392); g.lineTo(x + 9, 392); g.lineTo(x, 408); g.fill(); } g.restore();
     // 走廊地毯:上黄边、深色地毯、下黄边、更暗的近景
     g.fillStyle = '#3a2e22'; g.fillRect(0, 410, 420, 16); g.fillStyle = '#c9a640'; g.fillRect(0, 424, 420, 4);
-    gr = g.createLinearGradient(0, 428, 0, 600); gr.addColorStop(0, '#2c2230'); gr.addColorStop(1, '#3a2c34'); g.fillStyle = gr; g.fillRect(0, 428, 420, 172);
+    gr = g.createLinearGradient(0, 428, 0, 600); gr.addColorStop(0, '#5a402a'); gr.addColorStop(0.5, '#3f2c1e'); gr.addColorStop(1, '#2e2018'); g.fillStyle = gr; g.fillRect(0, 428, 420, 172);
     g.fillStyle = '#c9a640'; g.fillRect(0, 596, 420, 4); g.fillStyle = '#141018'; g.fillRect(0, 600, 420, 76);
     g.fillStyle = '#b9bcc2'; g.beginPath(); g.roundRect(70, 438, 22, 30, 4); g.fill(); g.fillStyle = '#8d9096'; g.beginPath(); g.ellipse(81, 440, 11, 4, 0, 0, 7); g.fill();      // 地上的罐筒
     if (S.ph === 'play') {
       const [nx, ny] = this.noz(), sk = S.mode === 'suck', inn = S.mode === 'in', st = S.mode === 'stun';
+      // 实录:它带的蓝光洒在地毯上(一片蓝色光斑 + 地面反光),吸住时更亮
+      if (st || sk || inn) { const fa = inn ? 0.5 : sk ? 0.55 : 0.3; g.save(); g.globalAlpha = fa; g.translate(S.x, 545); g.scale(2.6, 0.55); const fg = g.createRadialGradient(0, 0, 4, 0, 0, 90); fg.addColorStop(0, 'rgba(140,215,255,1)'); fg.addColorStop(1, 'rgba(60,140,255,0)'); g.fillStyle = fg; g.beginPath(); g.arc(0, 0, 90, 0, 7); g.fill(); g.restore(); }
       // 打晕:手电黄白光锥 + 整片亮
       if (S.fl > 0) { const k = S.fl / 0.5, an = Math.atan2(S.y - ny, S.x - nx), L = R.dist(nx, ny, S.x, S.y) + 60;
         g.save(); g.globalAlpha = 0.85 * k; const lg = g.createRadialGradient(nx, ny, 8, nx, ny, L); lg.addColorStop(0, '#fffbe0'); lg.addColorStop(1, 'rgba(255,230,160,0)'); g.fillStyle = lg;

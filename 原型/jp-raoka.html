@@ -22,7 +22,7 @@ window.GAME = {
   flashColor: '#ffffff', flashBig: true,
   how: ['先选卡,镜头推到睡着的它跟前', '从下往上朝它脚下划一下,扔出一张卡', '卡绕它转圈、地上出白圈,白光吞掉它就进罐'],
   C: { pick: 0.9, far: 0.85, fly: 0.35, hitR: 85, orbit: 6.8, minSwipe: 50 },
-  init(R) { this.S = { ph: 'intro', t: 0, x: 255, y: 540, card: null, sx: null, o: 0, miss: [], trail: [], wf: 0 }; },
+  init(R) { this.S = { ph: 'intro', t: 0, x: 232, y: 500, card: null, sx: null, o: 0, miss: [], trail: [], wf: 0 }; },
   shot() { const S = this.S, C = this.C; return S.t < C.pick ? 'pick' : S.t < C.pick + C.far ? 'far' : 'near'; },
   down(x, y, R) { const S = this.S; if (S.ph !== 'play' || S.card) return; S.sx = [x, y]; },
   move(x, y, R, d) {},
@@ -39,7 +39,7 @@ window.GAME = {
     for (const m of S.miss) { m.l -= dt; m.x += m.vx * dt; } S.miss = S.miss.filter(m => m.l > 0);
     if (S.ph === 'intro' && S.t >= C.pick + C.far) S.ph = 'play';
     if (S.ph === 'orbit') { S.o += dt; const p = this.cardPos(); S.trail.push([p[0], p[1]]); if (S.trail.length > 16) S.trail.shift();
-      if (S.o >= C.orbit) { S.ph = 'gone'; S.wf = 1; R.sfx.hit(); R.result([{ x: S.x - 20, y: 330, ok: true }]); } return; }
+      if (S.o >= C.orbit) { S.ph = 'gone'; S.wf = 1; R.sfx.hit(); R.result([{ x: S.x - 20, y: 240, ok: true }]); } return; }
     if (S.card) { const c = S.card; c.t += dt; const k = Math.min(1, c.t / C.fly);
       S.trail.push([c.x0 + (c.x1 - c.x0) * k, c.y0 + (c.y1 - c.y0) * k]); if (S.trail.length > 8) S.trail.shift();
       if (c.t >= C.fly) { S.card = null;
@@ -83,7 +83,7 @@ window.GAME = {
     leg(-48, D, 4); leg(52, D, -5); leg(-72, Y, -3); leg(30, Y, 6);
     g.fillStyle = Y; g.strokeStyle = O; g.lineWidth = 2;
     g.beginPath(); g.moveTo(70, -250 + br); g.quadraticCurveTo(110, -300, 96, -330); g.quadraticCurveTo(122, -290, 88, -228); g.fill();      // 尾巴一撮往上翘
-    g.beginPath(); g.ellipse(-5, -230 + br, 92, 50, -0.06, 0, 7); g.fill(); g.stroke();
+    g.beginPath(); g.ellipse(-5, -230 + br, 66, 38, -0.06, 0, 7); g.fill(); g.stroke();
     g.fillStyle = '#fff3a0'; g.beginPath(); g.moveTo(-80, -250); g.quadraticCurveTo(-104, -200, -78, -160); g.quadraticCurveTo(-70, -205, -50, -215); g.fill(); g.fillStyle = Y;      // 胸前一撮浅色毛
     g.fillStyle = '#fff5a8'; for (const [ax, ay] of [[-30, -262], [5, -266], [40, -258]]) { g.beginPath(); g.moveTo(ax - 14, ay + br); g.quadraticCurveTo(ax, ay - 26, ax + 16, ay + br); g.fill(); }      // 背上浅色鬃
     g.fillStyle = Y; g.beginPath(); g.moveTo(-70, -250 + br); g.quadraticCurveTo(-100, -300, -98, -346); g.lineTo(-58, -352); g.quadraticCurveTo(-56, -300, -20, -250); g.fill(); g.stroke();      // 长脖子
@@ -94,11 +94,11 @@ window.GAME = {
     g.beginPath(); g.moveTo(-92, -376); g.lineTo(-104, -420); g.lineTo(-96, -452); g.moveTo(-104, -420); g.lineTo(-124, -440); g.moveTo(-80, -378); g.lineTo(-74, -428); g.lineTo(-58, -448); g.stroke();
     g.strokeStyle = '#e8507e'; g.lineWidth = 6; g.beginPath(); g.moveTo(-97, -446); g.lineTo(-96, -458); g.moveTo(-121, -437); g.lineTo(-128, -446); g.moveTo(-61, -444); g.lineTo(-54, -454); g.stroke(); g.lineCap = 'butt';
     if (glow > 0) {      // 白光从头往下盖:头 → 脖子 → 身子,腿最后只剩灰影
-      const cy = -390 + 190 * Math.min(1, glow * 1.2), r = 25 + 210 * Math.pow(glow, 1.4);
+      const cy = -390 + 190 * Math.min(1, glow * 1.2), r = 25 + 110 * Math.pow(glow, 1.4);
       const gr2 = g.createRadialGradient(-50, cy, 8, -50, cy, r); gr2.addColorStop(0, 'rgba(255,255,255,1)'); gr2.addColorStop(0.55, 'rgba(255,255,255,' + Math.min(1, 0.4 + glow) + ')'); gr2.addColorStop(1, 'rgba(255,255,255,0)');
       g.fillStyle = gr2; g.beginPath(); g.arc(-50, cy, r, 0, 7); g.fill();
       const hr = 20 + 110 * Math.min(1, glow * 1.6), gh = g.createRadialGradient(-95, -400, 4, -95, -400, hr); gh.addColorStop(0, 'rgba(255,255,255,1)'); gh.addColorStop(0.6, 'rgba(255,255,255,.95)'); gh.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gh; g.beginPath(); g.arc(-95, -400, hr, 0, 7); g.fill();      // 头上先冒白光
-      if (glow > 0.5) { const k = (glow - 0.5) * 2; g.fillStyle = 'rgba(255,255,255,' + 0.5 * k + ')'; g.fillRect(-130, -520, 190, 400 + 40 * k);
+      if (glow > 0.5) { const k = (glow - 0.5) * 2; g.fillStyle = 'rgba(255,255,255,' + 0.5 * k + ')'; g.fillRect(-110, -520, 120, 400 + 40 * k);
         g.fillStyle = 'rgba(150,150,150,' + 0.35 * k + ')'; for (const lx of [-72, -48, 30, 52]) g.fillRect(lx - 5, -95, 10, 92);
         g.strokeStyle = 'rgba(255,220,90,' + k + ')'; g.lineWidth = 3; for (const lx of [-72, 30]) { g.beginPath(); g.ellipse(lx, -6, 8, 4, 0, 0, 7); g.stroke(); } } }
     g.restore(); },
@@ -136,8 +136,8 @@ window.GAME = {
       g.strokeStyle = 'rgba(255,255,255,.95)'; g.lineWidth = 7; g.beginPath(); g.ellipse(cx, cy, rx, ry, 0, 0, 7); g.stroke();
       g.strokeStyle = 'rgba(255,255,255,.4)'; g.lineWidth = 3; g.beginPath(); g.ellipse(cx, cy, rx + 10, ry + 5, 0, 0, 7); g.stroke(); }
     let cp = null; if (S.ph === 'orbit') { cp = this.cardPos(); if (Math.sin(cp[2]) < 0) { this.trail(g); this.card(g, cp[0], cp[1], -cp[2] - Math.PI / 2 + 1.6, 1.1); } }      // 转到身后时画在它后面
-    if (S.ph !== 'gone') { this.deer(g, S.x, S.y, 0.95, S.t, S.ph === 'orbit' ? R0(o - 1.3, 3) : 0);
-      if (R0(o - 1.3, 3) < 0.6) { const q = (S.t * 0.7) % 1; R.label('z', S.x - 130 - q * 8, S.y - 410 - q * 22, 13 + q * 5, 'rgba(90,90,110,' + (1 - q) + ')', false); R.label('z', S.x - 112, S.y - 378 - q * 8, 10, 'rgba(90,90,110,.6)', false); } }
+    if (S.ph !== 'gone') { this.deer(g, S.x, S.y, 0.82, S.t, S.ph === 'orbit' ? R0(o - 1.3, 3) : 0);
+      if (R0(o - 1.3, 3) < 0.6) { const q = (S.t * 0.7) % 1; R.label('z', S.x - 130 - q * 8, S.y - 350 - q * 20, 13 + q * 5, 'rgba(90,90,110,' + (1 - q) + ')', false); R.label('z', S.x - 112, S.y - 322 - q * 8, 10, 'rgba(90,90,110,.6)', false); } }
     if (cp && Math.sin(cp[2]) >= 0) { this.trail(g); this.card(g, cp[0], cp[1], -cp[2] - Math.PI / 2 + 1.6, 1.1); }
     if (S.card) { const c = S.card, k = Math.min(1, c.t / C.fly); this.trail(g); this.card(g, c.x0 + (c.x1 - c.x0) * k, c.y0 + (c.y1 - c.y0) * k, 0.2, 1.2 - 0.3 * k); }
     for (const m of S.miss) { g.globalAlpha = m.l * 2; this.card(g, m.x, m.y, m.x, 1); g.globalAlpha = 1; }

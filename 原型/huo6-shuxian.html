@@ -33,7 +33,7 @@ window.GAME = {
       { t: 3.4, list: [['red', -40, 6], ['red', -20, -12], ['big', 18, 4], ['red', 44, -6]], x: 420 - cx + 10, y: cy - 10 },
       { t: 6.4, list: [['jelly', -26, 0], ['jelly', -6, -14], ['jelly', 16, 2], ['jelly', 36, -10], ['bigjelly', 0, 70]], x: 420 - cx, y: cy - 16 }];
   },
-  spawn(w, R) { for (const [kind, dx, dy] of w.list) { const r = kind === 'big' || kind === 'bigjelly' ? 17 : kind === 'pet' ? 11 : 9;
+  spawn(w, R) { for (const [kind, dx, dy] of w.list) { const r = kind === 'big' || kind === 'bigjelly' ? 23 : kind === 'pet' ? 15 : 12;
       let x = w.x + dx, y = w.y + dy; if (kind === 'bigjelly') { const p = this.S.mobs.find(m => m.kind === 'pet'); x = p.x + 58; y = p.y + 18; }      // 实录:大果冻落在它右边一点、同一排
       this.S.mobs.push({ kind, x, y, r, hx: x, hy: y, ph: Math.random() * 6, born: 0, hp: r > 12 ? 2 : 1, cracked: false, dead: false }); } },
   setAng(x, y) { const C = this.C; let a = Math.atan2(y - C.ty, x - C.tx); if (a > 0) a = x < C.tx ? -Math.PI + 0.2 : -0.2; this.S.ang = Math.max(-Math.PI + 0.2, Math.min(-0.2, a)); },
@@ -51,12 +51,12 @@ window.GAME = {
     S.shell = { x: r.ox, y: r.oy, tx: r.ex, ty: r.ey, purple }; S.shots++; S.beamFlash = 0.12; S.cd = C.reload; R.sfx.twang(); },
   burst(x, y, purple, R) { const S = this.S, C = this.C; R.sfx.net(); R.quake = 0.1;
     S.fx.push({ boom: 1, x, y, l: 0.6, purple });
-    for (let i = 0; i < 26; i++) { const a = Math.random() * 6.283, v = R.rnd(80, 280); S.fx.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.7, l: R.rnd(0.3, 0.7), c: purple ? ['#f0d0ff', '#b070ff', '#7ff6ff'][i % 3] : ['#fff3b0', '#ffb347', '#ff6a2a', '#ff3a20'][i % 4] }); }
+    for (let i = 0; i < 44; i++) { const a = Math.random() * 6.283, v = R.rnd(80, 340); S.fx.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.7, l: R.rnd(0.3, 0.7), c: purple ? ['#f0d0ff', '#b070ff', '#7ff6ff'][i % 3] : ['#fff3b0', '#ffb347', '#ff6a2a', '#ff3a20'][i % 4] }); }
     let petHit = null;
     for (const m of S.mobs) { if (m.dead || R.dist(x, y, m.x, m.y) > C.netR + m.r * 0.5) continue;
       if (m.kind === 'pet') { petHit = m; continue; }
       m.hp--; if (m.hp > 0) { m.hurt = 0.3; continue; }
-      m.dead = true; S.hits++; S.pops.push({ x: m.x, y: m.y - 10, l: 0.9 }); }
+      m.dead = true; S.hits++; S.pops.push({ x: m.x + R.rnd(-12, 12), y: m.y - 14, l: 1.1 }); }
     if (S.hits && R.sfx.hit) R.sfx.hit();
     if (petHit) { if (!petHit.cracked) { petHit.cracked = true; petHit.tagT = 0; S.pops.push({ x: petHit.x, y: petHit.y - 10, l: 0.9 }); S.hits++; R.say('火壳碎了,再打中它', '#ffe066'); return; }
       if (!R.throwJar(petHit.x, petHit.y)) return; S.ph = 'gone'; petHit.caught = true; R.bump(petHit.x, petHit.y, 1.12); R.result([{ x: petHit.x, y: petHit.y, ok: true }]); return; } },
@@ -122,7 +122,7 @@ window.GAME = {
         else fire(m.x, y, r, '#c8301a', '#ff7a30', 0); }
       else if (m.kind === 'red' || m.kind === 'big') fire(m.x, y, r, m.hurt ? '#ff8060' : '#9a1a10', '#ff4a20', m.kind === 'big');
       else jelly(m.x, y, r);
-      if (m.r > 12) { g.fillStyle = 'rgba(0,0,0,.5)'; g.fillRect(m.x - 18, y - r * 2 - 6, 36, 4); g.fillStyle = '#ff4a4a'; g.fillRect(m.x - 18, y - r * 2 - 6, 36 * m.hp / 2, 4); }      // 实录:大只头顶一条红血条
+      if (m.kind === 'big' || m.kind === 'bigjelly') { g.fillStyle = 'rgba(0,0,0,.5)'; g.fillRect(m.x - 18, y - r * 2 - 6, 36, 4); g.fillStyle = '#ff4a4a'; g.fillRect(m.x - 18, y - r * 2 - 6, 36 * m.hp / 2, 4); }      // 实录:大只头顶一条红血条
       if (m.kind === 'pet' && m.cracked) R.label('火壳碎了', m.x, y - r * 2 - 8, 10, '#ffe9a8'); }
     // 亮线:炮口 → 第一只小兽 / 台子远边。下一发是青色还是紫色,线和炮台顶球一起变
     const busy = S.shell || S.impact || S.cd > 0, purple = (busy ? S.shots - 1 : S.shots) % 2 === 1, lc = purple ? '#c890ff' : '#6ff0ff', r0 = this.ray();
@@ -140,7 +140,7 @@ window.GAME = {
     // 光弹
     if (S.shell) { const s = S.shell, c2 = s.purple ? '#e0c0ff' : '#cfffff'; g.save(); g.shadowColor = c2; g.shadowBlur = 18; g.fillStyle = '#fff'; g.beginPath(); g.arc(s.x, s.y, 7, 0, 7); g.fill(); g.restore(); }
     // 炸开:先一团白芯,再外圈橙(或紫)火光 + 火星
-    for (const f of S.fx) { if (f.boom) { const k = 1 - f.l / 0.6, rr = 18 + 56 * Math.min(1, k * 2.2); g.save(); g.globalAlpha = Math.max(0, 1 - k * k);
+    for (const f of S.fx) { if (f.boom) { const k = 1 - f.l / 0.6, rr = 24 + 80 * Math.min(1, k * 2.2); g.save(); g.globalAlpha = Math.max(0, 1 - k * k);
         g.shadowColor = f.purple ? '#b070ff' : '#ffa030'; g.shadowBlur = 30; g.fillStyle = f.purple ? 'rgba(190,120,255,.75)' : 'rgba(255,150,40,.75)'; g.beginPath(); g.ellipse(f.x, f.y, rr * 1.25, rr * 0.6, 0, 0, 7); g.fill();
         g.fillStyle = '#fffbe8'; g.beginPath(); g.ellipse(f.x, f.y, rr * 0.8, rr * 0.32, 0, 0, 7); g.fill(); g.restore(); }      // 实录:横向拉长的一团白芯火光
       else { g.globalAlpha = Math.min(1, f.l * 3); g.fillStyle = f.c; g.beginPath(); g.arc(f.x, f.y, 2.5, 0, 7); g.fill(); g.globalAlpha = 1; } }

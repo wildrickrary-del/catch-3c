@@ -50,6 +50,8 @@ window.GAME = {
   update(dt, R) { const S = this.S, C = this.C; S.t += dt;
     R.camTo = { x: 210 + (S.px - 195), y: 370 + 0.65 * (S.py - 430), z: 1 };      // 跟拍:人一直在画面中间偏下
     const cr = S.st === 'carry' || S.st === 'put'; S.pit = (S.pit || 0) + ((cr ? 1 : 0) - (S.pit || 0)) * Math.min(1, dt * 1.7);      // 扛着走时镜头继续抬高(实录 9 秒后)
+    S.sb = (S.sb || 1.35) + ((S.st === 'free' ? 1.35 : 1.7) - (S.sb || 1.35)) * Math.min(1, dt * 5);      // 收集站大小(实录量:追 0~3 秒约 100px 宽,6.5 秒约 130,9.5 秒约 190)
+    const sot = S.st === 'lift' || (S.st === 'carry' && S.pit < 0.35) ? -170 : 0; S.so = (S.so || 0) + (sot - (S.so || 0)) * Math.min(1, dt * 6);      // 实录 8 秒镜头转着,站在画面左外
     const yt = S.st === 'free' ? 0 : cr ? 0.5 - 0.4 * S.pit : 1; S.yaw += Math.max(-1, Math.min(1, yt - S.yaw)) * Math.min(1, dt * 5.5);
     if (S.ph !== 'play') return;
     S.mov = Math.max(0, S.mov - dt);
@@ -102,7 +104,6 @@ window.GAME = {
     // 沟坎:斜着往右下(和实录一样的方向),朝镜头一面深色
     const band = (x1, y1, x2, y2, w) => { g.fillStyle = '#a8401f'; g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.lineTo(x2, y2 + w); g.lineTo(x1, y1 + w); g.fill();
       g.fillStyle = '#f59a66'; g.beginPath(); g.moveTo(x1, y1 - 3); g.lineTo(x2, y2 - 3); g.lineTo(x2, y2); g.lineTo(x1, y1); g.fill(); };
-    band(120, 200, 340, 352, 16); band(265, 375, 440, 580, 22);
       },
   horizon(g, R) { const S = this.S, k = Math.min(1, Math.max((S.yaw || 0), (S.pit || 0)) * 1.6); if (k < 0.02) return;      // 转过去后画面上方露出平的地平线:天、一排棕榈和绿丛(屏幕坐标,不跟着转)
     const ox = R.cam.x - 210, oy = R.cam.y - 370, hy = 232 + 160 * (S.pit || 0); g.save(); g.globalAlpha = k; g.translate(ox, oy);
@@ -139,7 +140,7 @@ window.GAME = {
     g.fillStyle = 'rgba(0,0,0,.2)'; g.beginPath(); g.ellipse(0, 0, 14, 4, 0, 0, 7); g.fill();
     g.fillStyle = '#6dbb5a'; g.beginPath(); g.ellipse(0, -18, 12, 18, 0, 0, 7); g.fill(); g.beginPath(); g.ellipse(-13, -30, 5, 11, -0.4, 0, 7); g.ellipse(12, -38, 5, 12, 0.3, 0, 7); g.fill();
     g.fillStyle = '#ff5a7a'; g.beginPath(); g.arc(13, -50, 4, 0, 7); g.fill(); g.fillStyle = '#222'; g.beginPath(); g.arc(-4, -22, 1.5, 0, 7); g.arc(4, -22, 1.5, 0, 7); g.fill(); g.restore(); },
-  me(g, R) { const S = this.S, x = S.px, y = S.py, up = S.st === 'lift' || S.st === 'carry' || S.st === 'put', back = S.dy < 0;
+  me(g, R) { const S = this.S, x = S.px, y = S.py, up = S.st === 'lift' || S.st === 'carry' || S.st === 'put', back = S.dy < 0 || S.st !== 'free';      // 实录扛笼 8~9.5 秒:人背对镜头,朝收集站走
     const hold = () => { if (S.st !== 'free') return; const hx = x - 18 + S.dx * 10, hy = y + 4; g.save(); g.translate(hx, hy); g.scale(1.3, 0.75); this.cage(g, 0, 0, 1); g.restore(); };      // 空笼端在身前偏左、贴近地面(实录 0~5 秒)
     R.me = { x, y }; R.meDrawn = true;
     g.save(); g.fillStyle = 'rgba(0,0,0,.28)'; g.beginPath(); g.ellipse(x, y, 22, 6, 0, 0, 7); g.fill();
@@ -158,8 +159,8 @@ window.GAME = {
   draw(g, R) { const S = this.S; if (!S) return; const b = this.ST;
     const an = this.ang(); g.save(); g.translate(S.px, S.py); g.scale(1, this.ksq()); g.rotate(an); g.translate(-S.px, -S.py); this.bgDraw(g, R); g.restore(); this.horizon(g, R);
     const inside = S.st === 'in', items = [];
-    const sy = this.scr(R, 0, b[1] + b[3])[1]; this.stS = 0.55 + 2.0 * (S.pit || 0); const bx = b[0] + b[2] / 2, bb = b[1] + b[3];
-    items.push([b[1] + b[3], bx, bb, () => { g.save(); g.translate(bx, bb); g.scale(this.stS, this.stS); g.translate(-bx, -bb); this.station(g, b, inside ? () => this.cage(g, b[0] + b[2] / 2, b[1] + 18, 0.9, () => this.beast(g, b[0] + b[2] / 2 + 2, b[1] + 14, 0.9, 1)) : null); g.restore(); }]);
+    const sy = this.scr(R, 0, b[1] + b[3])[1]; this.stS = (S.sb || 1.35) + 0.85 * (S.pit || 0); const bx = b[0] + b[2] / 2, bb = b[1] + b[3];
+    items.push([b[1] + b[3], bx, bb, () => { g.save(); g.translate(bx + (S.so || 0), bb); g.scale(this.stS, this.stS); g.translate(-bx, -bb); this.station(g, b, inside ? () => this.cage(g, b[0] + b[2] / 2, b[1] + 18, 0.9, () => this.beast(g, b[0] + b[2] / 2 + 2, b[1] + 14, 0.9, 1)) : null); g.restore(); }]);
     items.push([305, 195, 305, () => this.cactus(g, 195, 305)]);
     const caged = S.st !== 'free' && !inside;
     if (S.ph === 'play' && S.st === 'free') items.push([S.y + 10, S.x, S.y + 10, () => this.beast(g, S.x, S.y + 10, 1.3, Math.cos(S.a))]);
